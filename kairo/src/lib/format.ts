@@ -29,3 +29,19 @@ export const lessonTypeLabel: Record<LessonType, string> = {
   quiz: 'Quiz',
   project: 'Project',
 };
+
+const dateFormat = new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** "14 May 2026" */
+export function formatDate(iso: string): string {
+  return dateFormat.format(new Date(iso));
+}
+
+/** "Today", "Yesterday", "3 days ago", then a date. */
+export function formatDaysAgo(iso: string, now = new Date()): string {
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((midnight(now) - midnight(new Date(iso))) / 86_400_000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return days < 14 ? `${days} days ago` : formatDate(iso);
+}

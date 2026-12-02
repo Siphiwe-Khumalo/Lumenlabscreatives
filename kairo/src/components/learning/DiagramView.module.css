@@ -1,0 +1,28 @@
+.figure { display: flex; flex-direction: column; gap: var(--sp-3); margin: 0; padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.figure figcaption { font-size: var(--fs-sm); color: var(--ink-3); text-align: center; }
+
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: center; gap: var(--sp-2); list-style: none; }
+.box { display: flex; flex-direction: column; justify-content: center; gap: 2px; flex: 1 1 110px; max-width: 200px; padding: var(--sp-3); border: 1.5px solid color-mix(in srgb, var(--tone) 35%, var(--line)); border-radius: var(--r-md); background: var(--tone-tint); text-align: center; font-size: var(--fs-sm); line-height: 1.35; }
+.box strong { color: var(--ink); }
+.box span { color: var(--ink-2); }
+.arrow { display: grid; place-items: center; color: var(--tone-ink); }
+.arrow svg { width: 18px; height: 18px; }
+
+.layers { display: flex; flex-direction: column; gap: 4px; list-style: none; }
+.layers li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--sp-4); padding: var(--sp-3) var(--sp-4); border-left: 4px solid var(--tone); border-radius: var(--r-sm); background: var(--tone-tint); font-size: var(--fs-sm); }
+.layers strong { color: var(--ink); }
+.layers span { color: var(--ink-2); }
+
+.boxModel { max-width: 420px; width: 100%; margin-inline: auto; font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600; color: var(--ink); text-align: center; }
+.boxModel span { display: block; margin-bottom: 6px; }
+.margin, .border, .padding, .content { padding: 8px 22px 22px; border-radius: var(--r-sm); }
+.margin { border: 1.5px dashed var(--line-strong); background: var(--paper); }
+.border { background: var(--sun); }
+.padding { background: var(--brand-tint); }
+.content { padding-block: 18px; background: var(--surface); border: 1px solid var(--line-strong); }
+
+@media (max-width: 560px) {
+  .flow { flex-direction: column; }
+  .box { max-width: none; flex: none; }
+  .arrow svg { transform: rotate(90deg); }
+}

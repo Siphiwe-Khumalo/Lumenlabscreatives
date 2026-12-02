@@ -45,12 +45,12 @@ export function Footer() {
             <li>Support: <span className={styles.tbc}>to be confirmed</span></li>
           </ul>
           <h2 className={`${styles.heading} ${styles.socialHeading}`}>Follow KAIRO</h2>
-          <ul className={styles.social} aria-label="Social channels (coming soon)">
+          <ul className={styles.social} aria-label="Social channels (to be confirmed)">
             {socialChannels.map((name) => (
               <li key={name} className={styles.socialItem}>{name}</li>
             ))}
           </ul>
-          <p className={styles.tbcNote}>Social channels launch soon.</p>
+          <p className={styles.tbcNote}>Social channels to be confirmed.</p>
         </div>
       </div>
 

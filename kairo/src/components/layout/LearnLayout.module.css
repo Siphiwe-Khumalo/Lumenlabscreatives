@@ -1,0 +1,4 @@
+.shell { display: flex; flex-direction: column; min-height: 100dvh; }
+.header { display: flex; align-items: center; justify-content: space-between; min-height: 60px; padding: 0 var(--gutter); border-bottom: 1px solid var(--line); background: var(--paper); }
+.brand { display: inline-flex; margin-top: -0.35rem; border-radius: var(--r-sm); text-decoration: none; }
+.main { flex: 1; }

@@ -1,11 +1,19 @@
 import type { Course, CurriculumModule, Lesson, LessonType } from '@/types/catalog';
+import { cloudCourses } from './learning/cloud';
+import { cybersecurityCourses } from './learning/cybersecurity';
+import { networkingCourses, networkingFundamentals } from './learning/networking';
+import { webDevelopmentCourses } from './learning/webDevelopment';
 
 /**
- * SAMPLE COURSE CATALOGUE (mock data for Phase 1).
+ * SAMPLE COURSE CATALOGUE (mock data).
+ *
+ * Courses with lessons live in src/data/learning and are added at the end of
+ * this list. The others have a curriculum outline only, so the site shows them
+ * as "Coming soon". Keep one course per subject.
  *
  * This is the single source of truth for course content in the frontend.
  * Course duration and lesson counts are derived from the curriculum, so they
- * stay consistent when lessons change. In Phase 2 this file is replaced by
+ * stay consistent when lessons change. In Phase 3 this file is replaced by
  * API responses with the same shape (see src/types/catalog.ts).
  */
 
@@ -14,100 +22,6 @@ const m = (title: string, summary: string, lessons: Lesson[]): CurriculumModule 
 
 export const courses: Course[] = [
   /* ---------------------------------------------------------------- Software */
-  {
-    slug: 'web-foundations-html-css',
-    title: 'Web Foundations: HTML & CSS',
-    summary: 'Build and style your first web pages from a blank file to a published, responsive site.',
-    description:
-      'Every website starts with HTML and CSS. In this course you will write real markup from the first lesson, learn how browsers turn code into pages, and style layouts that work on phones and desktops. By the end you will have built and published a small personal site of your own.',
-    category: 'software-development',
-    level: 'Beginner',
-    access: 'free',
-    instructorId: 'tba-software',
-    featured: true,
-    objectives: [
-      'Structure content with semantic HTML elements',
-      'Style pages with CSS selectors, the box model and typography',
-      'Create responsive layouts using Flexbox and Grid',
-      'Publish a finished personal web page',
-    ],
-    skills: ['HTML5', 'CSS', 'Flexbox', 'CSS Grid', 'Responsive design', 'Accessibility basics'],
-    prerequisites: ['No prior coding experience needed', 'A computer with a modern web browser'],
-    curriculum: [
-      m('How the web works', 'What happens between typing an address and seeing a page.', [
-        l('Browsers, servers and URLs', 'video', 8),
-        l('Your first HTML file', 'exercise', 12),
-        l('Check your understanding', 'quiz', 5),
-      ]),
-      m('Structuring content with HTML', 'Headings, text, links, images, lists and forms.', [
-        l('Semantic elements and why they matter', 'video', 10),
-        l('Links, images and lists', 'exercise', 15),
-        l('Building a simple form', 'exercise', 15),
-        l('Accessibility from the start', 'reading', 8),
-      ]),
-      m('Styling with CSS', 'Make pages look intentional, not accidental.', [
-        l('Selectors and the cascade', 'video', 12),
-        l('The box model', 'exercise', 15),
-        l('Colour and typography', 'exercise', 12),
-      ]),
-      m('Layouts that adapt', 'Flexbox, Grid and media queries.', [
-        l('Flexbox in practice', 'exercise', 18),
-        l('CSS Grid for page layout', 'exercise', 18),
-        l('Designing mobile-first', 'video', 10),
-      ]),
-      m('Project: your personal site', 'Bring it all together and publish.', [
-        l('Plan your page', 'reading', 6),
-        l('Build and style it', 'project', 45),
-        l('Publish it online', 'video', 10),
-      ]),
-    ],
-  },
-  {
-    slug: 'javascript-essentials',
-    title: 'JavaScript Essentials',
-    summary: 'Make web pages interactive by learning the core ideas of programming with JavaScript.',
-    description:
-      'JavaScript is the language of the web and a friendly first programming language. You will learn variables, functions, conditions, loops and data structures by solving small, practical problems, then use them to add real interactivity to a web page.',
-    category: 'software-development',
-    level: 'Beginner',
-    access: 'free',
-    instructorId: 'tba-software',
-    featured: true,
-    objectives: [
-      'Write programs using variables, conditions and loops',
-      'Organise logic into reusable functions',
-      'Work with arrays and objects to model data',
-      'Respond to user actions by updating the page (DOM)',
-    ],
-    skills: ['JavaScript', 'Problem solving', 'Functions', 'Arrays & objects', 'DOM manipulation', 'Debugging'],
-    prerequisites: ['Comfortable with basic HTML (Web Foundations is a good start)'],
-    curriculum: [
-      m('Thinking like a programmer', 'Breaking problems into small steps.', [
-        l('What a program really is', 'video', 8),
-        l('Values, variables and types', 'exercise', 15),
-        l('Check your understanding', 'quiz', 5),
-      ]),
-      m('Making decisions', 'Conditions and logic.', [
-        l('If, else and comparison', 'exercise', 15),
-        l('Combining conditions', 'exercise', 12),
-      ]),
-      m('Functions and loops', 'Write code once, use it many times.', [
-        l('Your first function', 'exercise', 15),
-        l('Loops without the confusion', 'exercise', 18),
-        l('Reading error messages', 'reading', 8),
-      ]),
-      m('Working with data', 'Arrays and objects.', [
-        l('Lists of things: arrays', 'exercise', 18),
-        l('Describing things: objects', 'exercise', 18),
-        l('Array methods you will use daily', 'video', 12),
-      ]),
-      m('JavaScript in the browser', 'Bring a page to life.', [
-        l('Selecting and changing elements', 'exercise', 15),
-        l('Handling clicks and input', 'exercise', 15),
-        l('Project: an interactive to-do list', 'project', 40),
-      ]),
-    ],
-  },
   {
     slug: 'python-for-beginners',
     title: 'Python for Absolute Beginners',
@@ -128,7 +42,7 @@ export const courses: Course[] = [
     prerequisites: ['No prior coding experience needed'],
     curriculum: [
       m('Getting started', 'Set up and say hello.', [
-        l('Why Python?', 'video', 6),
+        l('Why Python?', 'reading', 6),
         l('Running your first program', 'exercise', 10),
       ]),
       m('Core building blocks', 'The ideas every program uses.', [
@@ -168,7 +82,7 @@ export const courses: Course[] = [
     prerequisites: ['Basic familiarity with files and folders'],
     curriculum: [
       m('Why version control', 'The problem Git solves.', [
-        l('Saving history, not just files', 'video', 8),
+        l('Saving history, not just files', 'reading', 8),
         l('Installing and configuring Git', 'exercise', 10),
       ]),
       m('Everyday Git', 'The commands you will use daily.', [
@@ -179,7 +93,7 @@ export const courses: Course[] = [
       m('Branches and teamwork', 'Work in parallel without chaos.', [
         l('Branching and merging', 'exercise', 18),
         l('Resolving a merge conflict', 'exercise', 15),
-        l('Pull requests and code review', 'video', 12),
+        l('Pull requests and code review', 'reading', 12),
         l('Check your understanding', 'quiz', 6),
       ]),
     ],
@@ -201,21 +115,21 @@ export const courses: Course[] = [
       'Add routing to build a multi-page app',
     ],
     skills: ['React', 'Components', 'Hooks', 'State management', 'Routing', 'Data fetching'],
-    prerequisites: ['JavaScript Essentials or equivalent experience', 'Comfortable with HTML and CSS'],
+    prerequisites: ['JavaScript Fundamentals or equivalent experience', 'Comfortable with HTML and CSS'],
     curriculum: [
       m('Thinking in components', 'From page to component tree.', [
-        l('Why component-based UI', 'video', 10),
+        l('Why component-based UI', 'reading', 10),
         l('Your first components and props', 'exercise', 20),
         l('Rendering lists and conditions', 'exercise', 18),
       ]),
       m('State and interactivity', 'Make components respond.', [
         l('useState in practice', 'exercise', 20),
         l('Forms and controlled inputs', 'exercise', 20),
-        l('Lifting state up', 'video', 12),
+        l('Lifting state up', 'reading', 12),
         l('Check your understanding', 'quiz', 8),
       ]),
       m('Effects and data', 'Talk to the outside world.', [
-        l('useEffect without the pitfalls', 'video', 15),
+        l('useEffect without the pitfalls', 'reading', 15),
         l('Fetching data with loading and error states', 'exercise', 25),
       ]),
       m('Multi-page apps', 'Routing and structure.', [
@@ -242,10 +156,10 @@ export const courses: Course[] = [
       'Persist data in a database',
     ],
     skills: ['Node.js', 'REST', 'HTTP', 'API design', 'Validation', 'Databases'],
-    prerequisites: ['JavaScript Essentials or equivalent', 'Basic command line use'],
+    prerequisites: ['JavaScript Fundamentals or equivalent', 'Basic command line use'],
     curriculum: [
       m('How APIs work', 'HTTP from the server’s point of view.', [
-        l('Requests, responses and status codes', 'video', 12),
+        l('Requests, responses and status codes', 'reading', 12),
         l('Your first Node.js server', 'exercise', 18),
       ]),
       m('Designing endpoints', 'Resources, routes and conventions.', [
@@ -255,7 +169,7 @@ export const courses: Course[] = [
       ]),
       m('Data and security', 'Store data and protect it.', [
         l('Connecting a database', 'exercise', 25),
-        l('Authentication concepts', 'video', 15),
+        l('Authentication concepts', 'reading', 15),
         l('Check your understanding', 'quiz', 8),
         l('Project: a notes API', 'project', 50),
       ]),
@@ -263,47 +177,6 @@ export const courses: Course[] = [
   },
 
   /* ----------------------------------------------------------- Cybersecurity */
-  {
-    slug: 'cybersecurity-fundamentals',
-    title: 'Cybersecurity Fundamentals',
-    summary: 'Understand common threats and the core principles used to protect people and systems.',
-    description:
-      'A practical first step into security. You will learn how attacks such as phishing and malware work, the principles defenders use to reduce risk, and the everyday habits that keep accounts and devices safe, with hands-on exercises that build a defender’s mindset.',
-    category: 'cybersecurity',
-    level: 'Beginner',
-    access: 'free',
-    instructorId: 'tba-security',
-    featured: true,
-    objectives: [
-      'Describe the confidentiality, integrity and availability (CIA) triad',
-      'Recognise common attacks such as phishing, malware and credential theft',
-      'Apply strong authentication and password practices',
-      'Assess basic risks to a small organisation',
-    ],
-    skills: ['Threat awareness', 'CIA triad', 'Phishing analysis', 'Authentication', 'Risk assessment'],
-    prerequisites: ['No prior security experience needed', 'Basic computer use'],
-    curriculum: [
-      m('Why security matters', 'The defender’s point of view.', [
-        l('What attackers want', 'video', 10),
-        l('The CIA triad', 'reading', 8),
-        l('Check your understanding', 'quiz', 5),
-      ]),
-      m('Common threats', 'How attacks actually happen.', [
-        l('Phishing and social engineering', 'video', 12),
-        l('Spot the phishing email', 'exercise', 15),
-        l('Malware and ransomware', 'video', 12),
-      ]),
-      m('Protecting accounts and devices', 'Practical defences.', [
-        l('Passwords, managers and MFA', 'exercise', 15),
-        l('Updates and device hardening', 'reading', 10),
-        l('Securing a home network', 'exercise', 15),
-      ]),
-      m('Thinking about risk', 'Prioritise what matters.', [
-        l('Assets, threats and vulnerabilities', 'video', 12),
-        l('Project: a small business risk review', 'project', 35),
-      ]),
-    ],
-  },
   {
     slug: 'linux-command-line-for-security',
     title: 'Linux Command Line for Security',
@@ -324,12 +197,12 @@ export const courses: Course[] = [
     prerequisites: ['Basic computer use'],
     curriculum: [
       m('Terminal basics', 'Your first commands.', [
-        l('Why the command line?', 'video', 8),
+        l('Why the command line?', 'reading', 8),
         l('Moving around the file system', 'exercise', 15),
         l('Creating, copying and deleting', 'exercise', 12),
       ]),
       m('Users and permissions', 'Who can do what.', [
-        l('Users, groups and sudo', 'video', 10),
+        l('Users, groups and sudo', 'reading', 10),
         l('Reading and changing permissions', 'exercise', 18),
         l('Check your understanding', 'quiz', 6),
       ]),
@@ -361,23 +234,23 @@ export const courses: Course[] = [
       'Review an application for access-control weaknesses',
     ],
     skills: ['Web security', 'Injection', 'XSS', 'Access control', 'Secure coding', 'Security testing'],
-    prerequisites: ['Cybersecurity Fundamentals', 'Basic HTML and JavaScript'],
+    prerequisites: ['Introduction to Cybersecurity', 'Basic HTML and JavaScript'],
     curriculum: [
       m('How web apps are attacked', 'The attacker’s view of a web page.', [
-        l('Requests, sessions and trust', 'video', 12),
+        l('Requests, sessions and trust', 'reading', 12),
         l('Using browser developer tools', 'exercise', 15),
       ]),
       m('Injection flaws', 'When input becomes code.', [
-        l('SQL injection explained', 'video', 14),
+        l('SQL injection explained', 'reading', 14),
         l('Find and fix an injection flaw', 'exercise', 25),
       ]),
       m('Cross-site scripting', 'Untrusted content in the browser.', [
-        l('Types of XSS', 'video', 12),
+        l('Types of XSS', 'reading', 12),
         l('Output encoding in practice', 'exercise', 22),
         l('Check your understanding', 'quiz', 8),
       ]),
       m('Access control and sessions', 'Who should see what.', [
-        l('Broken access control', 'video', 12),
+        l('Broken access control', 'reading', 12),
         l('Project: secure a vulnerable app', 'project', 50),
       ]),
     ],
@@ -399,10 +272,10 @@ export const courses: Course[] = [
       'Write a clear post-incident report',
     ],
     skills: ['Incident response', 'Alert triage', 'Log investigation', 'Evidence handling', 'Reporting'],
-    prerequisites: ['Cybersecurity Fundamentals', 'Linux Command Line for Security'],
+    prerequisites: ['Introduction to Cybersecurity', 'Linux Command Line for Security'],
     curriculum: [
       m('The response lifecycle', 'Preparation to lessons learned.', [
-        l('Phases of incident response', 'video', 14),
+        l('Phases of incident response', 'reading', 14),
         l('Building a response plan', 'reading', 12),
       ]),
       m('Detection and triage', 'Signal versus noise.', [
@@ -411,7 +284,7 @@ export const courses: Course[] = [
         l('Check your understanding', 'quiz', 8),
       ]),
       m('Containment and recovery', 'Limit the damage, restore service.', [
-        l('Containment strategies', 'video', 14),
+        l('Containment strategies', 'reading', 14),
         l('Evidence collection', 'exercise', 20),
       ]),
       m('After the incident', 'Learn and improve.', [
@@ -422,155 +295,9 @@ export const courses: Course[] = [
   },
 
   /* -------------------------------------------------------------- Networking */
-  {
-    slug: 'networking-fundamentals',
-    title: 'Networking Fundamentals',
-    summary: 'Discover how data travels across networks, from your home router to the wider internet.',
-    description:
-      'Networks connect everything. You will learn the layers that make communication possible, how addresses and protocols work together, and how to inspect real traffic, giving you a foundation for careers in networking, cloud and security.',
-    category: 'networking',
-    level: 'Beginner',
-    access: 'free',
-    instructorId: 'tba-networking',
-    featured: true,
-    objectives: [
-      'Explain the OSI and TCP/IP models in plain language',
-      'Describe how IP addresses, DNS and DHCP work together',
-      'Identify common network devices and their roles',
-      'Inspect network traffic with basic tools',
-    ],
-    skills: ['OSI model', 'TCP/IP', 'DNS', 'DHCP', 'Network devices', 'Packet inspection'],
-    prerequisites: ['No prior networking experience needed'],
-    curriculum: [
-      m('What is a network?', 'From two devices to the internet.', [
-        l('Devices that talk', 'video', 8),
-        l('Map your home network', 'exercise', 12),
-      ]),
-      m('Layers and models', 'Why networks are layered.', [
-        l('The OSI model without memorising', 'video', 14),
-        l('TCP/IP in practice', 'reading', 10),
-        l('Check your understanding', 'quiz', 6),
-      ]),
-      m('Addresses and names', 'How devices find each other.', [
-        l('IP addresses and ports', 'video', 12),
-        l('How DNS resolves names', 'exercise', 15),
-        l('DHCP: getting an address', 'reading', 8),
-      ]),
-      m('Seeing the network', 'Tools of the trade.', [
-        l('ping, traceroute and friends', 'exercise', 15),
-        l('Capturing packets', 'exercise', 20),
-      ]),
-    ],
-  },
-  {
-    slug: 'ip-addressing-and-subnetting',
-    title: 'IP Addressing & Subnetting',
-    summary: 'Master IPv4 subnetting and get comfortable with IPv6 through clear, repeatable methods.',
-    description:
-      'Subnetting has a reputation for being difficult. This course replaces memorisation with a simple, repeatable method and plenty of practice, so you can design address plans for real networks with confidence.',
-    category: 'networking',
-    level: 'Intermediate',
-    access: 'premium',
-    instructorId: 'tba-networking',
-    objectives: [
-      'Convert between binary and decimal quickly',
-      'Subnet IPv4 networks using CIDR notation',
-      'Design an address plan for a small organisation',
-      'Read and write IPv6 addresses',
-    ],
-    skills: ['IPv4', 'Subnetting', 'CIDR', 'IPv6', 'Address planning'],
-    prerequisites: ['Networking Fundamentals'],
-    curriculum: [
-      m('Binary made simple', 'The maths behind addresses.', [
-        l('Binary and decimal', 'video', 10),
-        l('Conversion practice', 'exercise', 15),
-      ]),
-      m('Subnetting IPv4', 'A repeatable method.', [
-        l('Masks and CIDR', 'video', 14),
-        l('Subnetting step by step', 'exercise', 25),
-        l('Speed drills', 'exercise', 20),
-        l('Check your understanding', 'quiz', 8),
-      ]),
-      m('Planning and IPv6', 'Apply it to real networks.', [
-        l('Designing an address plan', 'project', 35),
-        l('Introduction to IPv6', 'video', 14),
-      ]),
-    ],
-  },
-  {
-    slug: 'network-troubleshooting',
-    title: 'Network Troubleshooting in Practice',
-    summary: 'Diagnose and fix real network problems using a structured, layer-by-layer approach.',
-    description:
-      'Work through realistic scenarios such as slow connections, failed name resolution and routing problems. You will learn a structured troubleshooting method and the tools to gather evidence before changing anything.',
-    category: 'networking',
-    level: 'Advanced',
-    access: 'premium',
-    instructorId: 'tba-networking',
-    objectives: [
-      'Apply a structured troubleshooting methodology',
-      'Use command-line tools to isolate faults by layer',
-      'Diagnose DNS, DHCP and routing issues',
-      'Document a fault and its resolution clearly',
-    ],
-    skills: ['Troubleshooting', 'Routing', 'DNS diagnosis', 'Packet analysis', 'Documentation'],
-    prerequisites: ['Networking Fundamentals', 'IP Addressing & Subnetting'],
-    curriculum: [
-      m('A method, not guesswork', 'Structure beats intuition.', [
-        l('Bottom-up, top-down, divide and conquer', 'video', 12),
-        l('Gathering evidence first', 'reading', 10),
-      ]),
-      m('Scenario lab', 'Real problems, real tools.', [
-        l('No internet access', 'exercise', 25),
-        l('Names will not resolve', 'exercise', 25),
-        l('Intermittent slowness', 'exercise', 30),
-        l('Check your understanding', 'quiz', 8),
-      ]),
-      m('Closing the loop', 'Fix, verify, document.', [
-        l('Verifying the fix', 'video', 10),
-        l('Project: a troubleshooting report', 'project', 35),
-      ]),
-    ],
-  },
+  networkingFundamentals,
 
   /* ------------------------------------------------------------------- Cloud */
-  {
-    slug: 'cloud-computing-foundations',
-    title: 'Cloud Computing Foundations',
-    summary: 'Understand what the cloud really is, how it is priced, and when to use which service.',
-    description:
-      'A vendor-neutral introduction to cloud computing. You will learn the service and deployment models, the core building blocks of compute, storage and networking, and how to think about cost, reliability and security in the cloud.',
-    category: 'cloud-computing',
-    level: 'Beginner',
-    access: 'free',
-    instructorId: 'tba-cloud',
-    featured: true,
-    objectives: [
-      'Explain IaaS, PaaS and SaaS with real examples',
-      'Describe core cloud building blocks: compute, storage and networking',
-      'Understand the shared responsibility model',
-      'Estimate and reason about cloud costs',
-    ],
-    skills: ['Cloud concepts', 'IaaS / PaaS / SaaS', 'Shared responsibility', 'Cost awareness', 'Cloud storage'],
-    prerequisites: ['Basic computer and internet knowledge'],
-    curriculum: [
-      m('What is the cloud?', 'Someone else’s computer, and much more.', [
-        l('From server rooms to the cloud', 'video', 10),
-        l('Service models: IaaS, PaaS, SaaS', 'reading', 10),
-        l('Check your understanding', 'quiz', 5),
-      ]),
-      m('Core building blocks', 'Compute, storage and networking.', [
-        l('Virtual machines and containers', 'video', 12),
-        l('Storage types compared', 'exercise', 15),
-        l('Cloud networking basics', 'video', 12),
-      ]),
-      m('Thinking like a cloud engineer', 'Cost, reliability and security.', [
-        l('The shared responsibility model', 'reading', 10),
-        l('Estimate the cost of a small app', 'exercise', 20),
-        l('Designing for failure', 'video', 12),
-      ]),
-    ],
-  },
   {
     slug: 'containers-with-docker',
     title: 'Containers with Docker',
@@ -588,10 +315,10 @@ export const courses: Course[] = [
       'Describe a multi-service application with Docker Compose',
     ],
     skills: ['Docker', 'Containers', 'Dockerfiles', 'Docker Compose', 'Volumes & networking'],
-    prerequisites: ['Linux Command Line for Security or other terminal experience', 'Cloud Computing Foundations'],
+    prerequisites: ['Linux Command Line for Security or other terminal experience', 'Introduction to Cloud Computing'],
     curriculum: [
       m('Why containers', 'The “works on my machine” problem.', [
-        l('Containers versus virtual machines', 'video', 10),
+        l('Containers versus virtual machines', 'reading', 10),
         l('Running your first container', 'exercise', 12),
       ]),
       m('Building images', 'From code to image.', [
@@ -623,10 +350,10 @@ export const courses: Course[] = [
       'Automate deployments with a simple pipeline',
     ],
     skills: ['Cloud deployment', 'Infrastructure setup', 'HTTPS & DNS', 'Monitoring', 'CI/CD basics'],
-    prerequisites: ['Cloud Computing Foundations', 'Containers with Docker'],
+    prerequisites: ['Introduction to Cloud Computing', 'Containers with Docker'],
     curriculum: [
       m('Plan the deployment', 'Decide before you click.', [
-        l('Choosing the right services', 'video', 12),
+        l('Choosing the right services', 'reading', 12),
         l('Sketch the architecture', 'exercise', 15),
       ]),
       m('Go live', 'From image to URL.', [
@@ -635,7 +362,7 @@ export const courses: Course[] = [
         l('Domains and HTTPS', 'exercise', 18),
       ]),
       m('Keep it running', 'Visibility and automation.', [
-        l('Logs, metrics and alerts', 'video', 14),
+        l('Logs, metrics and alerts', 'reading', 14),
         l('Automating deployments', 'exercise', 25),
         l('Check your understanding', 'quiz', 8),
         l('Project: ship and monitor your app', 'project', 50),
@@ -654,7 +381,6 @@ export const courses: Course[] = [
     level: 'Beginner',
     access: 'free',
     instructorId: 'tba-it',
-    featured: true,
     objectives: [
       'Identify the main hardware components and what they do',
       'Explain how an operating system manages programs and files',
@@ -665,17 +391,17 @@ export const courses: Course[] = [
     prerequisites: ['No experience needed: just curiosity'],
     curriculum: [
       m('Inside the machine', 'Hardware in plain language.', [
-        l('CPU, memory and storage', 'video', 10),
+        l('CPU, memory and storage', 'reading', 10),
         l('Identify the parts of your computer', 'exercise', 12),
         l('Check your understanding', 'quiz', 5),
       ]),
       m('Software and operating systems', 'What makes hardware useful.', [
-        l('What an operating system does', 'video', 10),
+        l('What an operating system does', 'reading', 10),
         l('Files, folders and file types', 'exercise', 12),
         l('Installing and removing software', 'reading', 8),
       ]),
       m('Connected computers', 'Networks and the internet.', [
-        l('How your computer gets online', 'video', 10),
+        l('How your computer gets online', 'reading', 10),
         l('Browsers and the web', 'reading', 8),
       ]),
       m('Staying safe and healthy', 'Maintenance and security habits.', [
@@ -704,7 +430,7 @@ export const courses: Course[] = [
     prerequisites: ['How Computers Work or basic computer confidence'],
     curriculum: [
       m('Under the hood', 'What every OS does.', [
-        l('Processes and memory', 'video', 12),
+        l('Processes and memory', 'reading', 12),
         l('Storage and file systems', 'reading', 10),
       ]),
       m('Three operating systems', 'Same ideas, different tools.', [
@@ -739,11 +465,11 @@ export const courses: Course[] = [
     prerequisites: ['How Computers Work: IT Fundamentals'],
     curriculum: [
       m('The support mindset', 'Problems are people too.', [
-        l('What great support looks like', 'video', 10),
+        l('What great support looks like', 'reading', 10),
         l('Asking the right questions', 'exercise', 12),
       ]),
       m('Diagnosing problems', 'Hardware, software and connectivity.', [
-        l('A repeatable troubleshooting process', 'video', 12),
+        l('A repeatable troubleshooting process', 'reading', 12),
         l('Hardware faults', 'exercise', 18),
         l('Software and OS issues', 'exercise', 18),
         l('Connectivity problems', 'exercise', 15),
@@ -755,4 +481,20 @@ export const courses: Course[] = [
       ]),
     ],
   },
+
+  /* --------------------------------------------------- Courses with lessons */
+  ...webDevelopmentCourses,
+  ...cybersecurityCourses,
+  ...networkingCourses,
+  ...cloudCourses,
 ];
+
+/** Courses merged into another one: old slug -> the course that replaced it, so old links still work. */
+export const movedCourses: Record<string, string> = {
+  'web-foundations-html-css': 'html-fundamentals',
+  'javascript-essentials': 'javascript-fundamentals',
+  'cybersecurity-fundamentals': 'introduction-to-cybersecurity',
+  'ip-addressing-and-subnetting': 'subnetting-fundamentals',
+  'network-troubleshooting': 'network-troubleshooting-fundamentals',
+  'cloud-computing-foundations': 'introduction-to-cloud-computing',
+};

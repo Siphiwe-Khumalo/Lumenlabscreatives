@@ -5,10 +5,15 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { AccessBadge, LevelBadge } from '@/components/ui/Badge';
 import { ButtonLink } from '@/components/ui/Button';
 import { CategoryIcon } from '@/components/ui/CategoryIcon';
+import { ProgressBar } from '@/components/ui/ProgressBar';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import { LoadingAnnouncement, Skeleton } from '@/components/ui/Skeleton';
+import { useActiveStudent } from '@/hooks/useStudent';
 import { useResource } from '@/hooks/useResource';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { formatApproxHours, formatDuration, pluralise } from '@/lib/format';
+import { findLearningCourse } from '@/lib/learning';
+import { courseProgress, pathProgress } from '@/lib/progress';
 import { catalogService } from '@/services/catalogService';
 import styles from './PathsPage.module.css';
 
@@ -16,6 +21,7 @@ export function PathsPage() {
   useDocumentTitle('Learning Paths');
   const res = useResource('paths', catalogService.listPaths);
   const { hash } = useLocation();
+  const student = useActiveStudent();
 
   // Deep links such as /paths#become-a-web-developer: scroll once the paths have rendered.
   useEffect(() => {
@@ -51,7 +57,9 @@ export function PathsPage() {
             {Array.from({ length: 2 }, (_, i) => <Skeleton key={i} height="420px" radius="var(--r-lg)" />)}
           </>
         ) : (
-          res.data.map((path) => (
+          res.data.map((path) => {
+            const progress = student && pathProgress(student, path);
+            return (
             <section key={path.slug} id={path.slug} className={`${styles.path} tone-${path.tone}`} aria-labelledby={`${path.slug}-title`}>
               <div className={styles.intro}>
                 <span className={styles.icon}><CategoryIcon id={path.icon} /></span>
@@ -66,13 +74,26 @@ export function PathsPage() {
                   <Target aria-hidden="true" />
                   <p><strong>By the end:</strong> {path.outcome}</p>
                 </div>
-                <ButtonLink to={`/courses/${path.courseList[0].slug}`} iconEnd={<ArrowRight aria-hidden="true" />}>
-                  Start with course 1
+                {progress && (
+                  <>
+                    <StatusBadge status={progress.status} />
+                    <ProgressBar
+                      percent={progress.percent}
+                      label={`${path.title} path progress`}
+                      detail={`${progress.completedCourses} of ${pluralise(progress.totalCourses, 'course')} completed`}
+                    />
+                  </>
+                )}
+                <ButtonLink to={`/paths/${path.slug}`} iconEnd={<ArrowRight aria-hidden="true" />} aria-label={`Open the ${path.title} path`}>
+                  Open learning path
                 </ButtonLink>
               </div>
 
               <ol className={styles.timeline} aria-label={`Courses in ${path.title}, in order`}>
-                {path.courseList.map((course, index) => (
+                {path.courseList.map((course, index) => {
+                  const playable = findLearningCourse(course.slug);
+                  const own = student && playable ? courseProgress(student, playable) : null;
+                  return (
                   <li key={course.slug} className={styles.step}>
                     <span className={styles.stepNo} aria-hidden="true">{index + 1}</span>
                     <div className={styles.stepCard}>
@@ -86,14 +107,16 @@ export function PathsPage() {
                       <div className={styles.stepMeta}>
                         <LevelBadge level={course.level} />
                         <span>{formatDuration(course.totalMinutes)}</span>
-                        <AccessBadge access={course.access} />
+                        {own ? <StatusBadge status={own.status} /> : <AccessBadge access={course.access} />}
                       </div>
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ol>
             </section>
-          ))
+            );
+          })
         )}
       </div>
     </>

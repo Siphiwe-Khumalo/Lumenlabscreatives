@@ -1,0 +1,32 @@
+.content { display: flex; flex-direction: column; gap: var(--sp-5); font-size: 1.05rem; line-height: 1.7; color: var(--ink-2); }
+.content strong { color: var(--ink); }
+.content :not(pre) > code { padding: 0.1em 0.35em; border-radius: var(--r-sm); background: var(--surface-sunk); color: var(--ink); overflow-wrap: anywhere; }
+.heading { margin-top: var(--sp-3); font-size: var(--fs-2xl); }
+.list { display: flex; flex-direction: column; gap: var(--sp-2); padding-left: 1.3em; }
+.list li::marker { color: var(--brand); font-weight: 700; }
+
+.code { margin: 0; overflow: hidden; border-radius: var(--r-lg); background: var(--surface-ink); }
+.codeLabel { display: block; padding: var(--sp-3) var(--sp-5) 0; font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 600; color: var(--sun); }
+.code pre { margin: 0; padding: var(--sp-3) var(--sp-5) var(--sp-5); overflow-x: auto; font-size: var(--fs-sm); line-height: 1.65; color: var(--ink-inverse); tab-size: 2; }
+.code pre:focus-visible { border-radius: 0; box-shadow: inset 0 0 0 2px var(--sun); }
+.code figcaption { padding: var(--sp-3) var(--sp-5); border-top: 1px solid rgb(201 199 224 / 0.2); font-size: var(--fs-sm); color: var(--ink-inverse-2); }
+
+.note { display: flex; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); border-radius: var(--r-md); background: var(--sun-tint); font-size: var(--fs-md); color: var(--ink); }
+.note svg { width: 20px; height: 20px; margin-top: 4px; color: var(--warning-ink); }
+.noteTitle { font-weight: 700; }
+
+.tableWrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.tableWrap table { width: 100%; border-collapse: collapse; font-size: 0.95rem; line-height: 1.5; }
+.tableWrap caption { padding: var(--sp-3) var(--sp-4); font-size: var(--fs-sm); font-weight: 700; text-align: left; color: var(--ink); }
+.tableWrap th, .tableWrap td { padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+.tableWrap th { background: var(--paper); font-size: var(--fs-sm); color: var(--ink); }
+.tableWrap td:first-child { color: var(--ink); font-weight: 600; }
+
+.boxTitle { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); font-size: var(--fs-lg); }
+.boxTitle svg { width: 20px; height: 20px; }
+.takeaways { padding: var(--sp-5); border-radius: var(--r-lg); background: var(--brand-tint); color: var(--ink); }
+.takeaways svg { color: var(--brand); }
+.task { padding: var(--sp-5); border: 1.5px dashed var(--line-strong); border-radius: var(--r-lg); background: var(--surface); color: var(--ink); }
+.task svg { color: var(--coral); }
+.check { padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.check > .boxTitle svg { color: var(--focus); }

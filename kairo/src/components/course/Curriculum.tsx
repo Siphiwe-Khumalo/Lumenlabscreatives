@@ -1,7 +1,10 @@
 import { useId, useState } from 'react';
-import { BookOpenText, ChevronDown, CircleHelp, Hammer, PlayCircle, SquareTerminal, type LucideIcon } from 'lucide-react';
+import { Link } from 'react-router';
+import { BookOpenText, ChevronDown, CircleCheck, CircleHelp, Hammer, PlayCircle, SquareTerminal, type LucideIcon } from 'lucide-react';
 import { formatDuration, lessonTypeLabel, pluralise } from '@/lib/format';
+import { isLessonComplete, lessonKey } from '@/lib/progress';
 import type { CurriculumModule, LessonType } from '@/types/catalog';
+import type { StudentState } from '@/types/learning';
 import styles from './Curriculum.module.css';
 
 const lessonIcons: Record<LessonType, LucideIcon> = {
@@ -13,7 +16,7 @@ const lessonIcons: Record<LessonType, LucideIcon> = {
 };
 
 /** Accordion of modules. First module open by default; buttons follow the disclosure pattern. */
-export function Curriculum({ modules }: { modules: CurriculumModule[] }) {
+export function Curriculum({ modules, learner }: { modules: CurriculumModule[]; learner?: { courseSlug: string; student: StudentState } }) {
   const [open, setOpen] = useState<boolean[]>(() => modules.map((_, i) => i === 0));
   const allOpen = open.every(Boolean);
   const baseId = useId();
@@ -61,11 +64,16 @@ export function Curriculum({ modules }: { modules: CurriculumModule[] }) {
                 <p className={styles.moduleSummary}>{mod.summary}</p>
                 <ul className={styles.lessons}>
                   {mod.lessons.map((lesson) => {
-                    const Icon = lessonIcons[lesson.type];
+                    const id = learner && 'id' in lesson ? String(lesson.id) : null;
+                    const complete = learner && id ? isLessonComplete(learner.student, learner.courseSlug, id) : false;
+                    const Icon = complete ? CircleCheck : lessonIcons[lesson.type];
                     return (
                       <li key={lesson.title} className={styles.lesson}>
-                        <Icon className={`${styles.lessonIcon} ${styles[lesson.type]}`} aria-hidden="true" />
-                        <span className={styles.lessonTitle}>{lesson.title}</span>
+                        <Icon className={`${styles.lessonIcon} ${complete ? styles.complete : (styles[lesson.type] ?? '')}`} aria-hidden="true" />
+                        <span className={styles.lessonTitle}>
+                          {learner && id ? <Link to={`/learn/${lessonKey(learner.courseSlug, id)}`}>{lesson.title}</Link> : lesson.title}
+                          {complete && <span className="visually-hidden"> (completed)</span>}
+                        </span>
                         <span className={styles.lessonType}>{lessonTypeLabel[lesson.type]}</span>
                         <span className={styles.lessonMin}>{lesson.minutes} min</span>
                       </li>

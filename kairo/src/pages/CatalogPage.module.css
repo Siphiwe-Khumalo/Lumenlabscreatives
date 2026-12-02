@@ -26,6 +26,9 @@
 .textButton:hover { color: var(--brand-hover); }
 
 .results { min-width: 0; }
+.comingSoon { margin-top: var(--sp-12); padding-top: var(--sp-8); border-top: 1px solid var(--line); }
+.comingSoonTitle { font-size: var(--fs-2xl); }
+.comingSoonText { margin: var(--sp-2) 0 var(--sp-5); color: var(--ink-2); }
 .toolbar {
   display: flex;
   align-items: center;

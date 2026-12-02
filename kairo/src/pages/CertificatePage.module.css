@@ -1,0 +1,22 @@
+.page { display: flex; flex-direction: column; gap: var(--sp-5); padding-block: var(--sp-8) var(--sp-section); }
+.toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-3); }
+.sheet { width: 100%; max-width: 1040px; margin-inline: auto; padding: clamp(0.6rem, 1.5vw, 1.1rem); border-radius: var(--r-lg); background: var(--surface-ink); box-shadow: var(--shadow-lg); }
+.frame { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); padding: clamp(2rem, 5vw, 3.75rem) clamp(1.25rem, 5vw, 4rem); border: 2px solid var(--sun); border-radius: var(--r-md); background: var(--surface); text-align: center; }
+.logo { margin-bottom: var(--sp-4); align-items: center; }
+.title { font-size: clamp(1.75rem, 1.2rem + 2.6vw, 2.75rem); color: var(--brand-ink); }
+.lead { color: var(--ink-2); }
+.name { max-width: 100%; padding: 0 var(--sp-6) var(--sp-2); border-bottom: 2px solid var(--sun); font-family: var(--font-display); font-size: clamp(1.75rem, 1.2rem + 2.4vw, 2.75rem); font-weight: 700; line-height: 1.2; color: var(--ink); overflow-wrap: anywhere; }
+.course { font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 700; line-height: 1.25; color: var(--ink); }
+.details { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-4) var(--sp-10); margin: var(--sp-6) 0 var(--sp-3); }
+.details dt { font-size: var(--fs-xs); color: var(--ink-3); }
+.details dd { margin: 0; font-weight: 700; color: var(--ink); }
+.mono { font-family: var(--font-mono); font-size: 0.95em; }
+.small { max-width: 64ch; font-size: var(--fs-xs); color: var(--ink-3); }
+
+@page certificate { size: A4 landscape; margin: 10mm; }
+@media print {
+  .page { max-width: none; padding: 0; }
+  .toolbar { display: none; }
+  .sheet { page: certificate; max-width: none; padding: 4mm; box-shadow: none; border-radius: 0; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .frame { justify-content: center; height: 176mm; padding: 8mm 16mm; }
+}

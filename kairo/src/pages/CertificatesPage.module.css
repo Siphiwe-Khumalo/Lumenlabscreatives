@@ -1,0 +1,12 @@
+.body { display: flex; flex-direction: column; gap: var(--sp-6); padding-block: var(--sp-10) var(--sp-section); }
+.notice { display: flex; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--info-tint); color: var(--info-ink); font-size: var(--fs-sm); }
+.notice svg { width: 18px; height: 18px; margin-top: 2px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: var(--sp-5); list-style: none; }
+.card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-6); border: 1px solid var(--line); border-top: 4px solid var(--sun); border-radius: var(--r-lg); background: var(--surface); }
+.card > a { margin-top: var(--sp-3); }
+.icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--sun-tint); color: var(--ink); }
+.icon svg { width: 22px; height: 22px; }
+.title { font-size: var(--fs-xl); }
+.title a { text-decoration: none; }
+.title a:hover { text-decoration: underline; }
+.reference { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--ink-3); }

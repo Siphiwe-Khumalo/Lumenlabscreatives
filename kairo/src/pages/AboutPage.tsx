@@ -8,9 +8,9 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import styles from './AboutPage.module.css';
 
 const loop = [
-  { code: 'learn();', icon: BookOpenText, title: 'Learn', text: 'Short, focused lessons explain one idea at a time, in plain language, with no assumed knowledge.' },
-  { code: 'build();', icon: Hammer, title: 'Build', text: 'Every concept is followed by practice: exercises, quizzes and projects that turn knowledge into skill.' },
-  { code: 'repeat();', icon: Repeat, title: 'Repeat', text: 'Each course leads to the next. Steady repetition is how beginners become confident professionals.' },
+  { code: 'learn();', icon: BookOpenText, title: 'Learn', text: 'Short, focused lessons explain one idea at a time, in plain language.' },
+  { code: 'build();', icon: Hammer, title: 'Build', text: 'Every available course includes coding exercises or practical tasks, and a quiz to check your understanding.' },
+  { code: 'repeat();', icon: Repeat, title: 'Repeat', text: 'Learning paths put courses in order, and you can review lessons and retry quizzes as often as you like.' },
 ];
 
 const principles = [
@@ -75,9 +75,9 @@ export function AboutPage() {
 
       <section className={`container ${styles.section}`} aria-labelledby="areas-title">
         <p className="eyebrow">// what you can learn</p>
-        <h2 id="areas-title" className={styles.h2}>Five learning areas, and growing</h2>
+        <h2 id="areas-title" className={styles.h2}>Five learning areas</h2>
         <p className={styles.lead}>
-          We’re starting with the foundations of modern IT. More areas and courses will follow as the platform grows.
+          Four areas have courses you can start today. IT Fundamentals is coming soon.
         </p>
         <ul className={styles.areas}>
           {categories.map((c) => (
@@ -97,9 +97,9 @@ export function AboutPage() {
           <div>
             <h2 id="status-title" className={styles.h2}>Where KAIRO is today</h2>
             <p>
-              KAIRO is in early development. This preview shows our course catalogue, learning paths and course
-              structure. Courses and instructor profiles are samples while we prepare for launch, and student
-              accounts, enrolment and Premium access are coming next.
+              KAIRO is in early development. This preview includes lessons, exercises, quizzes and certificates of
+              completion in a demo that saves progress only in your browser. Courses and instructor profiles are
+              samples, some courses are still in preparation, and student accounts and Premium access are not available yet.
             </p>
           </div>
           <ButtonLink to="/courses" iconEnd={<ArrowRight aria-hidden="true" />}>Explore the catalogue</ButtonLink>

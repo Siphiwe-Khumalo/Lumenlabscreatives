@@ -24,6 +24,11 @@ export function AccessBadge({ access }: { access: Access }) {
   );
 }
 
+/** For courses whose lessons are not ready: shown instead of the access badge. */
+export function CourseBadge({ course }: { course: { available: boolean; access: Access } }) {
+  return course.available ? <AccessBadge access={course.access} /> : <Badge tone="neutral">Coming soon</Badge>;
+}
+
 const levelBars: Record<Level, number> = { Beginner: 1, Intermediate: 2, Advanced: 3 };
 
 /** Level shown with a three-bar meter so it is not conveyed by text alone. */

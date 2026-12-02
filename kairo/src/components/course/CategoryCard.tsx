@@ -16,7 +16,7 @@ export function CategoryCard({ category, courseCount }: { category: Category; co
         <span className={styles.description}>{category.description}</span>
       </span>
       <span className={styles.count}>
-        {pluralise(courseCount, 'course')}
+        {courseCount > 0 ? pluralise(courseCount, 'course') : 'Coming soon'}
         <ArrowRight aria-hidden="true" />
       </span>
     </Link>

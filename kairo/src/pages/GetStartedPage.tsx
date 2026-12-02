@@ -32,10 +32,7 @@ const pathForInterest: Record<Interest, string | null> = {
 
 function recommend(interest: Interest, experience: Experience): { path: PathWithCourses | null; course: CourseWithMeta } {
   const path = allPaths.find((p) => p.slug === pathForInterest[interest]) ?? null;
-  if (!path) return { path: null, course: findCourse('how-computers-work')! };
-  if (interest === 'it-fundamentals') {
-    return { path, course: findCourse(experience === 'new' ? 'how-computers-work' : 'it-support-and-troubleshooting')! };
-  }
+  if (!path) return { path: null, course: findCourse('introduction-to-computer-networks')! };
   if (experience === 'new') return { path, course: path.courseList[0] };
   // Some experience: skip ahead to the first course in this area that goes beyond the beginner level,
   // falling back to the first course in the area itself.
@@ -127,7 +124,10 @@ export function GetStartedPage() {
                       <p className={styles.resultLabel}>Then follow the path</p>
                       <h3 className={styles.resultPath}>{result.path.title}</h3>
                       <p>{result.path.tagline}</p>
-                      <ButtonLink to={`/paths#${result.path.slug}`} variant="secondary" iconEnd={<ArrowRight aria-hidden="true" />}>
+                      {interest === 'it-fundamentals' && (
+                        <p>Our IT Fundamentals courses are coming soon. Networking is the closest place to start today.</p>
+                      )}
+                      <ButtonLink to={`/paths/${result.path.slug}`} variant="secondary" iconEnd={<ArrowRight aria-hidden="true" />}>
                         View this learning path
                       </ButtonLink>
                     </>
@@ -136,7 +136,7 @@ export function GetStartedPage() {
                       <p className={styles.resultLabel}>Still deciding?</p>
                       <h3 className={styles.resultPath}>Start with the fundamentals</h3>
                       <p>
-                        This course gives you the big picture of how computers work, which makes every other area easier to choose and learn.
+                        This course shows how computers connect and share work, which makes every other area easier to choose and learn.
                       </p>
                       <ButtonLink to="/paths" variant="secondary" iconEnd={<ArrowRight aria-hidden="true" />}>
                         Compare learning paths

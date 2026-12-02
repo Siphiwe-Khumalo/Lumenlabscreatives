@@ -18,7 +18,7 @@ export function HeroVisual() {
       <div className={styles.window}>
         <div className={styles.windowBar}>
           <span className={styles.dots}><i /><i /><i /></span>
-          <span className={styles.windowTitle}>Lesson 3 · Your first function</span>
+          <span className={styles.windowTitle}>Lesson 4 · Your first function</span>
         </div>
 
         <div className={styles.task}>
@@ -46,11 +46,11 @@ export function HeroVisual() {
       </div>
 
       <div className={`${styles.float} ${styles.progress}`}>
-        <span className={styles.floatLabel}>Module 2 · Functions</span>
+        <span className={styles.floatLabel}>Module 2 · Building blocks</span>
         <ul>
+          <li className={styles.done}><Check aria-hidden="true" /> Making decisions</li>
           <li className={styles.done}><Check aria-hidden="true" /> Your first function</li>
-          <li className={styles.done}><Check aria-hidden="true" /> Loops</li>
-          <li><span className={styles.todo} /> Reading errors</li>
+          <li><span className={styles.todo} /> Quiz: programming basics</li>
         </ul>
         <span className={styles.bar}><span style={{ width: '66%' }} /></span>
       </div>

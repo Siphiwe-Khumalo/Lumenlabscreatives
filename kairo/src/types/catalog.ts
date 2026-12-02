@@ -88,6 +88,8 @@ export interface CourseWithMeta extends Course {
   lessonCount: number;
   categoryInfo: Category;
   instructor: Instructor;
+  /** True when every lesson has content. Otherwise the course is "Coming soon". */
+  available: boolean;
 }
 
 export type SortKey = 'recommended' | 'title' | 'shortest' | 'longest';

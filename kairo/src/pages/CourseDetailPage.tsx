@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { ArrowRight, BookX, ChevronRight, CircleCheck, Clock, Layers, ListChecks, Route, UserRound } from 'lucide-react';
-import { AccessBadge, Badge, LevelBadge } from '@/components/ui/Badge';
+import { Badge, CourseBadge, LevelBadge } from '@/components/ui/Badge';
 import { ButtonLink } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingAnnouncement, Skeleton } from '@/components/ui/Skeleton';
@@ -10,10 +10,14 @@ import { CourseGrid } from '@/components/course/CourseGrid';
 import { Curriculum } from '@/components/course/Curriculum';
 import { EnrolDialog, EnrolPanel } from '@/components/course/EnrolPanel';
 import { enrolmentService, type EnrolmentOutcome } from '@/services/enrolmentService';
+import { movedCourses } from '@/data/courses';
+import { useActiveStudent } from '@/hooks/useStudent';
 import { useResource } from '@/hooks/useResource';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { allCourses, pathsContaining } from '@/lib/catalog';
+import { findLearningCourse } from '@/lib/learning';
 import { formatDuration, pluralise } from '@/lib/format';
+import { courseProgress } from '@/lib/progress';
 import { catalogService } from '@/services/catalogService';
 import type { CourseWithMeta } from '@/types/catalog';
 import styles from './CourseDetailPage.module.css';
@@ -22,6 +26,7 @@ export function CourseDetailPage() {
   const { slug = '' } = useParams();
   const res = useResource(`course:${slug}`, () => catalogService.getCourse(slug));
 
+  if (movedCourses[slug]) return <Navigate to={`/courses/${movedCourses[slug]}`} replace />;
   if (res.status === 'loading') return <DetailSkeleton />;
 
   if (res.status === 'error' || !res.data) {
@@ -32,16 +37,25 @@ export function CourseDetailPage() {
 
 function CourseDetail({ course }: { course: CourseWithMeta }) {
   useDocumentTitle(course.title);
-  const related = allCourses.filter((c) => c.category === course.category && c.slug !== course.slug).slice(0, 3);
+  const related = allCourses.filter((c) => c.available && c.category === course.category && c.slug !== course.slug).slice(0, 3);
   const paths = pathsContaining(course.slug);
   const tone = `tone-${course.categoryInfo.tone}`;
+
+  // Progress appears once the demo student has joined a course with lessons.
+  const navigate = useNavigate();
+  const student = useActiveStudent();
+  const playable = findLearningCourse(course.slug);
+  const enrolledStudent = student && student.enrolments[course.slug] ? student : null;
+  const progress = playable && enrolledStudent ? courseProgress(enrolledStudent, playable) : undefined;
 
   const [outcome, setOutcome] = useState<EnrolmentOutcome | null>(null);
   const [enrolling, setEnrolling] = useState(false);
   const enrol = async () => {
     setEnrolling(true);
     try {
-      setOutcome(await enrolmentService.requestEnrolment(course));
+      const result = await enrolmentService.requestEnrolment(course);
+      if (result.status === 'enrolled') navigate(`/learn/${result.courseSlug}`);
+      else setOutcome(result);
     } finally {
       setEnrolling(false);
     }
@@ -77,7 +91,7 @@ function CourseDetail({ course }: { course: CourseWithMeta }) {
             <div className={styles.heroText}>
               <div className={styles.badges}>
                 <Badge tone={course.categoryInfo.tone}>{course.categoryInfo.name}</Badge>
-                <AccessBadge access={course.access} />
+                <CourseBadge course={course} />
               </div>
               <h1 className={styles.title}>{course.title}</h1>
               <p className={styles.summary}>{course.summary}</p>
@@ -123,8 +137,11 @@ function CourseDetail({ course }: { course: CourseWithMeta }) {
           </section>
 
           <section id="curriculum" aria-labelledby="curriculum-title" className={styles.block}>
-            <h2 id="curriculum-title" className={styles.blockTitle}>Course curriculum</h2>
-            <Curriculum modules={course.curriculum} />
+            <h2 id="curriculum-title" className={styles.blockTitle}>{course.available ? 'Course curriculum' : 'Planned curriculum'}</h2>
+            <Curriculum
+              modules={course.curriculum}
+              learner={playable && enrolledStudent ? { courseSlug: course.slug, student: enrolledStudent } : undefined}
+            />
           </section>
 
           <section aria-labelledby="req-title" className={styles.block}>
@@ -157,7 +174,7 @@ function CourseDetail({ course }: { course: CourseWithMeta }) {
                   const step = p.courses.indexOf(course.slug) + 1;
                   return (
                     <li key={p.slug}>
-                      <Link to={`/paths#${p.slug}`} className={`${styles.pathLink} tone-${p.tone}`}>
+                      <Link to={`/paths/${p.slug}`} className={`${styles.pathLink} tone-${p.tone}`}>
                         <Route aria-hidden="true" />
                         <span>
                           <strong>{p.title}</strong>
@@ -175,7 +192,7 @@ function CourseDetail({ course }: { course: CourseWithMeta }) {
 
         <aside ref={asideRef} className={styles.aside} aria-label="Enrolment">
           <div className={styles.sticky}>
-            <EnrolPanel course={course} onEnrol={enrol} pending={enrolling} />
+            <EnrolPanel course={course} onEnrol={enrol} pending={enrolling} progress={progress} />
           </div>
         </aside>
       </div>
@@ -194,9 +211,11 @@ function CourseDetail({ course }: { course: CourseWithMeta }) {
         </section>
       )}
 
-      <div className={`${styles.mobileBar} ${panelVisible ? '' : styles.mobileBarShown}`}>
-        <EnrolPanel course={course} onEnrol={enrol} pending={enrolling} variant="bar" />
-      </div>
+      {course.available && (
+        <div className={`${styles.mobileBar} ${panelVisible ? '' : styles.mobileBarShown}`}>
+          <EnrolPanel course={course} onEnrol={enrol} pending={enrolling} progress={progress} variant="bar" />
+        </div>
+      )}
       <EnrolDialog course={course} outcome={outcome} onClose={() => setOutcome(null)} />
     </article>
   );

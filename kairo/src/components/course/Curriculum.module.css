@@ -49,7 +49,7 @@
   color: var(--ink);
 }
 .lessonIcon { width: 18px; height: 18px; color: var(--ink-3); }
-.exercise, .project { color: var(--brand); }
+.exercise, .project, .complete { color: var(--brand); }
 .lessonType { font-size: var(--fs-xs); color: var(--ink-3); }
 .lessonMin { min-width: 52px; text-align: right; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--ink-3); }
 

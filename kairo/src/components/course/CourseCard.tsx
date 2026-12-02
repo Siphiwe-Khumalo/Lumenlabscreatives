@@ -1,7 +1,11 @@
 import { Link } from 'react-router';
 import { ArrowRight, Clock, ListChecks } from 'lucide-react';
-import { AccessBadge, LevelBadge } from '@/components/ui/Badge';
+import { CourseBadge, LevelBadge } from '@/components/ui/Badge';
+import { ProgressBar } from '@/components/ui/ProgressBar';
+import { useActiveStudent } from '@/hooks/useStudent';
 import { formatApproxHours } from '@/lib/format';
+import { findLearningCourse } from '@/lib/learning';
+import { courseProgress } from '@/lib/progress';
 import type { CourseWithMeta } from '@/types/catalog';
 import { CourseCover } from './CourseCover';
 import { InstructorChip } from './InstructorChip';
@@ -15,12 +19,15 @@ interface CourseCardProps {
 
 export function CourseCard({ course, headingLevel = 'h3' }: CourseCardProps) {
   const Heading = headingLevel;
+  const student = useActiveStudent();
+  const playable = findLearningCourse(course.slug);
+  const progress = playable && student?.enrolments[course.slug] ? courseProgress(student, playable) : null;
   return (
     <article className={`${styles.card} tone-${course.categoryInfo.tone}`}>
       <div className={styles.coverWrap}>
         <CourseCover course={course} />
         <span className={styles.access}>
-          <AccessBadge access={course.access} />
+          <CourseBadge course={course} />
         </span>
       </div>
 
@@ -46,12 +53,15 @@ export function CourseCard({ course, headingLevel = 'h3' }: CourseCardProps) {
             {course.lessonCount} lessons
           </li>
         </ul>
+        {progress && (
+          <ProgressBar size="sm" percent={progress.percent} label={`${course.title} progress`} detail={`${progress.completedLessons} of ${progress.totalLessons} lessons`} />
+        )}
       </div>
 
       <div className={styles.footer}>
         <InstructorChip instructor={course.instructor} />
         <span className={styles.cta} aria-hidden="true">
-          View course <ArrowRight />
+          {course.available ? 'View course' : 'Preview'} <ArrowRight />
         </span>
       </div>
     </article>

@@ -8,6 +8,11 @@ import { courses } from '@/data/courses';
 import { getInstructor } from '@/data/instructors';
 import { learningPaths } from '@/data/paths';
 import type { CategoryId, Course, CourseWithMeta, LearningPath } from '@/types/catalog';
+import type { LearningCourse } from '@/types/learning';
+
+export function hasLessons(course: Course): course is LearningCourse {
+  return course.curriculum.every((mod) => mod.lessons.every((lesson) => 'blocks' in lesson));
+}
 
 export function withMeta(course: Course): CourseWithMeta {
   const lessons = course.curriculum.flatMap((mod) => mod.lessons);
@@ -17,6 +22,7 @@ export function withMeta(course: Course): CourseWithMeta {
     lessonCount: lessons.length,
     categoryInfo: getCategory(course.category),
     instructor: getInstructor(course.instructorId),
+    available: hasLessons(course),
   };
 }
 
@@ -27,15 +33,18 @@ export function findCourse(slug: string): CourseWithMeta | undefined {
   return bySlug.get(slug);
 }
 
+/** Courses that can be started now, per learning area. */
 export function countByCategory(): Record<CategoryId, number> {
   const counts = Object.fromEntries(categories.map((c) => [c.id, 0])) as Record<CategoryId, number>;
-  for (const course of allCourses) counts[course.category] += 1;
+  for (const course of allCourses) if (course.available) counts[course.category] += 1;
   return counts;
 }
 
 export interface PathWithCourses extends LearningPath {
   courseList: CourseWithMeta[];
   totalMinutes: number;
+  /** Skills from every course in the path, without repeats. */
+  skills: string[];
 }
 
 export function expandPath(path: LearningPath): PathWithCourses {
@@ -44,7 +53,12 @@ export function expandPath(path: LearningPath): PathWithCourses {
     if (!course) throw new Error(`Path ${path.slug} references unknown course ${slug}`);
     return course;
   });
-  return { ...path, courseList, totalMinutes: courseList.reduce((s, c) => s + c.totalMinutes, 0) };
+  return {
+    ...path,
+    courseList,
+    totalMinutes: courseList.reduce((s, c) => s + c.totalMinutes, 0),
+    skills: [...new Set(courseList.flatMap((c) => c.skills))],
+  };
 }
 
 export const allPaths: PathWithCourses[] = learningPaths.map(expandPath);

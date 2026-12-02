@@ -7,7 +7,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import styles from './SignInPage.module.css';
 
 /**
- * Sign-in UI only. Accounts arrive in Phase 2; until then the form validates
+ * Sign-in UI only. Accounts arrive in Phase 3; until then the form validates
  * locally and states plainly that nothing is sent or stored.
  */
 export function SignInPage() {
@@ -80,7 +80,7 @@ export function SignInPage() {
         </form>
 
         <p className={styles.footer}>
-          New to KAIRO? <Link to="/get-started">Find your first course</Link>
+          New to KAIRO? <Link to="/get-started">Find your first course</Link> or <Link to="/demo">try the student demo</Link>
         </p>
       </div>
     </div>

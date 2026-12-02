@@ -6,7 +6,7 @@ export const categories: Category[] = [
     name: 'Software Development',
     shortName: 'Software',
     codeLabel: '// software',
-    description: 'Write code, build websites and apps, and learn how real projects are put together.',
+    description: 'Write code, build web pages and learn how a website is put together.',
     tone: 'software',
   },
   {
@@ -30,7 +30,7 @@ export const categories: Category[] = [
     name: 'Cloud Computing',
     shortName: 'Cloud',
     codeLabel: '// cloud',
-    description: 'Learn how modern apps are hosted, scaled and deployed on cloud infrastructure.',
+    description: 'Understand how modern apps are hosted, scaled and secured on cloud infrastructure.',
     tone: 'cloud',
   },
   {

@@ -1,0 +1,8 @@
+.bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: 6px var(--gutter); background: var(--sun-tint); border-bottom: 1px solid #ecd79a; font-size: var(--fs-sm); color: var(--ink); }
+.bar p { display: flex; align-items: flex-start; gap: var(--sp-2); line-height: 1.4; }
+.bar svg { width: 17px; height: 17px; margin-top: 1px; color: var(--warning-ink); }
+.bar button { flex-shrink: 0; min-height: 36px; padding: 0 var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.bar button:hover { text-decoration-thickness: 2px; }
+@media print { .bar { display: none; } }
+/* The open mobile menu fills the screen below the header, so the header must be at the top. */
+body:has(:global(#mobile-menu):not([hidden])) .bar { display: none; }

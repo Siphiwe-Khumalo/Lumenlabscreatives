@@ -1,0 +1,37 @@
+.card { display: flex; flex-direction: column; gap: var(--sp-4); }
+.fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.prompt { padding: 0; margin-bottom: var(--sp-3); font-weight: 700; font-size: var(--fs-lg); line-height: 1.4; color: var(--ink); }
+.options { display: flex; flex-direction: column; gap: var(--sp-2); }
+.option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  min-height: 48px;
+  padding: var(--sp-2) var(--sp-4);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.optionText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.option:hover { border-color: var(--ink-3); }
+.option:has(input:checked) { border-color: var(--brand); background: var(--brand-tint); }
+.option:has(input:focus-visible) { box-shadow: var(--focus-ring); }
+.option input { width: 18px; height: 18px; margin: 0; accent-color: var(--brand); flex-shrink: 0; }
+.option input:focus-visible { box-shadow: none; }
+.fieldset:disabled .option { cursor: default; border-color: var(--line); }
+.fieldset:disabled .right { border-color: var(--brand); background: var(--brand-tint); }
+.fieldset:disabled .wrong { border-color: var(--cat-security); background: var(--cat-security-tint); }
+.mark { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); font-weight: 700; }
+.mark svg { width: 15px; height: 15px; }
+.right .mark { color: var(--brand-ink); }
+.wrong .mark { color: var(--cat-security-ink); }
+.feedback { display: flex; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); color: var(--ink); }
+.feedback svg { width: 20px; height: 20px; margin-top: 2px; }
+.good { background: var(--brand-tint); }
+.good svg { color: var(--brand); }
+.notYet { background: var(--warning-tint); }
+.notYet svg { color: var(--cat-security-ink); }
+.submit { align-self: flex-start; }

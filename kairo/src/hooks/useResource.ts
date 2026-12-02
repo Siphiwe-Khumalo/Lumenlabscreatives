@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 /**
  * Minimal data-loading hook with an in-memory cache keyed by `key`.
  * Cached results render instantly when a visitor navigates back.
- * (Phase 2 can swap this for a library such as TanStack Query.)
+ * (Phase 3 can swap this for a library such as TanStack Query.)
  */
 type State<T> =
   | { status: 'loading'; data: undefined; error: undefined }

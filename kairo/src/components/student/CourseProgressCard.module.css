@@ -1,0 +1,9 @@
+.card { display: flex; flex-direction: column; gap: var(--sp-3); height: 100%; padding: var(--sp-5); border: 1px solid var(--line); border-top: 4px solid var(--tone); border-radius: var(--r-lg); background: var(--surface); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-md); background: var(--tone-tint); color: var(--tone-ink); }
+.icon svg { width: 18px; height: 18px; }
+.title { font-size: var(--fs-lg); }
+.title a { text-decoration: none; }
+.title a:hover { text-decoration: underline; }
+.meta { font-size: var(--fs-sm); color: var(--ink-2); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: auto; padding-top: var(--sp-1); }

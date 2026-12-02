@@ -89,6 +89,10 @@ export function CatalogPage() {
   const results = useMemo(() => filterCourses([...all], filters), [all, filters.query, filters.categories.join(), filters.levels.join(), filters.access, filters.sort]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = useMemo(() => facetCounts(all, filters), [all, filters.query, filters.categories.join(), filters.levels.join(), filters.access]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Outline-only courses never mix with the ones that can be started.
+  const ready = results.filter((c) => c.available);
+  const comingSoon = results.filter((c) => !c.available);
+
   const activeCount = countActiveFilters(filters);
   const hasAnyCriteria = activeCount > 0 || filters.query.trim() !== '';
 
@@ -122,7 +126,8 @@ export function CatalogPage() {
             <p className={styles.resultCount} role="status" aria-live="polite">
               {coursesRes.status === 'success' ? (
                 <>
-                  <strong>{pluralise(results.length, 'course')}</strong>
+                  <strong>{pluralise(ready.length, 'course')}</strong>
+                  {comingSoon.length > 0 && <> and {comingSoon.length} coming soon</>}
                   {filters.query.trim() && <> for “{filters.query.trim()}”</>}
                 </>
               ) : coursesRes.status === 'loading' ? 'Loading courses…' : ''}
@@ -167,7 +172,17 @@ export function CatalogPage() {
             />
           )}
 
-          {coursesRes.status === 'success' && results.length > 0 && <CourseGrid courses={results} />}
+          {coursesRes.status === 'success' && ready.length > 0 && <CourseGrid courses={ready} />}
+          {coursesRes.status === 'success' && comingSoon.length > 0 && (
+            <section className={ready.length > 0 ? styles.comingSoon : undefined} aria-labelledby="coming-soon-heading">
+              <h2 id="coming-soon-heading" className={styles.comingSoonTitle}>Coming soon</h2>
+              <p className={styles.comingSoonText}>
+                {ready.length === 0 && 'No courses here can be started yet. '}
+                These lessons are being prepared. You can preview what each course will cover.
+              </p>
+              <CourseGrid courses={comingSoon} />
+            </section>
+          )}
 
           {coursesRes.status === 'success' && results.length === 0 && (
             <EmptyState

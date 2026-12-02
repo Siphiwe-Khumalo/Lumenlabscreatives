@@ -1,0 +1,47 @@
+.hero { padding-block: var(--sp-6) var(--sp-12); border-bottom: 1px solid var(--line); background: linear-gradient(180deg, var(--tone-tint) 0%, var(--paper) 100%); }
+.breadcrumb ol { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); list-style: none; font-size: var(--fs-sm); }
+.breadcrumb a { color: var(--ink-2); font-weight: 500; }
+.breadcrumb [aria-current] { color: var(--ink); font-weight: 600; }
+.breadcrumb svg { width: 14px; height: 14px; color: var(--ink-3); }
+.heroGrid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: center; gap: var(--sp-10); margin-top: var(--sp-8); }
+.heroText { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
+.icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--r-md); background: var(--tone); color: #fff; }
+.icon svg { width: 26px; height: 26px; }
+.title { font-size: var(--fs-3xl); }
+.tagline { font-size: var(--fs-lg); font-weight: 600; color: var(--ink); }
+.facts { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); list-style: none; font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+.facts li { display: inline-flex; align-items: center; gap: 6px; }
+.facts svg { width: 16px; height: 16px; color: var(--tone-ink); }
+.panel { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-6); border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-md); }
+.panel a { white-space: normal; text-align: center; line-height: 1.25; padding-block: var(--sp-2); }
+.panelHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.panelTitle { font-size: var(--fs-xl); }
+.allDone { display: flex; align-items: center; gap: var(--sp-2); font-weight: 700; color: var(--brand-ink); }
+.allDone svg { width: 20px; height: 20px; }
+
+.body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--sp-12); padding-block: var(--sp-12) var(--sp-section); }
+.heading { margin-bottom: var(--sp-5); font-size: var(--fs-2xl); }
+.courses { display: flex; flex-direction: column; gap: var(--sp-4); list-style: none; }
+.course { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: var(--sp-4); padding: var(--sp-5); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.next { border-color: var(--tone); }
+.number { display: grid; place-items: center; width: 36px; height: 36px; border: 2px solid var(--tone); border-radius: 50%; font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 700; color: var(--tone-ink); }
+.numberDone { border-color: var(--brand); background: var(--brand-tint); color: var(--brand); }
+.number svg { width: 20px; height: 20px; }
+.courseBody { display: flex; flex-direction: column; gap: var(--sp-3); }
+.courseHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.courseHead h3 { font-size: var(--fs-lg); }
+.courseHead a { text-decoration: none; }
+.courseHead a:hover { text-decoration: underline; }
+.courseMeta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-sm); }
+.side { display: flex; flex-direction: column; gap: var(--sp-6); }
+.sideTitle { margin-bottom: var(--sp-3); font-size: var(--fs-xl); }
+.skills { display: flex; flex-wrap: wrap; gap: var(--sp-2); list-style: none; }
+.skills li { padding: 5px 12px; border-radius: var(--r-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: var(--fs-sm); font-weight: 600; }
+.outcome { display: flex; gap: var(--sp-3); padding: var(--sp-4); border-radius: var(--r-md); background: var(--tone-tint); color: var(--ink); font-size: var(--fs-sm); }
+.outcome svg { width: 20px; height: 20px; color: var(--tone-ink); }
+@media (max-width: 960px) {
+  .heroGrid, .body { grid-template-columns: 1fr; gap: var(--sp-8); }
+}
+@media (max-width: 520px) {
+  .course { grid-template-columns: 1fr; padding: var(--sp-4); }
+}

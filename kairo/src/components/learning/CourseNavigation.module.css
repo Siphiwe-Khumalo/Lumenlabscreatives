@@ -1,0 +1,20 @@
+.nav { display: flex; flex-direction: column; gap: var(--sp-4); }
+.back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 36px; font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); text-decoration: none; }
+.back:hover { color: var(--ink); text-decoration: underline; }
+.back svg { width: 16px; height: 16px; }
+.title { font-family: var(--font-display); font-size: var(--fs-xl); font-weight: 700; line-height: 1.25; color: var(--ink); }
+.modules { display: flex; flex-direction: column; gap: var(--sp-5); margin-top: var(--sp-2); list-style: none; }
+.module { display: flex; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); font-size: var(--fs-sm); font-weight: 700; color: var(--ink); }
+.count { font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: 500; color: var(--ink-3); }
+.lessons { display: flex; flex-direction: column; gap: 2px; list-style: none; }
+.lesson { display: flex; gap: var(--sp-3); min-height: 44px; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.35; text-decoration: none; }
+.lesson:hover { background: var(--surface-sunk); }
+.lesson:focus-visible { border-radius: var(--r-md); }
+.lesson svg { width: 18px; height: 18px; margin-top: 1px; color: var(--line-strong); }
+.current { background: var(--tone-tint); color: var(--ink); font-weight: 700; box-shadow: inset 3px 0 0 var(--tone); }
+.current:hover { background: var(--tone-tint); }
+.current:focus-visible { box-shadow: var(--focus-ring); }
+.current svg { color: var(--tone-ink); }
+.complete svg { color: var(--brand); }
+.text { display: flex; flex-direction: column; min-width: 0; }
+.meta { font-size: var(--fs-xs); font-weight: 400; color: var(--ink-3); }

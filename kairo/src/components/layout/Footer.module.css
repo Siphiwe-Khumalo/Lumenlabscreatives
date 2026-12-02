@@ -58,6 +58,7 @@
   font-size: var(--fs-xs);
 }
 
+@media print { .footer { display: none; } }
 @media (max-width: 960px) {
   .grid { grid-template-columns: 1fr 1fr; }
   .brandCol { grid-column: 1 / -1; }

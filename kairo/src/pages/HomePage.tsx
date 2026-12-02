@@ -21,27 +21,27 @@ const steps = [
   {
     fn: 'learn()',
     title: 'Learn in short lessons',
-    text: 'Bite-sized videos and readings explain one idea at a time, in plain language.',
+    text: 'Short readings with examples and diagrams explain one idea at a time, in plain language.',
     icon: BookOpenText,
   },
   {
     fn: 'practise()',
-    title: 'Practise straight away',
-    text: 'Apply every concept with hands-on exercises and quick quizzes that check your understanding.',
+    title: 'Practise what you learn',
+    text: 'Use coding exercises or practical tasks, then check your understanding with a quiz.',
     icon: SquareTerminal,
   },
   {
     fn: 'build()',
-    title: 'Build something real',
-    text: 'Finish each course with a practical project you can keep, show and build on.',
+    title: 'Build your skills',
+    text: 'Write web pages and scripts, sketch network designs or review security risks, depending on your course.',
     icon: Hammer,
   },
 ];
 
 const promises = [
-  { icon: Sprout, label: 'Beginner-friendly from lesson one' },
-  { icon: MousePointerClick, label: 'Hands-on exercises in every course' },
-  { icon: Route, label: 'Clear paths from first steps to job-ready skills' },
+  { icon: Sprout, label: 'Every path starts with a beginner course' },
+  { icon: MousePointerClick, label: 'Practical tasks or coding exercises in every course' },
+  { icon: Route, label: 'Four learning paths, each in a clear order' },
 ];
 
 export function HomePage() {
@@ -66,7 +66,7 @@ export function HomePage() {
             </h1>
             <p className={styles.heroLead}>
               KAIRO helps beginners and aspiring professionals learn software development, cybersecurity, networking
-              and cloud computing through short lessons and hands-on practice, so you build something real from day one.
+              and cloud computing through short lessons and hands-on practice.
             </p>
             <div className={styles.heroActions}>
               <ButtonLink to="/courses" size="lg" iconEnd={<ArrowRight aria-hidden="true" />}>
@@ -98,7 +98,7 @@ export function HomePage() {
             id="areas-title"
             eyebrow="// learning areas"
             title="What do you want to learn?"
-            description="Five areas that cover the core of modern IT. Each one starts at the beginning."
+            description="Four areas have courses you can start today. IT Fundamentals is coming soon."
           />
           {categoriesRes.status === 'success' ? (
             <ul className={styles.categoryGrid}>
@@ -125,7 +125,7 @@ export function HomePage() {
             id="featured-title"
             eyebrow="// featured courses"
             title="Good places to start"
-            description="Hand-picked first courses from each learning area. Most are free."
+            description="Hand-picked courses with lessons you can start today."
             action={
               <ButtonLink to="/courses" variant="secondary" iconEnd={<ArrowRight aria-hidden="true" />}>
                 Browse all courses
@@ -149,8 +149,8 @@ export function HomePage() {
           <SectionHeader
             id="how-title"
             eyebrow="// how KAIRO works"
-            title="A simple loop that actually sticks"
-            description="Every course follows the same rhythm, so you always know what comes next."
+            title="A simple learning loop"
+            description="Every available course combines short lessons, practice and a quiz."
           />
           <ol className={styles.steps}>
             {steps.map(({ fn, title, text, icon: Icon }, index) => (
@@ -214,7 +214,7 @@ export function HomePage() {
               </p>
               <h2 id="cta-title" className={styles.ctaTitle}>Your first lesson is the easiest one to start.</h2>
               <p className={styles.ctaLead}>
-                Pick a free course and see how KAIRO works. No experience needed, just curiosity.
+                Pick a beginner course and try it in the student demo. No account needed, just curiosity.
               </p>
             </div>
             <div className={styles.ctaActions}>
