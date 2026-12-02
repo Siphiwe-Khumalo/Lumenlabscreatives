@@ -1,0 +1,14 @@
+.band {
+  padding-block: var(--sp-12) var(--sp-10);
+  border-bottom: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 1px 1px, rgb(23 21 59 / 0.07) 1px, transparent 0) 0 0 / 22px 22px,
+    var(--paper);
+}
+.inner { display: flex; flex-direction: column; gap: var(--sp-3); }
+.title { font-size: var(--fs-3xl); max-width: 22ch; line-height: 1.1; }
+.description { max-width: 60ch; font-size: var(--fs-lg); color: var(--ink-2); }
+@media (max-width: 720px) {
+  .band { padding-block: var(--sp-8); }
+  .description { font-size: var(--fs-md); }
+}

@@ -1,0 +1,21 @@
+.skeleton {
+  display: block;
+  background: linear-gradient(90deg, var(--surface-sunk) 0%, #ebe6da 50%, var(--surface-sunk) 100%);
+  background-size: 200% 100%;
+  border-radius: var(--r-sm);
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.body { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-5); }
+.row { display: flex; justify-content: space-between; margin-top: var(--sp-3); }

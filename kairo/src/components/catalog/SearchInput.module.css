@@ -1,0 +1,34 @@
+.wrap { position: relative; display: flex; align-items: center; width: 100%; }
+.icon { position: absolute; left: 18px; width: 20px; height: 20px; color: var(--ink-3); pointer-events: none; }
+.input {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 52px 0 50px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--fs-md);
+  transition: border-color var(--dur) var(--ease);
+  -webkit-appearance: none;
+  appearance: none;
+}
+.input::placeholder { color: var(--ink-3); }
+.input:hover { border-color: var(--ink-3); }
+.input:focus-visible { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent); border-radius: var(--r-pill); }
+.input::-webkit-search-cancel-button { display: none; }
+.clear {
+  position: absolute;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-2);
+}
+.clear:hover { background: var(--surface-sunk); }
+.clear:focus-visible { border-radius: 50%; }
+.clear svg { width: 18px; height: 18px; }

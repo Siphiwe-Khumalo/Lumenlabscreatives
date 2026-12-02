@@ -1,0 +1,51 @@
+.cover {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: var(--sp-4) var(--sp-5);
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--tone) 22%, transparent) 1px, transparent 0) 0 0 / 16px 16px,
+    var(--tone-tint);
+  color: var(--tone-ink);
+}
+.card { height: 132px; }
+.hero { height: 100%; min-height: 220px; border-radius: var(--r-lg); padding: var(--sp-6); }
+
+.label {
+  position: absolute;
+  top: var(--sp-4);
+  left: var(--sp-5);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  opacity: 0.85;
+}
+.hero .label { top: var(--sp-6); left: var(--sp-6); font-size: var(--fs-sm); }
+
+.glyph {
+  position: absolute;
+  right: -10px;
+  bottom: -16px;
+  transform: rotate(-8deg);
+  color: var(--tone);
+  opacity: 0.9;
+}
+.glyph svg { width: 92px; height: 92px; }
+.hero .glyph { right: -10px; bottom: auto; top: 50%; transform: translateY(-50%) rotate(-8deg); }
+.hero .glyph svg { width: 200px; height: 200px; }
+
+.fn {
+  position: relative;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+.hero .fn { font-size: var(--fs-sm); padding: 6px 10px; max-width: calc(100% - 150px); }
+.fn { max-width: calc(100% - 72px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

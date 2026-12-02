@@ -1,0 +1,34 @@
+.wrap { display: grid; place-items: center; padding-block: var(--sp-12) var(--sp-section); }
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  width: 100%;
+  max-width: 440px;
+  padding: clamp(1.5rem, 1rem + 2vw, 2.5rem);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+.title { font-size: var(--fs-2xl); }
+.notice { display: flex; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--info-tint); color: var(--info-ink); font-size: var(--fs-sm); }
+.notice svg { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; }
+.form { display: flex; flex-direction: column; gap: var(--sp-4); }
+.field { display: flex; flex-direction: column; gap: var(--sp-2); }
+.field label { font-weight: 600; font-size: var(--fs-sm); color: var(--ink); }
+.field input {
+  min-height: 48px;
+  padding: 0 var(--sp-4);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+}
+.field input:hover { border-color: var(--ink-3); }
+.field input:focus-visible { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent); border-radius: var(--r-md); }
+.field input[aria-invalid='true'] { border-color: var(--cat-security); }
+.error { font-size: var(--fs-sm); font-weight: 600; color: var(--cat-security-ink); }
+.status { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md); background: var(--warning-tint); color: var(--warning-ink); font-size: var(--fs-sm); }
+.footer { padding-top: var(--sp-4); border-top: 1px solid var(--line); font-size: var(--fs-sm); text-align: center; }
+.footer a { color: var(--brand-ink); font-weight: 700; }

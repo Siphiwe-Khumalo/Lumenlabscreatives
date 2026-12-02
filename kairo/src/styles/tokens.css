@@ -1,0 +1,108 @@
+/* ==========================================================================
+   KAIRO design tokens
+   One source of truth for colour, type, spacing, radius and elevation.
+   Components read these variables; they never hard-code brand values.
+   ========================================================================== */
+
+:root {
+  /* ---- Surfaces ---------------------------------------------------------- */
+  --paper: #fbf9f4;          /* page background: warm, never stark white   */
+  --surface: #ffffff;        /* cards, panels, inputs                      */
+  --surface-sunk: #f3efe6;   /* recessed areas, skeletons, code gutters    */
+  --surface-ink: #17153b;    /* dark bands (CTA, footer)                   */
+
+  /* ---- Ink (text) -------------------------------------------------------- */
+  --ink: #17153b;            /* primary text, headings                     */
+  --ink-2: #47456a;          /* body copy on paper                         */
+  --ink-3: #66648a;          /* meta text; 4.9:1 on --paper                */
+  --ink-inverse: #fbf9f4;
+  --ink-inverse-2: #c9c7e0;
+
+  /* ---- Lines ------------------------------------------------------------- */
+  --line: #e7e1d4;
+  --line-strong: #d3cbba;
+
+  /* ---- Brand ------------------------------------------------------------- */
+  --brand: #0e7c66;          /* KAIRO green: primary actions (5.1:1 on white) */
+  --brand-hover: #0a6553;
+  --brand-tint: #def2ec;
+  --brand-ink: #064c3e;
+
+  --sun: #ffc53d;            /* graduation cap, highlights                 */
+  --sun-tint: #fff3d1;
+  --coral: #f2603f;          /* sparing accent                             */
+
+  /* ---- Learning areas ---------------------------------------------------- */
+  --cat-software: #4f46e5;    --cat-software-tint: #ecebfd;    --cat-software-ink: #3730a3;
+  --cat-security: #d9412f;    --cat-security-tint: #fdebe7;    --cat-security-ink: #9f2a1c;
+  --cat-networking: #0b8399;  --cat-networking-tint: #dff3f6;  --cat-networking-ink: #075e6e;
+  --cat-cloud: #2470dc;       --cat-cloud-tint: #e4eefc;       --cat-cloud-ink: #1a4f9c;
+  --cat-it: #c07a00;          --cat-it-tint: #fcf0d6;          --cat-it-ink: #7d5000;
+
+  /* ---- Feedback ---------------------------------------------------------- */
+  --success: #0e7c66;
+  --warning-tint: #fff3d1;
+  --warning-ink: #6b4a00;
+  --info-tint: #e8e7fb;
+  --info-ink: #3730a3;
+
+  /* ---- Focus ------------------------------------------------------------- */
+  --focus: #4f46e5;
+  --focus-ring: 0 0 0 3px var(--paper), 0 0 0 5px var(--focus);
+
+  /* ---- Typography -------------------------------------------------------- */
+  --font-display: 'Bricolage Grotesque Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Plus Jakarta Sans Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.25rem;
+  --fs-2xl: clamp(1.5rem, 1.2rem + 1vw, 1.875rem);
+  --fs-3xl: clamp(1.875rem, 1.4rem + 1.8vw, 2.5rem);
+  --fs-display: clamp(2.375rem, 1.5rem + 3.6vw, 4.25rem);
+
+  --lh-tight: 1.08;
+  --lh-snug: 1.25;
+  --lh-body: 1.6;
+
+  /* ---- Spacing (4px base) ------------------------------------------------ */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.25rem;
+  --sp-6: 1.5rem;
+  --sp-8: 2rem;
+  --sp-10: 2.5rem;
+  --sp-12: 3rem;
+  --sp-16: 4rem;
+  --sp-section: clamp(3.5rem, 2.5rem + 4vw, 6.5rem);
+
+  /* ---- Layout ------------------------------------------------------------ */
+  --container: 1200px;
+  --gutter: clamp(1rem, 0.5rem + 2.5vw, 2rem);
+  --header-h: 72px;
+
+  /* ---- Shape ------------------------------------------------------------- */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+
+  /* ---- Elevation (used sparingly) ---------------------------------------- */
+  --shadow-sm: 0 1px 2px rgb(23 21 59 / 0.06);
+  --shadow-md: 0 1px 2px rgb(23 21 59 / 0.05), 0 8px 24px -10px rgb(23 21 59 / 0.16);
+  --shadow-lg: 0 2px 4px rgb(23 21 59 / 0.05), 0 24px 48px -16px rgb(23 21 59 / 0.24);
+
+  /* ---- Motion ------------------------------------------------------------ */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
+}
+
+@media (max-width: 720px) {
+  :root { --header-h: 64px; }
+}

@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router';
+import { Menu, X } from 'lucide-react';
+import { Logo } from '@/components/brand/Logo';
+import { ButtonLink } from '@/components/ui/Button';
+import { primaryNav } from './navigation';
+import styles from './Header.module.css';
+
+export function Header() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const location = useLocation();
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Close the mobile menu whenever the route changes.
+  useEffect(() => setMenuOpen(false), [location.pathname, location.search]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Mobile menu: lock scroll, focus first link, close on Escape, close if resized to desktop.
+  useEffect(() => {
+    if (!menuOpen) return;
+    document.body.classList.add('is-locked');
+    panelRef.current?.querySelector<HTMLElement>('a')?.focus();
+
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        toggleRef.current?.focus();
+      }
+    };
+    const desktop = window.matchMedia('(min-width: 961px)');
+    const onChange = () => desktop.matches && setMenuOpen(false);
+    document.addEventListener('keydown', onKey);
+    desktop.addEventListener('change', onChange);
+    return () => {
+      document.body.classList.remove('is-locked');
+      document.removeEventListener('keydown', onKey);
+      desktop.removeEventListener('change', onChange);
+    };
+  }, [menuOpen]);
+
+  return (
+    <header className={`${styles.header} ${scrolled || menuOpen ? styles.raised : ''}`}>
+      <div className={`container ${styles.bar}`}>
+        <Link to="/" className={styles.brand} aria-label="KAIRO home">
+          <Logo size="sm" />
+        </Link>
+
+        <nav className={styles.desktopNav} aria-label="Main">
+          <ul>
+            {primaryNav.map((item) => (
+              <li key={item.to}>
+                <NavLink to={item.to} end={item.end} className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}>
+                  {item.label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className={styles.actions}>
+          <ButtonLink to="/sign-in" variant="ghost" size="sm" className={styles.signIn}>
+            Sign In
+          </ButtonLink>
+          <ButtonLink to="/get-started" size="sm" className={styles.getStarted}>
+            Get Started
+          </ButtonLink>
+          <button
+            ref={toggleRef}
+            type="button"
+            className={styles.menuToggle}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="mobile-menu"
+        ref={panelRef}
+        className={`${styles.mobilePanel} ${menuOpen ? styles.open : ''}`}
+        hidden={!menuOpen}
+      >
+        <nav aria-label="Main (mobile)">
+          <ul className={styles.mobileList}>
+            {primaryNav.map((item) => (
+              <li key={item.to}>
+                <NavLink to={item.to} end={item.end} className={({ isActive }) => `${styles.mobileLink} ${isActive ? styles.mobileActive : ''}`}>
+                  {item.label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className={styles.mobileActions}>
+          <ButtonLink to="/get-started" size="lg" block>
+            Get Started
+          </ButtonLink>
+          <ButtonLink to="/sign-in" variant="secondary" size="lg" block>
+            Sign In
+          </ButtonLink>
+          <p className={styles.mobileTagline}>learn(); build(); repeat();</p>
+        </div>
+      </div>
+    </header>
+  );
+}

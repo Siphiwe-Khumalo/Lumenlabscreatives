@@ -1,0 +1,11 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr));
+  gap: var(--sp-6);
+  list-style: none;
+}
+.grid > li { display: flex; }
+.grid > li > * { flex: 1; }
+@media (max-width: 720px) {
+  .grid { gap: var(--sp-4); }
+}

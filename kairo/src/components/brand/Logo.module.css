@@ -1,0 +1,64 @@
+.logo {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15em;
+  line-height: 1;
+  color: var(--ink);
+  --cap-board: var(--brand);
+  --cap-body: var(--brand-ink);
+  --cap-tassel: var(--sun);
+}
+
+.inverse {
+  color: var(--ink-inverse);
+  --cap-board: var(--sun);
+  --cap-body: #d9a21c;
+  --cap-tassel: var(--ink-inverse);
+}
+
+.sm { font-size: 1.5rem; }
+.md { font-size: 1.75rem; }
+.lg { font-size: clamp(2.5rem, 2rem + 3vw, 4rem); }
+
+.word {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  /* room above the O for the cap */
+  padding-top: 0.5em;
+  white-space: nowrap;
+}
+
+.o {
+  position: relative;
+  display: inline-block;
+}
+
+/* Cap rests on the top of the O: its band overlaps the bowl slightly. */
+.cap {
+  position: absolute;
+  left: 50%;
+  bottom: 0.74em;
+  width: 0.98em;
+  height: auto;
+  transform: translateX(-50%) rotate(-7deg);
+  transform-origin: 50% 100%;
+  overflow: visible;
+}
+
+.cap :global(.cap-board) { fill: var(--cap-board); }
+.cap :global(.cap-body) { fill: var(--cap-body); }
+.cap :global(.cap-button) { fill: var(--cap-tassel); }
+.cap :global(.cap-tassel) { fill: var(--cap-tassel); }
+.cap :global(.cap-tassel-cord) { stroke: var(--cap-tassel); }
+
+.tagline {
+  font-family: var(--font-mono);
+  font-size: 0.36em;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.inverse .tagline { color: var(--ink-inverse-2); }
