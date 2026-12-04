@@ -1,4 +1,4 @@
-# Chatly — Security Architecture
+# Pingo — Security Architecture
 
 | | |
 |---|---|
@@ -124,7 +124,7 @@ What the server **can see** (be explicit in the privacy policy):
 
 ## 11. Moderation implications of E2EE (stated plainly)
 
-The platform cannot proactively detect abuse in private conversations or private communities. It relies on recipients' reports and metadata. Regulators in some jurisdictions are pressing for client-side scanning; Chatly's position must be decided by leadership before launch (R-14).
+The platform cannot proactively detect abuse in private conversations or private communities. It relies on recipients' reports and metadata. Regulators in some jurisdictions are pressing for client-side scanning; Pingo's position must be decided by leadership before launch (R-14).
 
 ## 12. Security testing
 

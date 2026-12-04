@@ -1,8 +1,10 @@
-# Chatly
+# Pingo
 
 **Stay close. Stay connected.**
 
-Chatly is a conversation-first social messaging platform for Android and iOS: username-only identity, end-to-end encrypted private conversations, dependable offline behaviour, stories, communities and calls — with no follower system and no engagement ranking.
+> Product name changed from "Chatly" to **Pingo** on 2026-12-04, pending trademark clearance (RISK R-15).
+
+Pingo is a conversation-first social messaging platform for Android and iOS: username-only identity, end-to-end encrypted private conversations, dependable offline behaviour, stories, communities and calls — with no follower system and no engagement ranking.
 
 > **Project status: Phase 0 (foundation) complete as documentation. No application code exists yet.** Nothing described in `docs/` is implemented. Do not read the documents as claims of working features.
 
@@ -25,7 +27,7 @@ Chatly is a conversation-first social messaging platform for Android and iOS: us
 
 ## Recommended architecture (summary)
 
-- **Mobile:** Flutter UI + shared **Rust core** (`chatly_core`: OpenMLS, SQLCipher, sync engine) via flutter_rust_bridge; native Swift/Kotlin for push extension and call integration. *(ADR-002/003 — needs validation spikes)*
+- **Mobile:** Flutter UI + shared **Rust core** (`pingo_core`: OpenMLS, SQLCipher, sync engine) via flutter_rust_bridge; native Swift/Kotlin for push extension and call integration. *(ADR-002/003 — needs validation spikes)*
 - **E2EE:** **MLS (RFC 9420) via OpenMLS** for all private conversations, multi-device and call keys. *(ADR-004 — proposed, needs external cryptographer review)*
 - **Backend:** Go modular monolith, PostgreSQL (system of record + River job queue), Redis for ephemeral state only, S3-compatible storage for ciphertext media, REST + WebSocket/Protobuf.
 - **Calls:** WebRTC, self-hosted LiveKit SFU, frame encryption keyed from MLS. *(ADR-011 — proposed)*
@@ -34,7 +36,7 @@ Chatly is a conversation-first social messaging platform for Android and iOS: us
 ## Repository layout
 
 ```
-chatly/
+pingo/
 ├── docs/        Phase 0 documentation (present)
 ├── tools/       Validation scripts (present)
 ├── apps/mobile/ Flutter app            — created in Phase 1

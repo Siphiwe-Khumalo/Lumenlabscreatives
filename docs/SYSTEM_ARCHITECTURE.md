@@ -1,4 +1,4 @@
-# Chatly — System Architecture
+# Pingo — System Architecture
 
 | | |
 |---|---|
@@ -28,9 +28,9 @@ flowchart LR
         A[Android app]
         I[iOS app]
     end
-    subgraph Chatly_Cloud[Chatly cloud]
+    subgraph Pingo_Cloud[Pingo cloud]
         LB[Load balancer<br/>TLS 1.3, WebSocket]
-        API[chatlyd<br/>Go modular monolith<br/>N instances]
+        API[pingod<br/>Go modular monolith<br/>N instances]
         PG[(PostgreSQL<br/>system of record)]
         RD[(Redis<br/>ephemeral state + pub/sub)]
         S3[(S3-compatible<br/>object storage<br/>ciphertext media)]
@@ -52,7 +52,7 @@ flowchart LR
     API -- content-free wake-ups / VoIP --> APNS --> I
 ```
 
-**Trust boundaries.** Everything inside *Chatly cloud* is trusted for availability and access control, **not** for confidentiality of private content. FCM/APNs are untrusted third parties that only see wake-up events (ADR-013).
+**Trust boundaries.** Everything inside *Pingo cloud* is trusted for availability and access control, **not** for confidentiality of private content. FCM/APNs are untrusted third parties that only see wake-up events (ADR-013).
 
 ---
 
@@ -70,7 +70,7 @@ flowchart TB
     subgraph Bridge["flutter_rust_bridge (FFI)"]
         API_RS[Typed async API + change streams]
     end
-    subgraph Core["chatly_core (Rust)"]
+    subgraph Core["pingo_core (Rust)"]
         SYNC[Sync engine<br/>outbox, inbox, cursors, retries]
         PROTO[Wire client<br/>REST + WebSocket + Protobuf]
         CRYPTO[Crypto<br/>OpenMLS, media AEAD, device/account keys]
@@ -115,7 +115,7 @@ apps/mobile/lib/
 | `store` | SQLCipher DB, schema migrations, typed queries, FTS5 maintenance, change notifications |
 | `crypto` | Account Signing Key, device keys, OpenMLS provider (storage of MLS state in `store`), media AEAD, safety numbers |
 | `sync` | Outbox state machine, inbox catch-up by `seq`, ack, retry/backoff, conflict rules ([OFFLINE_SYNC](OFFLINE_SYNC.md)) |
-| `net` | HTTPS (rustls, certificate pinning to Chatly CA set), WebSocket, Protobuf codecs, connectivity hints from platform |
+| `net` | HTTPS (rustls, certificate pinning to Pingo CA set), WebSocket, Protobuf codecs, connectivity hints from platform |
 | `media` | Chunked encryption, resumable upload/download, local encrypted cache with LRU eviction |
 | `ffi` | `flutter_rust_bridge` surface + C ABI for Swift/Kotlin extensions |
 
@@ -139,7 +139,7 @@ Concurrency: a single writer actor owns the DB connection for writes; readers us
 
 ```mermaid
 flowchart LR
-    subgraph chatlyd
+    subgraph pingod
         direction TB
         HTTP[HTTP router<br/>/v1 REST]
         WS[realtime<br/>WebSocket gateway]
@@ -196,7 +196,7 @@ flowchart LR
 sequenceDiagram
     autonumber
     participant SA as Sender app (core)
-    participant API as chatlyd (delivery)
+    participant API as pingod (delivery)
     participant PG as PostgreSQL
     participant RD as Redis pub/sub
     participant RB as Recipient device (online)
@@ -238,7 +238,7 @@ Caller → `calls` module creates `call_id`, sends **Ring** over E2EE conversati
 
 | Component | Initial choice | Notes |
 |---|---|---|
-| Compute | Containers (OCI) on a managed container platform or managed Kubernetes; 3× `chatlyd` across AZs | Must support long-lived WebSockets (no hard request timeouts); OD-08 decides provider |
+| Compute | Containers (OCI) on a managed container platform or managed Kubernetes; 3× `pingod` across AZs | Must support long-lived WebSockets (no hard request timeouts); OD-08 decides provider |
 | Load balancer | L7 with WebSocket support, TLS 1.3, HTTP/2 | Idle timeout ≥ 120 s |
 | PostgreSQL | Managed, HA (primary + sync standby), PITR ≥ 14 days | PgBouncer (transaction mode) in front |
 | Redis | Managed, single primary + replica | Loss tolerated by design |

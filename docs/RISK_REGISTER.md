@@ -1,4 +1,4 @@
-# Chatly — Risk Register
+# Pingo — Risk Register
 
 | | |
 |---|---|
@@ -21,7 +21,7 @@
 | R-12 | Hot public channels/large groups overload single-sequencer design | 2 | 4 | 8 | Separate public table, batching, partitioning; load tests in Phase 4 | Backend lead | Open |
 | R-13 | Harvest-now-decrypt-later (no PQ MLS ciphersuite yet) | 2 | 4 | 8 | Track IETF PQ MLS work; migration plan to hybrid ciphersuite; document residual risk | Crypto eng | Accepted (temporarily) |
 | R-14 | Regulatory pressure on E2EE (client-side scanning mandates, online safety laws, CSAM obligations) in launch markets | 3 | 5 | 15 | Legal review per market (OD-08/09); leadership position documented before launch | Leadership / legal | Open |
-| R-15 | "Chatly" trademark/name conflict (generic, likely used by others) | 4 | 4 | 16 | Trademark and app-store name search **before** branding spend; fallback names | Product / legal | Open |
+| R-15 | "Pingo" trademark/name conflict. Web search (2026-12-04, not a legal clearance) found: **Pingo AI** language-learning app (chat-style, in many App Stores incl. ZA) with a pending US "PINGO AI" application for mobile apps; **The Routing Company** US "PINGO" marks (2022) incl. downloadable mobile software (vehicle navigation). No consumer messaging app named exactly "Pingo" found. Name was previously "Chatly" (dropped, generic) | 3 | 4 | 12 | Professional trademark clearance (ZA CIPC, USPTO, EUIPO, WIPO; classes 9, 38, 42, 45) **before** branding spend; check domains/handles; fallback variants ("Pingo Chat", "Pingoo") | Product / legal | Open |
 | R-16 | Key person risk: crypto/Rust expertise concentrated in one engineer | 3 | 4 | 12 | Pairing, documentation, external advisor | Eng manager | Open |
 | R-17 | Scope too large for team (6 major feature areas incl. calls) → late or low-quality launch | 4 | 4 | 16 | Closed beta after Phase 2; consider shipping v1.0 without groups calls or communities if schedule slips; strict phase gates | Product | Open |
 | R-18 | Metadata exposure (who talks to whom) criticised or compelled | 3 | 3 | 9 | Minimise retention; honest privacy policy; evaluate sealed-sender approaches post-v1.0 | Security | Open |
@@ -32,4 +32,4 @@
 
 ## Top risks (score ≥ 15)
 
-R-05, R-15, R-17 (16); R-01, R-04, R-08, R-14 (15). These need explicit owners and mitigation progress reported at each phase gate.
+R-05, R-17 (16); R-01, R-04, R-08, R-14 (15); R-15 (12) remains a launch blocker until legal clearance. These need explicit owners and mitigation progress reported at each phase gate.

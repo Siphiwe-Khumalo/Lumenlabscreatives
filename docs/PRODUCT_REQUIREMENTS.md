@@ -1,4 +1,4 @@
-# Chatly — Product Requirements
+# Pingo — Product Requirements
 
 | | |
 |---|---|
@@ -16,12 +16,12 @@ Conventions used in this document:
 
 ## 1. Product vision
 
-> **Chatly — "Stay close. Stay connected."**
+> **Pingo — "Stay close. Stay connected."**
 > Communication should be effortless, private and accessible without unnecessary complexity.
 
-Chatly is a conversation-first social messaging platform for Android and iOS. People find each other by **username**, not phone number. Private conversations are **end-to-end encrypted by default**. The app **keeps working when the network doesn't**: you can read your history, write messages and queue media while offline, and Chatly delivers them reliably and in order when connectivity returns.
+Pingo is a conversation-first social messaging platform for Android and iOS. People find each other by **username**, not phone number. Private conversations are **end-to-end encrypted by default**. The app **keeps working when the network doesn't**: you can read your history, write messages and queue media while offline, and Pingo delivers them reliably and in order when connectivity returns.
 
-Chatly deliberately rejects engagement-driven social mechanics. There are **no followers, follower counts, influencer rankings, popularity metrics or algorithmic feeds**. Stories and communities exist to support conversation between people who already have a reason to talk.
+Pingo deliberately rejects engagement-driven social mechanics. There are **no followers, follower counts, influencer rankings, popularity metrics or algorithmic feeds**. Stories and communities exist to support conversation between people who already have a reason to talk.
 
 ### 1.1 Differentiators
 
@@ -61,7 +61,7 @@ Chatly deliberately rejects engagement-driven social mechanics. There are **no f
 |---|---|---|
 | FR-ID-01 | A user MUST be able to create an account with a **username** and a password, without phone number or email. | MVP |
 | FR-ID-02 | Usernames MUST be globally unique, case-insensitive, 3–30 characters from `a–z 0–9 _ .`, not starting/ending with `.` and with no consecutive `.` (homoglyph and impersonation resistance). | MVP |
-| FR-ID-03 | A reserved-username list MUST block brand, system and impersonation-prone names (`admin`, `support`, `chatly*`, etc.). | MVP |
+| FR-ID-03 | A reserved-username list MUST block brand, system and impersonation-prone names (`admin`, `support`, `pingo*`, etc.). | MVP |
 | FR-ID-04 | Users MUST have a separate **display name** (1–64 Unicode chars, not unique) and optional avatar and short bio (≤160 chars). | MVP |
 | FR-ID-05 | At registration the app MUST generate a **recovery key** and require the user to confirm they have stored it before the account is usable. | MVP |
 | FR-ID-06 | A user MAY add an optional, verified email for account recovery. **[Open: OD-02]** | MVP (if accepted) |
@@ -73,7 +73,7 @@ Chatly deliberately rejects engagement-driven social mechanics. There are **no f
 | FR-ID-12 | Privacy settings MUST control: who can message me (everyone → message requests / nobody), who can see my avatar and bio, read receipts on/off, typing indicators on/off, last-seen on/off. | MVP |
 | FR-ID-13 | Messages from people you have no conversation with MUST arrive as **message requests**, which can be accepted, deleted or reported/blocked. Media in requests is not auto-downloaded. | MVP |
 
-**Definition — "connection".** Because Chatly has no follow graph and no phone contacts, a *connection* is any account with which the user has an **accepted** one-to-one conversation. Connections are the default audience for stories and the basis for "who can see my profile photo" settings.
+**Definition — "connection".** Because Pingo has no follow graph and no phone contacts, a *connection* is any account with which the user has an **accepted** one-to-one conversation. Connections are the default audience for stories and the basis for "who can see my profile photo" settings.
 
 ### 3.2 Messaging (Phase 2)
 
@@ -133,7 +133,7 @@ Chatly deliberately rejects engagement-driven social mechanics. There are **no f
 | FR-COM-04 | Roles: Owner, Admin, Moderator, Member, plus custom roles; permissions are assignable per role and overridable per channel. |
 | FR-COM-05 | Multiple channels per community: discussion channels and **announcement** channels (only permitted roles can post). |
 | FR-COM-06 | Moderation: delete messages, mute/timeout, kick, ban, slow mode, report queue, audit log of moderator actions. |
-| FR-COM-07 | Members can report messages and members to community moderators and/or to Chatly Trust & Safety. |
+| FR-COM-07 | Members can report messages and members to community moderators and/or to Pingo Trust & Safety. |
 | FR-COM-08 | **Public community channels are server-readable (not E2EE)**; private community channels are E2EE up to a size cap **[Open: OD-05]**. The encryption status MUST be shown in the channel header. |
 | FR-COM-09 | Community member lists do not expose follower-style counts beyond a plain member count; there are no member popularity rankings. |
 
@@ -217,11 +217,11 @@ User loses only device → installs on new phone → "Recover account" → usern
 
 ## 6. Feature boundaries and honest limitations
 
-| Topic | What Chatly does | What Chatly does **not** do |
+| Topic | What Pingo does | What Pingo does **not** do |
 |---|---|---|
 | Offline | Read history, compose, queue, retry, sync on reconnect | Deliver messages without *any* network path. Two phones with no internet cannot exchange messages (no Bluetooth/Wi-Fi Direct in scope). A message composed offline reaches the recipient only after the sender reconnects **and** the recipient connects. |
 | Search | Searches messages stored on the current device | Server-side search of private messages (impossible under E2EE). History not on the device is not searchable. |
-| Delete for everyone | Sends an authenticated deletion request honoured by compliant Chatly clients | Guarantee erasure from a recipient's device that is modified, offline forever, or was screenshotted. |
+| Delete for everyone | Sends an authenticated deletion request honoured by compliant Pingo clients | Guarantee erasure from a recipient's device that is modified, offline forever, or was screenshotted. |
 | History on new device | Device-to-device encrypted transfer from an existing device | Server-side history restore (server cannot decrypt). If all devices are lost and no backup exists, history is gone. |
 | Moderation in E2EE spaces | User reports (reporter shares the content); metadata-based abuse signals; community moderator tools | Proactive server-side content scanning of E2EE conversations. |
 | Public communities / public stories | Clearly labelled as **not end-to-end encrypted**; server-side moderation possible | Pretend to be private. |

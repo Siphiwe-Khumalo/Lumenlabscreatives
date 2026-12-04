@@ -1,6 +1,6 @@
-# CLAUDE.md — Persistent instructions for working on Chatly
+# CLAUDE.md — Persistent instructions for working on Pingo
 
-You are working on **Chatly**, a username-only, end-to-end encrypted, offline-capable social messaging app (Flutter + Rust core + Go backend). Read this file fully before any change.
+You are working on **Pingo**, a username-only, end-to-end encrypted, offline-capable social messaging app (Flutter + Rust core + Go backend). Read this file fully before any change.
 
 ## Current phase
 
@@ -48,7 +48,7 @@ You are working on **Chatly**, a username-only, end-to-end encrypted, offline-ca
 
 | Path | Language | Conventions |
 |---|---|---|
-| `server/` | Go | `cmd/chatlyd`, `internal/<module>/{api.go,service.go,store.go,http.go}`, `sqlc` queries, `goose` migrations, `gofmt`, `staticcheck`, `gosec` |
+| `server/` | Go | `cmd/pingod`, `internal/<module>/{api.go,service.go,store.go,http.go}`, `sqlc` queries, `goose` migrations, `gofmt`, `staticcheck`, `gosec` |
 | `core/` | Rust | workspace; `cargo fmt`, `clippy -D warnings`, `cargo deny`; no `unsafe` outside `ffi` crate |
 | `apps/mobile/` | Dart | feature-first `lib/features/<f>/{data,domain,presentation}`, Riverpod, go_router, design tokens only via `design_system/`; `dart analyze` strict |
 | `proto/` | Protobuf | `buf lint` + `buf breaking` |

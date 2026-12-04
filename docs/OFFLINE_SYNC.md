@@ -1,13 +1,13 @@
-# Chatly — Offline-First Synchronisation
+# Pingo — Offline-First Synchronisation
 
 | | |
 |---|---|
-| Status | Phase 0 specification — v0.1. Implemented in Phase 2 inside `chatly_core::sync`. |
+| Status | Phase 0 specification — v0.1. Implemented in Phase 2 inside `pingo_core::sync`. |
 | Decisions | ADR-003, 008, 019 |
 
 ## 1. Scope and honest limits
 
-Chatly is **local-first**: the UI reads and writes only the local encrypted DB; the sync engine reconciles with the server. Offline means *the device cannot reach the Chatly server*. Messages are delivered only when **sender → server** and later **server → recipient** connectivity exist. There is no device-to-device transport (no Bluetooth/Wi-Fi Direct). The server buffers undelivered ciphertext for up to 30 days (OD-10); a recipient offline longer loses those messages and is told so ("Some messages could not be delivered while you were away").
+Pingo is **local-first**: the UI reads and writes only the local encrypted DB; the sync engine reconciles with the server. Offline means *the device cannot reach the Pingo server*. Messages are delivered only when **sender → server** and later **server → recipient** connectivity exist. There is no device-to-device transport (no Bluetooth/Wi-Fi Direct). The server buffers undelivered ciphertext for up to 30 days (OD-10); a recipient offline longer loses those messages and is told so ("Some messages could not be delivered while you were away").
 
 ## 2. Local-first behaviour
 

@@ -1,4 +1,4 @@
-# Chatly — Development Roadmap
+# Pingo — Development Roadmap
 
 | | |
 |---|---|
@@ -104,7 +104,7 @@ Must be complete before Phase 1 coding starts. ☐ = open, ☑ = done in Phase 0
 - ☐ External cryptographer engaged for ADR-004 design review (needed before Phase 2, book now — lead times are long)
 - ☐ Code ownership (CODEOWNERS) and review rules agreed
 - ☐ Apple Developer & Google Play developer accounts in company name; Firebase project; bundle IDs reserved
-- ☐ Domain names and TLS certificates; trademark search for "Chatly" in launch markets (**R-15**)
+- ☐ Domain names and TLS certificates; trademark search for "Pingo" in launch markets (**R-15**)
 
 **Engineering environment**
 - ☐ Remote Git hosting repository created and this repo pushed

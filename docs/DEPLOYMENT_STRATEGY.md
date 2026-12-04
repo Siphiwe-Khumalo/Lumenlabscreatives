@@ -1,4 +1,4 @@
-# Chatly — Deployment Strategy
+# Pingo — Deployment Strategy
 
 | | |
 |---|---|
@@ -17,8 +17,8 @@ The same container image digest moves from staging to production (build once, pr
 
 ## 2. Server deployment
 
-- **Artifact:** distroless/static container with `chatlyd`, non-root, read-only FS, SBOM attached, image signed (cosign).
-- **Topology (v1.0):** ≥ 3 `chatlyd` instances across ≥ 2 availability zones behind an L7 load balancer supporting WebSockets; managed PostgreSQL (HA + PITR 14 d) with PgBouncer; managed Redis; S3-compatible storage; LiveKit SFU node group with public UDP; TURN on TCP/TLS 443.
+- **Artifact:** distroless/static container with `pingod`, non-root, read-only FS, SBOM attached, image signed (cosign).
+- **Topology (v1.0):** ≥ 3 `pingod` instances across ≥ 2 availability zones behind an L7 load balancer supporting WebSockets; managed PostgreSQL (HA + PITR 14 d) with PgBouncer; managed Redis; S3-compatible storage; LiveKit SFU node group with public UDP; TURN on TCP/TLS 443.
 - **IaC:** OpenTofu (Terraform-compatible) under `infra/tofu/`; no click-ops in staging/production.
 - **Rollout:** rolling deploy with connection draining — instances send WS `GoAway{reconnect_after_ms}` with jitter, wait up to 60 s, then stop. Clients reconnect and catch up (OFFLINE_SYNC §11), so deploys do not lose messages.
 - **Migrations:** expand → deploy → contract pattern; migrations run as a separate job before the rollout; must be backward compatible with the previous binary.
@@ -34,7 +34,7 @@ The same container image digest moves from staging to production (build once, pr
 
 - CI: GitHub Actions — Linux runners for Android, macOS runners for iOS (no macOS available in the Phase 0 environment).
 - Fastlane lanes: `beta` (Firebase App Distribution / TestFlight), `release` (Play staged rollout / App Store phased release).
-- Versioning: semantic version + monotonically increasing build number; Rust core version embedded and reported in `Chatly-Client`.
+- Versioning: semantic version + monotonically increasing build number; Rust core version embedded and reported in `Pingo-Client`.
 - Server enforces a minimum supported client version (`426 upgrade_required`) for protocol-breaking changes; protocol changes must support N-1 client versions for ≥ 60 days.
 - Store compliance: encryption export declaration (`ITSAppUsesNonExemptEncryption`, US EAR mass-market classification / annual self-classification report as applicable, French ANSSI declaration if distributing in France) — **legal confirmation required**; privacy nutrition labels / Play data-safety form; in-app account deletion; UGC reporting/blocking; age rating.
 

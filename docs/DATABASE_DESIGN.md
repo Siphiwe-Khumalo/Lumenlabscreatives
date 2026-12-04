@@ -1,4 +1,4 @@
-# Chatly — Database Design
+# Pingo — Database Design
 
 | | |
 |---|---|

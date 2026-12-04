@@ -1,4 +1,4 @@
-# Chatly — Architectural Decisions
+# Pingo — Architectural Decisions
 
 This file is the project's Architecture Decision Record (ADR) log plus the register of **open decisions**. It is the single source of truth for *why* the system looks the way it does.
 
@@ -46,14 +46,14 @@ To add an ADR: append a new section with the next number, using the template at 
 
 **Status:** Accepted · **Date:** 2026-12-04
 
-**Context.** Chatly has four tightly coupled codebases: Flutter app, Rust core, Go server and shared wire schemas. Protocol changes typically touch all four in one change.
+**Context.** Pingo has four tightly coupled codebases: Flutter app, Rust core, Go server and shared wire schemas. Protocol changes typically touch all four in one change.
 
 **Decision.** Single repository:
 
 ```
-chatly/
+pingo/
 ├── apps/mobile/        Flutter application (UI, navigation, platform integration)
-├── core/               Rust workspace: chatly_core (crypto, protocol, storage, sync) + FFI crate
+├── core/               Rust workspace: pingo_core (crypto, protocol, storage, sync) + FFI crate
 ├── server/             Go module: modular monolith (cmd/, internal/<module>/, migrations/)
 ├── proto/              Protobuf schemas (WebSocket frames, sealed envelopes) — source of truth
 ├── infra/              Local dev compose, IaC (OpenTofu), deployment manifests
@@ -96,7 +96,7 @@ chatly/
 2. Encrypted push notifications on iOS must be decrypted inside a **Notification Service Extension** (NSE), a separate process with a tight memory budget (historically ~24 MB) where running a Flutter engine is impractical. The NSE therefore needs crypto *and* access to the local key/message store without Dart.
 3. The offline sync engine is the hardest-to-get-right logic in the product and must be testable headlessly, deterministically, and reusable by future desktop clients (OD-13).
 
-**Decision.** Build `chatly_core` in Rust owning: device/account keys (via platform keystore callbacks), MLS group state (OpenMLS), the SQLCipher database, the outgoing queue and sync state machine, media encryption, and the wire protocol client. Dart talks to it through `flutter_rust_bridge` (typed async API + change streams). Swift (NSE) and Kotlin (background workers) call the same core through its C ABI / UniFFI.
+**Decision.** Build `pingo_core` in Rust owning: device/account keys (via platform keystore callbacks), MLS group state (OpenMLS), the SQLCipher database, the outgoing queue and sync state machine, media encryption, and the wire protocol client. Dart talks to it through `flutter_rust_bridge` (typed async API + change streams). Swift (NSE) and Kotlin (background workers) call the same core through its C ABI / UniFFI.
 
 **Alternatives.** (a) Dart owns DB (drift) and only crypto is in Rust → NSE cannot read/write the message store; notifications would be generic ("New message") and two DB owners would race. (b) Pure Dart crypto → unaudited, rejected.
 
@@ -134,7 +134,7 @@ chatly/
 
 **Status:** Accepted
 
-**Decision.** A single Go binary (`chatlyd`) with internal modules: `identity`, `devices`, `keys` (MLS KeyPackages), `conversations`, `delivery`, `realtime`, `media`, `stories`, `communities`, `calls`, `notifications`, `moderation`, `admin`, `platform` (config, db, observability). Modules communicate through Go interfaces and in-process domain events; no module reads another's tables directly (enforced by package layout and a lint rule).
+**Decision.** A single Go binary (`pingod`) with internal modules: `identity`, `devices`, `keys` (MLS KeyPackages), `conversations`, `delivery`, `realtime`, `media`, `stories`, `communities`, `calls`, `notifications`, `moderation`, `admin`, `platform` (config, db, observability). Modules communicate through Go interfaces and in-process domain events; no module reads another's tables directly (enforced by package layout and a lint rule).
 
 **Why Go.** Excellent for high-connection-count network services (goroutines, low memory per WebSocket), simple deployment (static binary), strong standard library (`net/http` routing since 1.22), mature PostgreSQL driver (`pgx`), and LiveKit (ADR-011) is itself Go. Disadvantage: less expressive type system than Rust/Kotlin; we compensate with code-generated SQL (`sqlc`) and Protobuf types.
 
@@ -208,7 +208,7 @@ chatly/
 
 **Context.** Group calls need an SFU (mesh does not scale past ~4 participants on mobile uplinks). Options: LiveKit (Go/Pion, Apache-2.0, Flutter SDK with E2EE support), Janus (C, GPL-3.0), mediasoup (Node/C++, ISC, no first-party Flutter SDK), Jitsi (Java, heavy).
 
-**Decision (proposed).** Self-host **LiveKit** for group calls. Media is end-to-end encrypted with insertable-streams frame encryption; the frame key is derived from the conversation's MLS group via the MLS **exporter** (`MLS-Exporter("chatly call", call_id, 32)`), rotated when membership changes. Signalling (offer/ringing/accept) travels over Chatly's own authenticated channel; LiveKit access tokens are minted by the `calls` module.
+**Decision (proposed).** Self-host **LiveKit** for group calls. Media is end-to-end encrypted with insertable-streams frame encryption; the frame key is derived from the conversation's MLS group via the MLS **exporter** (`MLS-Exporter("pingo call", call_id, 32)`), rotated when membership changes. Signalling (offer/ringing/accept) travels over Pingo's own authenticated channel; LiveKit access tokens are minted by the `calls` module.
 
 **Open:** 1:1 calls via P2P WebRTC + TURN (cheaper bandwidth, more code paths) vs. LiveKit for everything (one path) — **OD-04**.
 
@@ -234,7 +234,7 @@ chatly/
 
 **Decision.** FCM and APNs payloads contain no message content, sender or conversation identifiers — only an opaque wake-up token (`{v:1, t:"msg"}`) with collapse key. iOS: `mutable-content` alert push processed by the NSE, which fetches and decrypts via the Rust core and renders a local notification; VoIP pushes (PushKit) only for incoming calls. Android: high-priority data message → background fetch/decrypt → local notification. If decryption fails within the extension time budget, show a generic "New message".
 
-**Consequences.** Google/Apple learn only that the device received *some* Chatly event at a time. Requires ADR-003 for the iOS NSE path.
+**Consequences.** Google/Apple learn only that the device received *some* Pingo event at a time. Requires ADR-003 for the iOS NSE path.
 
 ---
 

@@ -1,4 +1,4 @@
-# Chatly — Testing Strategy
+# Pingo — Testing Strategy
 
 | | |
 |---|---|

@@ -1,4 +1,4 @@
-# Chatly — UI Design System
+# Pingo — UI Design System
 
 | | |
 |---|---|
@@ -7,7 +7,7 @@
 
 ## 1. Brand direction
 
-**Personality:** warm, calm, trustworthy, quietly premium. Chatly should feel like frosted glass over soft daylight — depth through layering, not decoration.
+**Personality:** warm, calm, trustworthy, quietly premium. Pingo should feel like frosted glass over soft daylight — depth through layering, not decoration.
 
 **Do:** generous spacing, one accent colour used sparingly, real content (photos, avatars) as the colour source, restrained glass on *chrome* (navigation, sheets, composer).
 **Don't:** neon glows, rainbow gradients, glass on every surface, decorative motion, dense icon toolbars, "AI-sparkle" aesthetics.
@@ -75,7 +75,7 @@ Contrast requirements (checked): body text ≥ 4.5:1, large text/icons ≥ 3:1, 
 1. Maximum **two simultaneous `BackdropFilter`s** on screen; never inside list items.
 2. Wrap each blurred region in a `RepaintBoundary`; prefer `BackdropGroup`/shared backdrop where Flutter supports it on the pinned version.
 3. Measure on reference low-end Android (Spike S-3); if frame time > 12 ms, degrade to **tinted opaque** surfaces (same tokens, alpha 96%) automatically.
-4. **Reduce transparency** (iOS setting) / Chatly accessibility toggle ⇒ opaque surfaces everywhere.
+4. **Reduce transparency** (iOS setting) / Pingo accessibility toggle ⇒ opaque surfaces everywhere.
 5. Battery saver ⇒ opaque surfaces.
 
 ## 6. Navigation

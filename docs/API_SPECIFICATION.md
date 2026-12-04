@@ -1,4 +1,4 @@
-# Chatly — API Specification (proposed v1)
+# Pingo — API Specification (proposed v1)
 
 | | |
 |---|---|
@@ -13,14 +13,14 @@
 - Auth: `Authorization: Bearer <opaque access token>`. All endpoints require auth unless marked **public**.
 - Idempotency: every mutating request carries `Idempotency-Key: <UUIDv7>` (stored 24 h); message submit uses `client_msg_id`.
 - Pagination: cursor-based (`?cursor=…&limit=…`), or `after_seq` for message ranges.
-- Versioning: URL major (`/v1`); additive changes only within a major. Clients send `Chatly-Client: ios/1.2.3 (build)`; server can return `426 upgrade_required`.
+- Versioning: URL major (`/v1`); additive changes only within a major. Clients send `Pingo-Client: ios/1.2.3 (build)`; server can return `426 upgrade_required`.
 - Rate limits: `429` with `Retry-After`; headers `RateLimit-Limit/Remaining/Reset`.
 - Time: RFC 3339 UTC.
 
 ## 2. Errors (RFC 9457)
 
 ```json
-{ "type": "https://docs.chatly.app/errors/epoch_conflict", "title": "Epoch conflict",
+{ "type": "https://docs.pingo.app/errors/epoch_conflict", "title": "Epoch conflict",
   "status": 409, "code": "epoch_conflict", "detail": "Conversation is at epoch 42", "retryable": "resync",
   "trace_id": "…" }
 ```
@@ -149,7 +149,7 @@ Key, digest and mime type travel only inside 🔒 message content.
 // FCM data message (Android)
 { "message": { "data": { "v": "1", "t": "msg" }, "android": { "priority": "high", "collapse_key": "w" } } }
 // APNs (iOS)
-{ "aps": { "alert": { "title": "Chatly", "body": "New message" }, "mutable-content": 1 }, "v": 1, "t": "msg" }
+{ "aps": { "alert": { "title": "Pingo", "body": "New message" }, "mutable-content": 1 }, "v": 1, "t": "msg" }
 // APNs VoIP (PushKit) — call ring only; NSE/CallKit fetch details over TLS
 { "v": 1, "t": "call", "c": "<opaque call token>" }
 ```
