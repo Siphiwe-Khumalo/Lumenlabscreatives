@@ -1,0 +1,13 @@
+# Local dependencies for machines with Docker. (Not exercised in the cloud dev environment,
+# where Docker's daemon is unavailable — use tools/dev-postgres.sh there.)
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: pingo
+      POSTGRES_PASSWORD: pingo_dev_password
+      POSTGRES_DB: pingo
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+volumes:
+  pgdata:

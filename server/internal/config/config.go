@@ -1,0 +1,100 @@
+// Package config loads and validates pingod configuration from environment
+// variables. Every variable is documented in /.env.example.
+package config
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config is the validated runtime configuration.
+type Config struct {
+	Env             string
+	HTTPAddr        string
+	DatabaseURL     string
+	AutoMigrate     bool
+	LogLevel        string
+	PasswordPepper  []byte
+	PepperVersion   int
+	Argon2MemoryKiB uint32
+	Argon2Time      uint32
+	AccessTokenTTL  time.Duration
+	RefreshTokenTTL time.Duration
+	AllowedOrigins  []string // CORS + WebSocket origin allow-list ("*" only allowed in local)
+	MaxMessageBytes int
+	TrustProxy      bool // honour X-Forwarded-For for client IPs (only behind a trusted LB)
+	RateLimits      bool // per-IP/per-device rate limiting (must be true outside local/test)
+}
+
+// Load reads configuration using getenv (os.Getenv in production; a map in tests).
+func Load(getenv func(string) string) (Config, error) {
+	var errs []error
+	get := func(k, def string) string {
+		if v := strings.TrimSpace(getenv(k)); v != "" {
+			return v
+		}
+		return def
+	}
+	dur := func(k, def string) time.Duration {
+		d, err := time.ParseDuration(get(k, def))
+		if err != nil || d <= 0 {
+			errs = append(errs, fmt.Errorf("%s: invalid duration", k))
+		}
+		return d
+	}
+	num := func(k string, def int) int {
+		n, err := strconv.Atoi(get(k, strconv.Itoa(def)))
+		if err != nil || n <= 0 {
+			errs = append(errs, fmt.Errorf("%s: must be a positive integer", k))
+		}
+		return n
+	}
+
+	c := Config{
+		Env:             get("PINGO_ENV", "local"),
+		HTTPAddr:        get("PINGO_HTTP_ADDR", ":8080"),
+		DatabaseURL:     get("PINGO_DATABASE_URL", ""),
+		AutoMigrate:     get("PINGO_AUTO_MIGRATE", "false") == "true",
+		LogLevel:        get("PINGO_LOG_LEVEL", "info"),
+		PepperVersion:   num("PINGO_PASSWORD_PEPPER_VERSION", 1),
+		Argon2MemoryKiB: uint32(num("PINGO_ARGON2_MEMORY_KIB", 64*1024)),
+		Argon2Time:      uint32(num("PINGO_ARGON2_ITERATIONS", 3)),
+		AccessTokenTTL:  dur("PINGO_ACCESS_TOKEN_TTL", "15m"),
+		RefreshTokenTTL: dur("PINGO_REFRESH_TOKEN_TTL", "2160h"),
+		MaxMessageBytes: num("PINGO_MAX_MESSAGE_BYTES", 64*1024),
+		TrustProxy:      get("PINGO_TRUST_PROXY", "false") == "true",
+		RateLimits:      get("PINGO_RATE_LIMIT_ENABLED", "true") == "true",
+	}
+	switch c.Env {
+	case "local", "test", "dev", "staging", "production":
+	default:
+		errs = append(errs, errors.New("PINGO_ENV: must be local|test|dev|staging|production"))
+	}
+	if c.DatabaseURL == "" {
+		errs = append(errs, errors.New("PINGO_DATABASE_URL: required"))
+	}
+	pepper, err := base64.StdEncoding.DecodeString(get("PINGO_PASSWORD_PEPPER", ""))
+	if err != nil || len(pepper) < 32 {
+		errs = append(errs, errors.New("PINGO_PASSWORD_PEPPER: required, base64 of at least 32 random bytes"))
+	}
+	c.PasswordPepper = pepper
+	if !c.RateLimits && c.Env != "local" && c.Env != "test" {
+		errs = append(errs, errors.New("PINGO_RATE_LIMIT_ENABLED: cannot be disabled outside local/test"))
+	}
+	if c.Argon2MemoryKiB < 19*1024 && (c.Env == "staging" || c.Env == "production") {
+		errs = append(errs, errors.New("PINGO_ARGON2_MEMORY_KIB: must be >= 19456 outside local/test"))
+	}
+	for _, o := range strings.Split(get("PINGO_ALLOWED_ORIGINS", ""), ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			if o == "*" && c.Env != "local" && c.Env != "test" {
+				errs = append(errs, errors.New("PINGO_ALLOWED_ORIGINS: '*' is only permitted in local/test"))
+			}
+			c.AllowedOrigins = append(c.AllowedOrigins, o)
+		}
+	}
+	return c, errors.Join(errs...)
+}

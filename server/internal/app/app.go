@@ -1,0 +1,58 @@
+// Package app wires modules into an http.Handler. Used by cmd/pingod and integration tests.
+package app
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"pingo/server/internal/config"
+	"pingo/server/internal/conversations"
+	"pingo/server/internal/httpx"
+	"pingo/server/internal/identity"
+	"pingo/server/internal/realtime"
+)
+
+// Version is set at build time via -ldflags.
+var Version = "dev"
+
+// App holds the wired modules.
+type App struct {
+	Handler  http.Handler
+	Identity *identity.Service
+	Convs    *conversations.Service
+	Hub      *realtime.Hub
+}
+
+// New builds the application.
+func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) *App {
+	hub := realtime.NewHub(logger)
+	ids := identity.NewService(pool, identity.PasswordHasher{
+		Pepper: cfg.PasswordPepper, Memory: cfg.Argon2MemoryKiB, Time: cfg.Argon2Time, Threads: 1,
+	}, cfg.PepperVersion, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
+	convs := conversations.NewService(pool, ids, hub, cfg.MaxMessageBytes)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "version": Version})
+	})
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := pool.Ping(ctx); err != nil {
+			httpx.JSON(w, http.StatusServiceUnavailable, map[string]string{"status": "unavailable", "database": "down"})
+			return
+		}
+		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "database": "up"})
+	})
+	ids.Routes(mux, cfg.TrustProxy, cfg.RateLimits)
+	convs.Routes(mux, ids, cfg.RateLimits)
+	mux.HandleFunc("GET /v1/ws", hub.Handler(ids, cfg.AllowedOrigins))
+
+	h := httpx.CORS(mux, cfg.AllowedOrigins)
+	h = httpx.Middleware(h, logger)
+	return &App{Handler: h, Identity: ids, Convs: convs, Hub: hub}
+}
