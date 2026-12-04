@@ -1,0 +1,64 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'tokens.dart';
+
+/// Builds the light or dark theme from tokens (type scale: UI_DESIGN_SYSTEM §2).
+ThemeData buildTheme(Brightness brightness) {
+  final c = brightness == Brightness.light ? PingoColors.light : PingoColors.dark;
+  final scheme = ColorScheme.fromSeed(
+    seedColor: c.accent,
+    brightness: brightness,
+    primary: c.accent,
+    onPrimary: c.onAccent,
+    surface: c.surface,
+    onSurface: c.textPrimary,
+    error: c.danger,
+  );
+  TextStyle t(double size, double height, FontWeight w, [Color? color]) =>
+      TextStyle(fontSize: size, height: height / size, fontWeight: w, color: color ?? c.textPrimary);
+  final text = TextTheme(
+    displaySmall: t(32, 40, FontWeight.w600),
+    headlineSmall: t(24, 32, FontWeight.w600),
+    titleLarge: t(20, 28, FontWeight.w600),
+    titleMedium: t(17, 24, FontWeight.w600),
+    bodyLarge: t(17, 24, FontWeight.w400),
+    bodyMedium: t(15, 22, FontWeight.w400),
+    labelLarge: t(13, 18, FontWeight.w500),
+    bodySmall: t(12, 16, FontWeight.w400, c.textSecondary),
+  );
+  final inputBorder = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(Radii.input),
+    borderSide: BorderSide(color: c.textSecondary.withValues(alpha: 0.25)),
+  );
+  return ThemeData(
+    useMaterial3: true,
+    brightness: brightness,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: c.canvas,
+    textTheme: text,
+    extensions: [c],
+    splashFactory: InkSparkle.splashFactory,
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: c.surface,
+      border: inputBorder,
+      enabledBorder: inputBorder,
+      focusedBorder: inputBorder.copyWith(borderSide: BorderSide(color: c.accent, width: 2)),
+      contentPadding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.m),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.input)),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size.fromHeight(52),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Radii.input)),
+        foregroundColor: c.textPrimary,
+      ),
+    ),
+  );
+}

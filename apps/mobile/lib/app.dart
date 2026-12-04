@@ -1,0 +1,103 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'core/api_client.dart';
+import 'core/auth_controller.dart';
+import 'core/realtime_client.dart';
+import 'design_system/theme.dart';
+import 'features/auth/welcome_screen.dart';
+import 'features/conversations/conversations_controller.dart';
+import 'features/conversations/conversations_screen.dart';
+
+/// Dependencies shared by the widget tree (simple constructor injection; no DI framework).
+class AppScope extends InheritedWidget {
+  const AppScope({super.key, required this.services, required super.child});
+
+  final AppServices services;
+
+  static AppServices of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppScope>()!.services;
+
+  @override
+  bool updateShouldNotify(AppScope old) => old.services != services;
+}
+
+class AppServices {
+  AppServices({required this.api, RealtimeClient? realtime}) : realtime = realtime ?? RealtimeClient(api) {
+    auth = AuthController(api);
+    conversations = ConversationsController(api, this.realtime);
+  }
+
+  final ApiClient api;
+  final RealtimeClient realtime;
+  late final AuthController auth;
+  late final ConversationsController conversations;
+  final themeMode = ValueNotifier(ThemeMode.system);
+}
+
+class PingoApp extends StatefulWidget {
+  const PingoApp({super.key, required this.services});
+
+  final AppServices services;
+
+  @override
+  State<PingoApp> createState() => _PingoAppState();
+}
+
+class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
+  AppServices get s => widget.services;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    s.auth.addListener(_onAuth);
+    s.auth.init();
+  }
+
+  void _onAuth() {
+    if (s.auth.status == AuthStatus.signedIn) {
+      s.realtime.start();
+      s.conversations.load();
+    } else if (s.auth.status == AuthStatus.signedOut) {
+      s.realtime.stop();
+      s.conversations.items = [];
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) s.realtime.nudge();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    s.auth.removeListener(_onAuth);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppScope(
+      services: s,
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: s.themeMode,
+        builder: (context, mode, _) => MaterialApp(
+          title: 'Pingo',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(Brightness.light),
+          darkTheme: buildTheme(Brightness.dark),
+          themeMode: mode,
+          home: ListenableBuilder(
+            listenable: s.auth,
+            builder: (context, _) => switch (s.auth.status) {
+              AuthStatus.loading => const Scaffold(body: Center(child: CircularProgressIndicator())),
+              AuthStatus.signedOut => const WelcomeScreen(),
+              AuthStatus.signedIn => const ConversationsScreen(),
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
