@@ -1,0 +1,293 @@
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/models.dart';
+import '../../design_system/glass.dart';
+import '../../design_system/tokens.dart';
+import 'chat_controller.dart';
+import 'voice_recorder.dart';
+
+const maxImageBytes = 15 * 1024 * 1024;
+const maxFileBytes = 25 * 1024 * 1024;
+const documentExtensions = ['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'csv', 'md'];
+
+class Composer extends StatefulWidget {
+  const Composer({super.key, required this.ctrl, required this.input, required this.onSend, required this.replyAuthor});
+
+  final ChatController ctrl;
+  final TextEditingController input;
+  final VoidCallback onSend;
+  final String Function(String accountId) replyAuthor;
+
+  @override
+  State<Composer> createState() => _ComposerState();
+}
+
+class _ComposerState extends State<Composer> {
+  final _recorder = VoiceRecorder();
+  final _focus = FocusNode();
+  ChatItem? _editingShown;
+
+  ChatController get ctrl => widget.ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _recorder.addListener(_onRecorder);
+    _recorder.onLimitReached = _stopAndSend;
+    ctrl.addListener(_onCtrl);
+  }
+
+  void _onRecorder() {
+    if (_recorder.error != null) {
+      _snack(_recorder.error!);
+      _recorder.error = null;
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _onCtrl() {
+    // Entering edit mode pre-fills the text; reply/edit focus the field.
+    if (ctrl.editing != _editingShown) {
+      _editingShown = ctrl.editing;
+      if (ctrl.editing != null) {
+        widget.input.text = ctrl.editing!.content.text ?? '';
+        _focus.requestFocus();
+      } else {
+        widget.input.clear();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    ctrl.removeListener(_onCtrl);
+    _recorder.removeListener(_onRecorder);
+    _recorder.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _snack(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      // imageQuality makes iOS/Android re-encode to JPEG (HEIC is not accepted server-side).
+      final x = await ImagePicker().pickImage(source: source, imageQuality: 85, maxWidth: 4096, maxHeight: 4096);
+      if (x == null) return;
+      final bytes = await x.readAsBytes();
+      if (bytes.length > maxImageBytes) return _snack('Photos must be under 15 MB');
+      await ctrl.sendAttachment('image', bytes, filename: x.name, caption: widget.input.text);
+      widget.input.clear();
+      _reportFailure();
+    } catch (_) {
+      _snack('Couldn’t open photos');
+    }
+  }
+
+  Future<void> _pickDocument() async {
+    try {
+      final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: documentExtensions);
+      if (files.isEmpty) return;
+      final f = files.first;
+      final Uint8List bytes = await f.xFile.readAsBytes();
+      if (bytes.length > maxFileBytes) return _snack('Documents must be under 25 MB');
+      await ctrl.sendAttachment('file', bytes, filename: f.name, caption: widget.input.text);
+      widget.input.clear();
+      _reportFailure();
+    } catch (_) {
+      _snack('Couldn’t open documents');
+    }
+  }
+
+  void _reportFailure() {
+    if (ctrl.lastError != null) _snack(ctrl.lastError!);
+  }
+
+  void _attachMenu() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.photo_outlined),
+            title: const Text('Photo'),
+            onTap: () {
+              Navigator.pop(sheet);
+              _pickImage(ImageSource.gallery);
+            },
+          ),
+          if (!kIsWeb)
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Camera'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _pickImage(ImageSource.camera);
+              },
+            ),
+          ListTile(
+            leading: const Icon(Icons.description_outlined),
+            title: const Text('Document'),
+            subtitle: const Text('PDF, Word, Excel, PowerPoint, text — up to 25 MB'),
+            onTap: () {
+              Navigator.pop(sheet);
+              _pickDocument();
+            },
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _startRecording() async {
+    ctrl.stopTyping();
+    await _recorder.start();
+  }
+
+  Future<void> _stopAndSend() async {
+    final rec = await _recorder.stop();
+    if (rec == null) return;
+    await ctrl.sendAttachment('voice', rec.bytes, durationMs: rec.durationMs);
+    _reportFailure();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final tt = Theme.of(context).textTheme;
+    final disabled = ctrl.removed;
+    Widget? modeBar;
+    if (ctrl.replyingTo != null || ctrl.editing != null) {
+      final editing = ctrl.editing != null;
+      final target = ctrl.editing ?? ctrl.replyingTo!;
+      modeBar = Container(
+        padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.xs, 0),
+        child: Row(children: [
+          Icon(editing ? Icons.edit_outlined : Icons.reply, size: 20, color: c.accent),
+          const SizedBox(width: Space.s),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(editing ? 'Edit message' : 'Replying to ${widget.replyAuthor(target.senderId)}',
+                  style: tt.labelLarge?.copyWith(color: c.accent, fontWeight: FontWeight.w600)),
+              Text(target.content.preview, maxLines: 1, overflow: TextOverflow.ellipsis, style: tt.bodySmall),
+            ]),
+          ),
+          IconButton(
+            tooltip: editing ? 'Cancel editing' : 'Cancel reply',
+            icon: const Icon(Icons.close),
+            onPressed: ctrl.cancelComposerMode,
+          ),
+        ]),
+      );
+    }
+
+    final Widget row;
+    if (_recorder.recording) {
+      row = Row(children: [
+        IconButton(tooltip: 'Cancel recording', icon: Icon(Icons.delete_outline, color: c.danger), onPressed: _recorder.cancel),
+        const SizedBox(width: Space.s),
+        const _RecordingDot(),
+        const SizedBox(width: Space.s),
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            label: 'Recording voice message, ${formatDuration(_recorder.elapsed)}',
+            excludeSemantics: true,
+            child: Text('Recording  ${formatDuration(_recorder.elapsed)}',
+                style: tt.bodyLarge?.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+          ),
+        ),
+        IconButton.filled(tooltip: 'Send voice message', icon: const Icon(Icons.arrow_upward_rounded), onPressed: _stopAndSend),
+      ]);
+    } else {
+      row = Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        if (ctrl.editing == null)
+          IconButton(
+            tooltip: 'Attach',
+            icon: const Icon(Icons.add_circle_outline),
+            onPressed: disabled ? null : _attachMenu,
+          ),
+        Expanded(
+          child: TextField(
+            key: const Key('chat.input'),
+            controller: widget.input,
+            focusNode: _focus,
+            enabled: !disabled,
+            minLines: 1,
+            maxLines: 6,
+            maxLength: 8000,
+            buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+            textInputAction: TextInputAction.send,
+            onChanged: ctrl.onComposerChanged,
+            onSubmitted: (_) => widget.onSend(),
+            decoration: InputDecoration(
+              hintText: disabled ? 'You can’t send messages here' : (ctrl.editing != null ? 'Edit message' : 'Message'),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: c.accent)),
+            ),
+          ),
+        ),
+        const SizedBox(width: Space.xs),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: widget.input,
+          builder: (_, v, _) => AnimatedSwitcher(
+            duration: Motion.fast,
+            child: v.text.trim().isEmpty && ctrl.editing == null
+                ? IconButton.filledTonal(
+                    key: const ValueKey('mic'),
+                    tooltip: 'Record voice message',
+                    onPressed: disabled ? null : _startRecording,
+                    icon: const Icon(Icons.mic_none_rounded),
+                  )
+                : IconButton.filled(
+                    key: const ValueKey('send'),
+                    tooltip: ctrl.editing != null ? 'Save edit' : 'Send',
+                    onPressed: disabled || v.text.trim().isEmpty ? null : widget.onSend,
+                    icon: Icon(ctrl.editing != null ? Icons.check_rounded : Icons.arrow_upward_rounded),
+                  ),
+          ),
+        ),
+      ]);
+    }
+
+    return GlassSurface(
+      border: Border(top: BorderSide(color: c.glassStroke)),
+      child: SafeArea(
+        top: false,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ?modeBar,
+          Padding(padding: const EdgeInsets.fromLTRB(Space.xs, Space.s, Space.s, Space.s), child: row),
+        ]),
+      ),
+    );
+  }
+}
+
+class _RecordingDot extends StatefulWidget {
+  const _RecordingDot();
+
+  @override
+  State<_RecordingDot> createState() => _RecordingDotState();
+}
+
+class _RecordingDotState extends State<_RecordingDot> with SingleTickerProviderStateMixin {
+  late final _anim = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: Tween(begin: 0.35, end: 1.0).animate(_anim),
+        child: Container(width: 12, height: 12, decoration: BoxDecoration(color: context.colors.danger, shape: BoxShape.circle)),
+      );
+}

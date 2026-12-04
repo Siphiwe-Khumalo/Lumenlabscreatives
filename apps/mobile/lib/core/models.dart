@@ -32,48 +32,146 @@ class Profile {
       );
 }
 
-class Member {
-  Member({required this.accountId, required this.username, required this.displayName, required this.state, required this.deliveredSeq});
+int _int(Object? v) => (v as num?)?.toInt() ?? 0;
+DateTime? _time(Object? v) => v == null ? null : DateTime.parse(v as String);
 
-  final String accountId, username, displayName, state;
-  int deliveredSeq;
+class Member {
+  Member({
+    required this.accountId,
+    required this.username,
+    required this.displayName,
+    required this.state,
+    required this.deliveredSeq,
+    this.role = 'member',
+    this.readSeq = 0,
+  });
+
+  final String accountId, username, displayName, state, role;
+  int deliveredSeq, readSeq;
+
+  bool get isAdmin => role == 'owner' || role == 'admin';
 
   factory Member.fromJson(Map<String, dynamic> j) => Member(
         accountId: j['account_id'] as String,
         username: j['username'] as String,
         displayName: j['display_name'] as String,
         state: j['state'] as String,
-        deliveredSeq: (j['delivered_seq'] as num).toInt(),
+        role: (j['role'] as String?) ?? 'member',
+        deliveredSeq: _int(j['delivered_seq']),
+        readSeq: _int(j['read_seq']),
       );
 }
 
-/// Pre-E2EE message content (envelope "plain-v0"). NOT end-to-end encrypted — see ADR-021.
-/// The same JSON content schema will be carried inside MLS application messages later.
+/// Pre-E2EE message content (envelope "plain-v0"). NOT end-to-end encrypted — see ADR-021/022.
+/// The same JSON schema will be carried inside MLS application messages later.
+///
+/// type: text | image | file | voice (text = caption for attachments) | system.
 class MessageContent {
-  const MessageContent.text(this.text) : type = 'text';
-  const MessageContent._(this.type, this.text);
+  const MessageContent.text(this.text)
+      : type = 'text',
+        system = null;
+  const MessageContent.attachment(this.type, {this.text}) : system = null;
+  const MessageContent._(this.type, this.text, [this.system]);
 
   final String type;
   final String? text;
 
-  List<int> encode() => utf8.encode(jsonEncode({'v': 1, 'type': type, 'text': text}));
+  /// Server-generated membership/title event (type == 'system').
+  final Map<String, dynamic>? system;
+
+  static const _known = {'text', 'image', 'file', 'voice'};
+
+  List<int> encode() => utf8.encode(jsonEncode({'v': 1, 'type': type, 'text': ?text}));
 
   static MessageContent decode(List<int> bytes) {
+    if (bytes.isEmpty) return const MessageContent._('deleted', null);
     try {
       final j = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-      if (j['v'] == 1 && j['type'] == 'text' && j['text'] is String) return MessageContent.text(j['text'] as String);
-      return MessageContent._(j['type']?.toString() ?? 'unknown', null);
+      final type = j['type']?.toString() ?? 'unknown';
+      if (j['v'] != 1) return MessageContent._(type, null);
+      if (type == 'system') return MessageContent._('system', null, j);
+      if (type == 'text' && j['text'] is! String) return const MessageContent._('unreadable', null);
+      if (_known.contains(type)) return MessageContent._(type, j['text'] as String?);
+      return MessageContent._(type, null);
     } catch (_) {
       return const MessageContent._('unreadable', null);
     }
   }
 
-  /// One-line preview for lists.
+  bool get isAttachment => type == 'image' || type == 'file' || type == 'voice';
+
+  /// One-line preview for lists and reply quotes.
   String get preview => switch (type) {
         'text' => text ?? '',
+        'image' => (text?.isNotEmpty ?? false) ? '📷 $text' : '📷 Photo',
+        'file' => (text?.isNotEmpty ?? false) ? '📄 $text' : '📄 Document',
+        'voice' => '🎤 Voice message',
+        'deleted' => 'Message deleted',
+        'system' => 'Group update',
         'unreadable' => 'Message could not be read',
         _ => 'Unsupported message — update Pingo',
       };
+}
+
+class Reaction {
+  Reaction(this.emoji, this.accountIds);
+
+  final String emoji;
+  final List<String> accountIds;
+
+  factory Reaction.fromJson(Map<String, dynamic> j) =>
+      Reaction(j['emoji'] as String, [for (final a in j['account_ids'] as List) a as String]);
+}
+
+class AttachmentInfo {
+  AttachmentInfo({
+    required this.id,
+    required this.kind,
+    required this.mime,
+    required this.sizeBytes,
+    this.filename,
+    this.width,
+    this.height,
+    this.durationMs,
+    this.hasPreview = false,
+  });
+
+  final String id, kind, mime;
+  final String? filename;
+  final int sizeBytes;
+  final int? width, height, durationMs;
+  final bool hasPreview;
+
+  factory AttachmentInfo.fromJson(Map<String, dynamic> j) => AttachmentInfo(
+        id: j['id'] as String,
+        kind: j['kind'] as String,
+        mime: j['mime'] as String,
+        sizeBytes: _int(j['size_bytes']),
+        filename: j['filename'] as String?,
+        width: (j['width'] as num?)?.toInt(),
+        height: (j['height'] as num?)?.toInt(),
+        durationMs: (j['duration_ms'] as num?)?.toInt(),
+        hasPreview: j['has_preview'] == true,
+      );
+}
+
+/// The quoted original of a reply, as the server lets this viewer see it.
+class ReplyRef {
+  ReplyRef({required this.seq, this.senderId, this.content, this.attachmentKind, this.deleted = false, this.unavailable = false});
+
+  final int seq;
+  final String? senderId, attachmentKind;
+  final MessageContent? content;
+  final bool deleted, unavailable;
+
+  factory ReplyRef.fromJson(Map<String, dynamic> j) => ReplyRef(
+        seq: _int(j['seq']),
+        senderId: j['sender_id'] as String?,
+        content: j['payload'] == null ? null : MessageContent.decode(base64Decode(j['payload'] as String)),
+        attachmentKind: j['attachment_kind'] as String?,
+        deleted: j['deleted'] == true,
+        unavailable: j['unavailable'] == true,
+      );
 }
 
 class Message {
@@ -85,23 +183,45 @@ class Message {
     required this.envelope,
     required this.payload,
     required this.createdAt,
+    this.rev = 0,
+    this.type = 'user',
+    this.editedAt,
+    this.deletedAt,
+    this.replyTo,
+    this.attachment,
+    this.reactions = const [],
   });
 
-  final String conversationId, clientMsgId, senderId, envelope;
-  final int seq;
+  final String conversationId, clientMsgId, senderId, envelope, type;
+  final int seq, rev;
   final List<int> payload;
   final DateTime createdAt;
+  final DateTime? editedAt, deletedAt;
+  final ReplyRef? replyTo;
+  final AttachmentInfo? attachment;
+  final List<Reaction> reactions;
 
-  late final MessageContent content = MessageContent.decode(payload);
+  bool get isDeleted => deletedAt != null;
+  bool get isSystem => type == 'system';
+
+  late final MessageContent content =
+      isDeleted ? const MessageContent._('deleted', null) : MessageContent.decode(payload);
 
   factory Message.fromJson(Map<String, dynamic> j) => Message(
         conversationId: j['conversation_id'] as String,
-        seq: (j['seq'] as num).toInt(),
+        seq: _int(j['seq']),
+        rev: _int(j['rev']),
         clientMsgId: j['client_msg_id'] as String,
         senderId: j['sender_id'] as String,
+        type: (j['type'] as String?) ?? 'user',
         envelope: j['envelope'] as String,
         payload: base64Decode(j['payload'] as String),
         createdAt: DateTime.parse(j['created_at'] as String),
+        editedAt: _time(j['edited_at']),
+        deletedAt: _time(j['deleted_at']),
+        replyTo: j['reply_to'] == null ? null : ReplyRef.fromJson(j['reply_to'] as Map<String, dynamic>),
+        attachment: j['attachment'] == null ? null : AttachmentInfo.fromJson(j['attachment'] as Map<String, dynamic>),
+        reactions: [for (final r in (j['reactions'] as List?) ?? const []) Reaction.fromJson(r as Map<String, dynamic>)],
       );
 }
 
@@ -114,16 +234,29 @@ class Conversation {
     required this.updatedAt,
     required this.members,
     this.lastMessage,
+    this.title,
+    this.avatarAttachmentId,
+    this.myRole = 'member',
+    this.myJoinedSeq = 1,
+    this.myReadSeq = 0,
+    this.unreadCount = 0,
+    this.headRev = 0,
+    this.formerNames = const {},
   });
 
   final String id, kind;
-  String myState;
-  int headSeq;
+  /// Display names of people who left or were removed (account id → name), for history only.
+  final Map<String, String> formerNames;
+  String? title, avatarAttachmentId;
+  String myState, myRole;
+  int headSeq, headRev, myJoinedSeq, myReadSeq, unreadCount;
   DateTime updatedAt;
   final List<Member> members;
   Message? lastMessage;
 
   bool get isRequest => myState == 'requested';
+  bool get isGroup => kind == 'group';
+  bool get iAmAdmin => myRole == 'owner' || myRole == 'admin';
 
   /// The other participant in a direct conversation.
   Member? peer(String myAccountId) {
@@ -133,13 +266,77 @@ class Conversation {
     return null;
   }
 
+  Member? member(String accountId) {
+    for (final m in members) {
+      if (m.accountId == accountId) return m;
+    }
+    return null;
+  }
+
+  /// Full display name of a current or former participant.
+  String fullName(String accountId) => member(accountId)?.displayName ?? formerNames[accountId] ?? 'Former member';
+
+  String displayTitle(String me) => isGroup ? (title ?? 'Group') : (peer(me)?.displayName ?? 'Conversation');
+
+  /// First name (or username) for compact group labels.
+  String shortName(String accountId, String me) {
+    if (accountId == me) return 'You';
+    final m = member(accountId);
+    if (m == null) {
+      final former = formerNames[accountId]?.trim().split(RegExp(r'\s+')).first;
+      return (former == null || former.isEmpty) ? 'Former member' : former;
+    }
+    final first = m.displayName.trim().split(RegExp(r'\s+')).first;
+    return first.isEmpty ? '@${m.username}' : first;
+  }
+
   factory Conversation.fromJson(Map<String, dynamic> j) => Conversation(
         id: j['id'] as String,
         kind: j['kind'] as String,
+        title: j['title'] as String?,
+        avatarAttachmentId: j['avatar_attachment_id'] as String?,
         myState: j['my_state'] as String,
-        headSeq: (j['head_seq'] as num).toInt(),
+        myRole: (j['my_role'] as String?) ?? 'member',
+        myJoinedSeq: (j['my_joined_seq'] as num?)?.toInt() ?? 1,
+        myReadSeq: _int(j['my_read_seq']),
+        unreadCount: _int(j['unread_count']),
+        headSeq: _int(j['head_seq']),
+        headRev: _int(j['head_rev']),
         updatedAt: DateTime.parse(j['updated_at'] as String),
         members: [for (final m in (j['members'] as List)) Member.fromJson(m as Map<String, dynamic>)],
+        formerNames: {
+          for (final f in (j['former_members'] as List?) ?? const [])
+            (f as Map<String, dynamic>)['account_id'] as String: f['display_name'] as String,
+        },
         lastMessage: j['last_message'] == null ? null : Message.fromJson(j['last_message'] as Map<String, dynamic>),
       );
+}
+
+/// Human-readable text for a system message.
+String describeSystem(Map<String, dynamic> e, String Function(String accountId) name) {
+  final actor = name(e['actor'] as String? ?? '');
+  final targets = [for (final t in (e['targets'] as List?) ?? const []) name(t as String)];
+  String list(List<String> xs) => xs.length <= 2 ? xs.join(' and ') : '${xs.take(xs.length - 1).join(', ')} and ${xs.last}';
+  return switch (e['event']) {
+    'group_created' => '$actor created “${e['title']}” and added ${list(targets)}',
+    'members_added' => '$actor added ${list(targets)}',
+    'member_removed' => '$actor removed ${list(targets)}',
+    'member_left' => '$actor left',
+    'invite_declined' => '$actor declined the invitation',
+    'title_changed' => '$actor renamed the group to “${e['title']}”',
+    'photo_changed' => e['removed'] == true ? '$actor removed the group photo' : '$actor changed the group photo',
+    'role_changed' => e['role'] == 'admin' ? '$actor made ${list(targets)} an admin' : '$actor removed ${list(targets)} as admin',
+    _ => 'Group updated',
+  };
+}
+
+String formatBytes(int b) {
+  if (b < 1024) return '$b B';
+  if (b < 1024 * 1024) return '${(b / 1024).toStringAsFixed(0)} KB';
+  return '${(b / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+String formatDuration(Duration d) {
+  final s = d.inSeconds;
+  return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }

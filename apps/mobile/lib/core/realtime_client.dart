@@ -121,6 +121,10 @@ class RealtimeClient {
     _retry = Timer(Duration(milliseconds: 250 + _rng.nextInt(capMs)), _open);
   }
 
+  /// Feeds a server event into the stream (tests only).
+  @visibleForTesting
+  void debugInject(Map<String, dynamic> event) => _events.add(event);
+
   void dispose() {
     stop();
     _events.close();

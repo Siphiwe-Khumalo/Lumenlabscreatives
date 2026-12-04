@@ -183,3 +183,41 @@ Read receipts, reactions, edits and deletes are **not** WS frame types — they 
 ## 10. Security requirements for all endpoints
 
 TLS 1.3 only, HSTS, certificate pinning in the app (pin set with backup keys), request size limits, per-route rate limits, authorisation checked in the owning module, audit logging for admin/moderation actions, no secrets or ciphertext bodies in logs.
+
+## 11. Implemented interim API (current build — `plain-v0`, NOT E2EE)
+
+Sections 1–10 describe the target design. This section describes what `pingod` actually serves today (ADR-021, ADR-022). All paths are under `/v1`, JSON over HTTPS, bearer access token unless noted. Errors use the RFC 9457 shape from §2.
+
+**Identity:** `GET /usernames/{name}/availability` · `POST /accounts` · `POST /sessions` · `POST /sessions/refresh` · `DELETE /sessions/current` · `GET/PATCH /me` · `GET /users/{username}` · `GET /users?q=`.
+
+**Conversations and messages**
+
+| Method | Path | Notes |
+|---|---|---|
+| GET / POST | `/conversations` | POST `{kind:"direct", username}` or `{kind:"group", title (1–80), usernames[] (≤255)}` |
+| GET / PATCH | `/conversations/{id}` | PATCH (group admin): `{title?, avatar_attachment_id?}` (`""` removes the photo). Response includes `members[]` (active + invited, with `role`, `state`, `delivered_seq`, `read_seq`), `former_members[]` (id + display name only), `my_role`, `my_joined_seq`, `my_read_seq`, `unread_count`, `head_seq`, `head_rev` |
+| POST | `/conversations/{id}/accept` | Accept a message request / join a group invitation |
+| POST | `/conversations/{id}/leave` | Leave a group or decline an invitation; an owner leaving transfers ownership |
+| POST | `/conversations/{id}/members` | Admin: `{usernames[]}` → invitations |
+| DELETE / PATCH | `/conversations/{id}/members/{account_id}` | Admin: remove; PATCH `{role:"admin"\|"member"}` (owner only may demote admins) |
+| GET | `/conversations/{id}/messages` | `after_seq` \| `before_seq` \| `changed_after_rev`, `limit` ≤ 500. Only `seq ≥ my_joined_seq` is visible |
+| POST | `/conversations/{id}/messages` | `{client_msg_id (UUIDv7), envelope:"plain-v0", payload (base64 JSON), reply_to_seq?, attachment_id?}` — idempotent on `client_msg_id` |
+| GET / PATCH / DELETE | `/conversations/{id}/messages/{seq}` | PATCH = edit (sender, ≤ 24 h, same type); DELETE = delete for everyone (sender, or group admin) |
+| PUT / DELETE | `/conversations/{id}/messages/{seq}/reactions/{emoji}` | One reaction per user per emoji (idempotent); ≤ 12 distinct emoji per user per message |
+| POST | `/conversations/{id}/ack` · `/read` | `{up_to_seq}` — delivery (device received) and read (user viewed) are separate |
+| POST | `/conversations/{id}/search` | `{query (2–100 chars), limit?}` — body, never the URL; one conversation only |
+| POST | `/conversations/{id}/attachments?kind=image\|file\|voice&purpose=message\|avatar` | Raw bytes body. Headers `X-Pingo-Filename` (percent-encoded), `X-Pingo-Duration-Ms` (voice). Limits: image 15 MB, voice 10 MB, file 25 MB. Content is sniffed and validated; images are re-encoded (metadata stripped). 415 unsupported, 413 too large, 422 corrupt |
+| GET | `/attachments/{id}` · `/attachments/{id}/preview` | Authenticated; caller must be a member who can see the message (or the uploader before it is sent). `nosniff`, `CSP: sandbox`, documents as `attachment` |
+
+Message JSON: `{conversation_id, seq, rev, client_msg_id, sender_id, type: "user"|"system", envelope, payload, created_at, edited_at?, deleted_at?, deleted_by?, reply_to?: {seq, sender_id?, payload?, attachment?, unavailable?}, attachment?: {id, kind, mime, filename?, size_bytes, width?, height?, duration_ms?, has_preview}, reactions: [{emoji, account_ids[]}]}`. Deleted messages have an empty payload.
+
+**WebSocket** `GET /ws` (JSON text frames; first client frame is `{"type":"auth","token":…}` within 10 s).
+
+| Direction | Frame | Notes |
+|---|---|---|
+| S→C | `message.new` / `message.updated` | `{conversation_id, message}`; updated covers edits, deletes and reactions. A `rev` gap means "catch up with `changed_after_rev`" |
+| S→C | `delivery.update` / `read.update` | `{conversation_id, account_id, delivered_seq \| read_seq}` |
+| S→C | `conversation.updated` | Membership, title, photo, roles changed — refetch the conversation |
+| C→S | `typing` | `{conversation_id, state:"start"\|"stop"}` — members only, ≤ 1/s, never stored |
+| S→C | `typing` | `{conversation_id, account_id, state}`; "stop" is sent automatically on disconnect; clients expire it after 6 s |
+| both | `ping` / `pong` | 25 s |

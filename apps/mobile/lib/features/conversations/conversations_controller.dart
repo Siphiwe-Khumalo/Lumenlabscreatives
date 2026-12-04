@@ -53,6 +53,19 @@ class ConversationsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void remove(String id) {
+    items = items.where((c) => c.id != id).toList();
+    notifyListeners();
+  }
+
+  /// Called when the open chat is closed: everything visible there has been read.
+  void markReadLocally(String id) {
+    final c = byId(id);
+    if (c == null || c.unreadCount == 0) return;
+    c.unreadCount = 0;
+    notifyListeners();
+  }
+
   /// "Delivered" means this device has received the message.
   void _ackIfNeeded(Conversation c) {
     final me = api.session?.accountId;
@@ -78,6 +91,8 @@ class ConversationsController extends ChangeNotifier {
           c.headSeq = m.seq;
           c.lastMessage = m;
           c.updatedAt = m.createdAt;
+          final me = api.session?.accountId;
+          if (m.senderId != me && m.type != 'system' && id != openConversationId) c.unreadCount++;
           _ackIfNeeded(c);
           upsert(c);
         }
@@ -87,8 +102,27 @@ class ConversationsController extends ChangeNotifier {
           if (m.accountId == e['account_id']) m.deliveredSeq = (e['delivered_seq'] as num).toInt();
         }
         notifyListeners();
+      case 'message.updated':
+        final m = Message.fromJson(e['message'] as Map<String, dynamic>);
+        if (c != null && c.lastMessage?.seq == m.seq) {
+          c.lastMessage = m;
+          notifyListeners();
+        }
+      case 'read.update':
+        if (c == null) return;
+        final seq = (e['read_seq'] as num).toInt();
+        for (final m in c.members) {
+          if (m.accountId == e['account_id'] && seq > m.readSeq) m.readSeq = seq;
+        }
+        if (e['account_id'] == api.session?.accountId) {
+          c.myReadSeq = seq;
+          if (seq >= c.headSeq) c.unreadCount = 0;
+        }
+        notifyListeners();
       case 'conversation.updated':
-        api.conversation(id).then(upsert).catchError((_) {});
+        api.conversation(id).then(upsert).catchError((Object err) {
+          if (err is ApiException && err.status == 404) remove(id);
+        });
     }
   }
 

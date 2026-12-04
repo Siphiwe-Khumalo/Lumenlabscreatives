@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
@@ -6,7 +7,14 @@ import '../../core/models.dart';
 import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
+import '../groups/conversation_avatar.dart';
+import '../groups/group_info_screen.dart';
 import 'chat_controller.dart';
+import 'chat_search_screen.dart';
+import 'composer.dart';
+import 'message_bubble.dart';
+
+const quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({super.key, required this.conversation});
@@ -17,57 +25,301 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   ChatController? _ctrl;
   final _input = TextEditingController();
   final _scroll = ScrollController();
+  final _keys = <int, GlobalKey>{};
+  late AppServices _s;
+
+  ChatController get ctrl => _ctrl!;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_ctrl != null) return;
-    final s = AppScope.of(context);
-    s.conversations.openConversationId = widget.conversation.id;
-    _ctrl = ChatController(api: s.api, realtime: s.realtime, conversation: widget.conversation)..loadInitial();
+    _s = AppScope.of(context);
+    _s.conversations.openConversationId = widget.conversation.id;
+    _ctrl = ChatController(api: _s.api, realtime: _s.realtime, conversation: widget.conversation, cache: _s.cache)..loadInitial();
+    _ctrl!.visible = true;
+    WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(() {
-      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _ctrl!.loadOlder();
+      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) ctrl.loadOlder();
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    ctrl.visible = state == AppLifecycleState.resumed && (ModalRoute.of(context)?.isCurrent ?? true);
+  }
+
+  @override
   void dispose() {
-    final s = AppScope.of(context);
-    if (s.conversations.openConversationId == widget.conversation.id) s.conversations.openConversationId = null;
+    WidgetsBinding.instance.removeObserver(this);
+    if (_s.conversations.openConversationId == widget.conversation.id) _s.conversations.openConversationId = null;
+    _s.conversations.markReadLocally(widget.conversation.id);
     _ctrl?.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
+  String _name(String accountId) => ctrl.conversation.shortName(accountId, ctrl.me);
+
   void _send() {
     final text = _input.text;
     if (text.trim().isEmpty) return;
     _input.clear();
-    _ctrl!.send(text);
+    ctrl.send(text).then((_) {
+      if (ctrl.lastError != null && mounted) _snack(ctrl.lastError!);
+    });
     if (_scroll.hasClients) _scroll.animateTo(0, duration: Motion.base, curve: Motion.curve);
+  }
+
+  void _snack(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  /// Scrolls the (lazily built, reversed) list until the message is laid out, then centres it.
+  Future<void> _jumpTo(int seq) async {
+    if (!await ctrl.jumpTo(seq)) {
+      if (mounted) _snack('That message isn’t available');
+      return;
+    }
+    for (var i = 0; i < 40 && mounted; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+      final ctx = _keys[seq]?.currentContext;
+      if (ctx != null && ctx.mounted) {
+        await Scrollable.ensureVisible(ctx, alignment: 0.5, duration: Motion.slow, curve: Motion.curve);
+        return;
+      }
+      if (!_scroll.hasClients) return;
+      final pos = _scroll.position;
+      if (pos.pixels >= pos.maxScrollExtent) return;
+      _scroll.jumpTo((pos.pixels + pos.viewportDimension * 0.8).clamp(0, pos.maxScrollExtent));
+    }
+  }
+
+  Future<void> _openSearch() async {
+    final seq = await Navigator.of(context).push<int>(MaterialPageRoute(builder: (_) => ChatSearchScreen(controller: ctrl)));
+    if (seq != null) _jumpTo(seq);
+  }
+
+  void _openInfo() {
+    final c = ctrl.conversation;
+    if (!c.isGroup) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => GroupInfoScreen(conversationId: c.id, initial: c)));
+  }
+
+  Future<void> _actions(ChatItem item) async {
+    if (item.isDeleted || item.isSystem) return;
+    HapticFeedback.selectionClick();
+    final canReact = item.seq != null && !ctrl.conversation.isRequest && !ctrl.removed;
+    final mine = item.senderId == ctrl.me;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (canReact)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.xs),
+              child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+                for (final e in quickReactions)
+                  Semantics(
+                    button: true,
+                    label: 'React $e',
+                    excludeSemantics: true,
+                    child: InkResponse(
+                      onTap: () => Navigator.pop(sheet, 'react:$e'),
+                      radius: 28,
+                      child: Padding(padding: const EdgeInsets.all(Space.s), child: Text(e, style: const TextStyle(fontSize: 28))),
+                    ),
+                  ),
+              ]),
+            ),
+          if (item.seq != null && !ctrl.removed)
+            ListTile(leading: const Icon(Icons.reply), title: const Text('Reply'), onTap: () => Navigator.pop(sheet, 'reply')),
+          if ((item.content.text ?? '').isNotEmpty)
+            ListTile(leading: const Icon(Icons.copy_rounded), title: const Text('Copy text'), onTap: () => Navigator.pop(sheet, 'copy')),
+          if (ctrl.canEdit(item))
+            ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit'), onTap: () => Navigator.pop(sheet, 'edit')),
+          if (mine && item.seq != null)
+            ListTile(leading: const Icon(Icons.info_outline), title: const Text('Message info'), onTap: () => Navigator.pop(sheet, 'info')),
+          if (ctrl.canDelete(item))
+            ListTile(
+              leading: Icon(Icons.delete_outline, color: context.colors.danger),
+              title: Text(mine ? 'Delete for everyone' : 'Delete as admin', style: TextStyle(color: context.colors.danger)),
+              onTap: () => Navigator.pop(sheet, 'delete'),
+            ),
+        ]),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 'reply':
+        ctrl.startReply(item);
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: item.content.text ?? ''));
+        if (mounted) _snack('Copied');
+      case 'edit':
+        ctrl.startEdit(item);
+      case 'info':
+        _info(item);
+      case 'delete':
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (d) => AlertDialog(
+            title: const Text('Delete message?'),
+            content: Text(mine
+                ? 'It will be removed for everyone in this chat.'
+                : 'As an admin, you’re removing ${_name(item.senderId)}’s message for everyone.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+              TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Delete')),
+            ],
+          ),
+        );
+        if (ok == true) {
+          final err = await ctrl.deleteMessage(item);
+          if (err != null && mounted) _snack(err);
+        }
+      default:
+        if (choice.startsWith('react:')) {
+          final err = await ctrl.toggleReaction(item, choice.substring(6));
+          if (err != null && mounted) _snack(err);
+        }
+    }
+  }
+
+  void _info(ChatItem item) {
+    final receipts = ctrl.receiptsFor(item);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.s),
+            child: Text('Message info', style: Theme.of(context).textTheme.titleMedium),
+          ),
+          for (final (m, st) in receipts)
+            ListTile(
+              leading: Avatar(name: m.displayName, seed: m.accountId, size: 36),
+              title: Text(m.displayName),
+              subtitle: Text(switch (st) { DeliveryState.read => 'Read', DeliveryState.delivered => 'Delivered', _ => 'Not delivered yet' }),
+              trailing: Icon(deliveryIcon(st).$1, color: st == DeliveryState.read ? context.colors.accent : context.colors.textSecondary),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  void _reactionDetails(Reaction r) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.s), child: Text('${r.emoji}  ${r.accountIds.length}', style: const TextStyle(fontSize: 20))),
+          for (final id in r.accountIds)
+            ListTile(
+              leading: Avatar(name: ctrl.conversation.fullName(id), seed: id, size: 36),
+              title: Text(id == ctrl.me ? 'You' : ctrl.conversation.fullName(id)),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  String? _typingText() {
+    final ids = ctrl.typingAccounts;
+    if (ids.isEmpty) return null;
+    if (!ctrl.conversation.isGroup) return 'typing…';
+    final names = ids.map(_name).toList();
+    return names.length == 1 ? '${names.first} is typing…' : (names.length == 2 ? '${names[0]} and ${names[1]} are typing…' : 'Several people are typing…');
+  }
+
+  /// Flattens items into rows newest-first (the list is reversed), with date separators.
+  List<Widget> _rows() {
+    final conv = ctrl.conversation;
+    final me = ctrl.me;
+    final rows = <Widget>[];
+    for (var idx = ctrl.items.length - 1; idx >= 0; idx--) {
+      final item = ctrl.items[idx];
+      final prev = idx > 0 ? ctrl.items[idx - 1] : null;
+      final key = item.seq != null ? _keys.putIfAbsent(item.seq!, GlobalKey.new) : null;
+      if (item.isSystem) {
+        rows.add(KeyedSubtree(key: key, child: SystemMessageRow(text: describeSystem(item.content.system ?? const {}, _name))));
+      } else {
+        final mine = item.senderId == me;
+        rows.add(KeyedSubtree(
+          key: key ?? ValueKey(item.clientMsgId),
+          child: MessageBubble(
+            item: item,
+            mine: mine,
+            me: me,
+            state: ctrl.stateOf(item),
+            groupedWithPrevious: prev != null && !prev.isSystem && prev.senderId == item.senderId && _sameDay(prev.createdAt, item.createdAt),
+            senderName: conv.isGroup ? _name(item.senderId) : null,
+            replyAuthor: item.replyTo?.senderId == null ? null : _name(item.replyTo!.senderId!),
+            onReplyTap: item.replyTo == null ? null : () => _jumpTo(item.replyTo!.seq),
+            onRetry: () => ctrl.retry(item),
+            onActions: () => _actions(item),
+            onReactionTap: ctrl.conversation.isRequest ? null : (e) => ctrl.toggleReaction(item, e),
+            onReactionDetails: _reactionDetails,
+            nameOf: _name,
+            highlighted: item.seq != null && item.seq == ctrl.highlightSeq,
+          ),
+        ));
+      }
+      if (prev == null || !_sameDay(prev.createdAt, item.createdAt)) rows.add(DateSeparator(date: item.createdAt));
+    }
+    return rows;
+  }
+
+  static bool _sameDay(DateTime a, DateTime b) {
+    final x = a.toLocal(), y = b.toLocal();
+    return x.year == y.year && x.month == y.month && x.day == y.day;
   }
 
   @override
   Widget build(BuildContext context) {
-    final ctrl = _ctrl!;
-    final me = AppScope.of(context).auth.accountId ?? '';
     final c = context.colors;
     return ListenableBuilder(
       listenable: ctrl,
       builder: (context, _) {
-        final peer = ctrl.conversation.peer(me);
-        final name = peer?.displayName ?? 'Conversation';
+        final conv = ctrl.conversation;
+        final me = ctrl.me;
+        final title = conv.displayTitle(me);
+        final typing = _typingText();
+        final activeCount = conv.members.where((m) => m.state == 'active').length;
+        final subtitle = typing ??
+            (conv.isGroup ? '$activeCount member${activeCount == 1 ? '' : 's'}' : (conv.peer(me) == null ? null : '@${conv.peer(me)!.username}'));
         final top = MediaQuery.paddingOf(context).top + 60;
+        final rows = _rows();
         return Scaffold(
           extendBodyBehindAppBar: true,
           appBar: GlassAppBar(
-            title: Text(name),
-            subtitle: peer == null ? null : Text('@${peer.username}'),
+            title: Semantics(
+              button: conv.isGroup,
+              child: GestureDetector(
+                onTap: conv.isGroup ? _openInfo : null,
+                child: Row(children: [
+                  ConversationAvatar(conversation: conv, me: me, size: 34),
+                  const SizedBox(width: Space.s),
+                  Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ]),
+              ),
+            ),
+            subtitle: subtitle == null
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(left: 42),
+                    child: Text(subtitle, style: typing != null ? TextStyle(color: c.accent, fontStyle: FontStyle.italic) : null),
+                  ),
+            actions: [
+              IconButton(tooltip: 'Search in chat', icon: const Icon(Icons.search), onPressed: _openSearch),
+              if (conv.isGroup) IconButton(tooltip: 'Group info', icon: const Icon(Icons.info_outline), onPressed: _openInfo),
+            ],
           ),
           body: Column(children: [
             Expanded(
@@ -75,29 +327,16 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (ctrl.loadingInitial)
                   const Center(child: CircularProgressIndicator())
                 else if (ctrl.items.isEmpty)
-                  EmptyState(icon: Icons.waving_hand_outlined, title: 'Say hello', body: 'Send the first message to $name.')
+                  EmptyState(icon: Icons.waving_hand_outlined, title: 'Say hello', body: 'Send the first message to $title.')
                 else
                   ListView.builder(
                     controller: _scroll,
                     reverse: true,
-                    padding: EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, top + 56),
-                    itemCount: ctrl.items.length + (ctrl.loadingOlder ? 1 : 0),
-                    itemBuilder: (context, i) {
-                      if (i == ctrl.items.length) {
-                        return const Padding(padding: EdgeInsets.all(Space.l), child: Center(child: CircularProgressIndicator()));
-                      }
-                      final idx = ctrl.items.length - 1 - i;
-                      final item = ctrl.items[idx];
-                      final prev = idx > 0 ? ctrl.items[idx - 1] : null;
-                      return MessageBubble(
-                        key: ValueKey(item.clientMsgId),
-                        item: item,
-                        mine: item.senderId == me,
-                        state: ctrl.stateOf(item),
-                        groupedWithPrevious: prev != null && prev.senderId == item.senderId,
-                        onRetry: () => ctrl.retry(item),
-                      );
-                    },
+                    padding: EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, top + 64),
+                    itemCount: rows.length + (ctrl.loadingOlder ? 1 : 0),
+                    itemBuilder: (context, i) => i == rows.length
+                        ? const Padding(padding: EdgeInsets.all(Space.l), child: Center(child: CircularProgressIndicator()))
+                        : rows[i],
                   ),
                 Positioned(
                   top: top,
@@ -111,10 +350,24 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ]),
             ),
-            if (ctrl.conversation.isRequest) _RequestBar(name: name, onAccept: ctrl.acceptRequest),
+            if (ctrl.removed)
+              NoticeBanner(icon: Icons.person_off_outlined, color: c.textSecondary, text: 'You’re no longer a member of this group.')
+            else if (conv.isRequest)
+              _RequestBar(
+                name: conv.isGroup ? title : (conv.peer(me)?.displayName ?? title),
+                group: conv.isGroup,
+                onAccept: ctrl.acceptRequest,
+                onDecline: conv.isGroup
+                    ? () async {
+                        await _s.api.leave(conv.id);
+                        _s.conversations.remove(conv.id);
+                        if (context.mounted) Navigator.of(context).pop();
+                      }
+                    : null,
+              ),
             if (ctrl.error != null && ctrl.items.isEmpty)
               NoticeBanner(icon: Icons.error_outline, text: ctrl.error!.message, color: c.danger),
-            _Composer(controller: _input, onSend: _send),
+            Composer(ctrl: ctrl, input: _input, onSend: _send, replyAuthor: _name),
           ]),
         );
       },
@@ -123,163 +376,45 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 
 class _RequestBar extends StatelessWidget {
-  const _RequestBar({required this.name, required this.onAccept});
+  const _RequestBar({required this.name, required this.group, required this.onAccept, this.onDecline});
 
   final String name;
+  final bool group;
   final Future<void> Function() onAccept;
+  final Future<void> Function()? onDecline;
 
   @override
   Widget build(BuildContext context) {
+    void fail(Object e) {
+      if (context.mounted && e is ApiException) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+
     return Container(
       padding: const EdgeInsets.all(Space.l),
       color: context.colors.surface,
       child: Column(children: [
-        Text('$name wants to message you. They won’t know you’ve seen this until you reply or accept.',
-            style: Theme.of(context).textTheme.bodyMedium, textAlign: TextAlign.center),
+        Text(
+          group
+              ? 'You’ve been invited to “$name”. Members won’t see read receipts from you until you join.'
+              : '$name wants to message you. They won’t know you’ve seen this until you reply or accept.',
+          style: Theme.of(context).textTheme.bodyMedium,
+          textAlign: TextAlign.center,
+        ),
         const SizedBox(height: Space.m),
-        FilledButton(
-          key: const Key('chat.accept'),
-          onPressed: () => onAccept().catchError((Object e) {
-            if (context.mounted && e is ApiException) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-            }
-          }),
-          child: const Text('Accept'),
-        ),
-      ]),
-    );
-  }
-}
-
-class _Composer extends StatelessWidget {
-  const _Composer({required this.controller, required this.onSend});
-
-  final TextEditingController controller;
-  final VoidCallback onSend;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return GlassSurface(
-      border: Border(top: BorderSide(color: c.glassStroke)),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.s, Space.s),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Expanded(
-              child: TextField(
-                key: const Key('chat.input'),
-                controller: controller,
-                minLines: 1,
-                maxLines: 6,
-                maxLength: 8000,
-                buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => onSend(),
-                decoration: InputDecoration(
-                  hintText: 'Message',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
-                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: c.accent)),
-                ),
-              ),
-            ),
-            const SizedBox(width: Space.xs),
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: controller,
-              builder: (_, v, _) => IconButton.filled(
-                key: const Key('chat.send'),
-                tooltip: 'Send',
-                onPressed: v.text.trim().isEmpty ? null : onSend,
-                icon: const Icon(Icons.arrow_upward_rounded),
-              ),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class MessageBubble extends StatelessWidget {
-  const MessageBubble({
-    super.key,
-    required this.item,
-    required this.mine,
-    required this.state,
-    required this.groupedWithPrevious,
-    required this.onRetry,
-  });
-
-  final ChatItem item;
-  final bool mine;
-  final DeliveryState state;
-  final bool groupedWithPrevious;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final tt = Theme.of(context).textTheme;
-    final fg = mine ? c.onBubbleOut : c.textPrimary;
-    final time = formatShortTime(item.createdAt);
-    final (IconData icon, String label) = switch (state) {
-      DeliveryState.sending => (Icons.schedule, 'Sending'),
-      DeliveryState.failed => (Icons.error_outline, 'Not sent'),
-      DeliveryState.sent => (Icons.check, 'Sent'),
-      DeliveryState.delivered => (Icons.done_all, 'Delivered'),
-    };
-    const r = Radius.circular(Radii.bubble);
-    const tail = Radius.circular(Radii.bubbleTail);
-    final bubble = Container(
-      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78 > 560 ? 560 : MediaQuery.sizeOf(context).width * 0.78),
-      padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, 6),
-      decoration: BoxDecoration(
-        color: mine ? c.bubbleOut : c.bubbleIn,
-        borderRadius: BorderRadius.only(
-          topLeft: r,
-          topRight: r,
-          bottomLeft: mine ? r : tail,
-          bottomRight: mine ? tail : r,
-        ),
-        border: mine ? null : Border.all(color: c.glassStroke),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          widthFactor: 1,
-          child: Text(item.content.preview,
-              style: tt.bodyLarge?.copyWith(color: fg, fontStyle: item.content.type == 'text' ? null : FontStyle.italic)),
-        ),
-        const SizedBox(height: 2),
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(time, style: tt.bodySmall?.copyWith(color: fg.withValues(alpha: 0.75), fontSize: 12)),
-          if (mine) ...[
-            const SizedBox(width: 4),
-            Icon(icon, size: 14, color: state == DeliveryState.failed ? c.danger : fg.withValues(alpha: 0.85), semanticLabel: label),
+        Row(children: [
+          if (onDecline != null) ...[
+            Expanded(child: OutlinedButton(onPressed: () => onDecline!().catchError(fail), child: const Text('Decline'))),
+            const SizedBox(width: Space.m),
           ],
+          Expanded(
+            child: FilledButton(
+              key: const Key('chat.accept'),
+              onPressed: () => onAccept().catchError(fail),
+              child: Text(group ? 'Join group' : 'Accept'),
+            ),
+          ),
         ]),
       ]),
-    );
-    return Padding(
-      padding: EdgeInsets.only(top: groupedWithPrevious ? 2 : Space.s),
-      child: Semantics(
-        label: '${mine ? 'You' : 'They'} said: ${item.content.preview}. $time${mine ? '. $label' : ''}',
-        excludeSemantics: true,
-        child: Row(
-          mainAxisAlignment: mine ? MainAxisAlignment.end : MainAxisAlignment.start,
-          children: [
-            if (mine && state == DeliveryState.failed)
-              IconButton(
-                tooltip: 'Retry sending',
-                icon: Icon(Icons.refresh, color: c.danger),
-                onPressed: onRetry,
-              ),
-            Flexible(child: bubble),
-          ],
-        ),
-      ),
     );
   }
 }

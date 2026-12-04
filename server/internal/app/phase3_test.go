@@ -299,6 +299,23 @@ func TestGroups(t *testing.T) {
 	if st, _ := cat.send(id, "still here?", nil); st != 404 {
 		t.Fatalf("removed member must not send, got %d", st)
 	}
+	// History can still name the removed member, but they are not a member any more.
+	_, after := ann.do("GET", "/v1/conversations/"+id, nil)
+	if _, still := memberIDs(after)[cat.id]; still {
+		t.Fatal("removed member still listed in members")
+	}
+	former, _ := after["former_members"].([]any)
+	found := false
+	for _, f := range former {
+		fm := f.(map[string]any)
+		if len(fm) != 2 {
+			t.Fatalf("former_members must expose only id + display name: %v", fm)
+		}
+		found = found || fm["account_id"] == cat.id
+	}
+	if !found {
+		t.Fatalf("removed member missing from former_members: %v", former)
+	}
 
 	// Owner leaves → ownership passes to admin Ann.
 	if st, _ := owner.do("POST", "/v1/conversations/"+id+"/leave", nil); st != 204 {

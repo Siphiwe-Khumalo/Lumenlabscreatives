@@ -30,14 +30,35 @@ class FakeBackend {
         'expires_in': 900,
       };
 
-  static Map<String, dynamic> message(int seq, String clientMsgId, {String sender = 'acc-me', String text = 'hi'}) => {
+  static Map<String, dynamic> message(int seq, String clientMsgId,
+          {String sender = 'acc-me', String text = 'hi', int? rev, Map<String, dynamic>? extra}) =>
+      {
         'conversation_id': 'conv-1',
         'seq': seq,
+        'rev': rev ?? seq,
         'client_msg_id': clientMsgId,
         'sender_id': sender,
         'envelope': 'plain-v0',
         'payload': base64Encode(utf8.encode(jsonEncode({'v': 1, 'type': 'text', 'text': text}))),
         'created_at': '2026-12-04T10:00:00Z',
+        ...?extra,
+      };
+
+  static Map<String, dynamic> group({int head = 0, String myRole = 'member'}) => {
+        'id': 'conv-1',
+        'kind': 'group',
+        'title': 'Hikers',
+        'my_state': 'active',
+        'my_role': myRole,
+        'head_seq': head,
+        'head_rev': head,
+        'updated_at': '2026-12-04T10:00:00Z',
+        'members': [
+          {'account_id': 'acc-me', 'username': 'me', 'display_name': 'Me', 'role': myRole, 'state': 'active', 'delivered_seq': head},
+          {'account_id': 'acc-a', 'username': 'thandi', 'display_name': 'Thandi M', 'role': 'owner', 'state': 'active', 'delivered_seq': 0},
+          {'account_id': 'acc-b', 'username': 'sipho', 'display_name': 'Sipho', 'role': 'member', 'state': 'active', 'delivered_seq': 0},
+          {'account_id': 'acc-c', 'username': 'lerato', 'display_name': 'Lerato', 'role': 'member', 'state': 'requested', 'delivered_seq': 0},
+        ],
       };
 
   static Map<String, dynamic> conversation({String myState = 'active', int head = 0, int peerDelivered = 0}) => {

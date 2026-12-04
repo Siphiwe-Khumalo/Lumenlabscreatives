@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/api_client.dart';
+import 'core/attachment_cache.dart';
 import 'core/auth_controller.dart';
 import 'core/realtime_client.dart';
 import 'design_system/theme.dart';
@@ -31,6 +32,7 @@ class AppServices {
   final RealtimeClient realtime;
   late final AuthController auth;
   late final ConversationsController conversations;
+  late final cache = AttachmentCache(api);
   final themeMode = ValueNotifier(ThemeMode.system);
 }
 

@@ -4,7 +4,7 @@ You are working on **Pingo**, a username-only, end-to-end encrypted, offline-cap
 
 ## Current phase
 
-**First functional build (Phases 1–2) implemented and tested; Phase 3 (groups, replies/reactions, edit/delete, typing, receipts, media) is next.** Messaging uses the interim `plain-v0` envelope, which is **not E2EE**. Read [ADR-021](docs/ARCHITECTURAL_DECISIONS.md#adr-021-interim-implementation-choices-for-the-first-functional-build-pre-e2ee) before touching messaging, and never describe the build as encrypted. Run all three test suites in README "Tests" before claiming a change works.
+**Phases 1–3 implemented and tested on web + real server** (identity, 1:1 and group messaging, replies, reactions, edit/delete, typing, receipts, photos/documents/voice notes, in-chat search). Messaging uses the interim `plain-v0` envelope, which is **not E2EE**. Read [ADR-021](docs/ARCHITECTURAL_DECISIONS.md#adr-021-interim-implementation-choices-for-the-first-functional-build-pre-e2ee) and [ADR-022](docs/ARCHITECTURAL_DECISIONS.md#adr-022-phase-3-messaging-features-on-the-interim-plain-v0-build) before touching messaging, and never describe the build as encrypted. Run all three test suites in README "Tests" before claiming a change works.
 
 ## Source of truth
 

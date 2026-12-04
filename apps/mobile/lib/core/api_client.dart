@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -39,28 +40,43 @@ class ApiClient {
 
   static const _timeout = Duration(seconds: 20);
 
-  Future<dynamic> _send(String method, String path, {Object? body, bool auth = true, bool retry = true}) async {
-    final headers = {'Content-Type': 'application/json'};
-    if (auth && session != null) headers['Authorization'] = 'Bearer ${session!.accessToken}';
-    final req = http.Request(method, Uri.parse('$baseUrl$path'))..headers.addAll(headers);
-    if (body != null) req.body = jsonEncode(body);
+  static const _uploadTimeout = Duration(minutes: 3);
+
+  Future<http.Response> _raw(String method, String path,
+      {Object? body, Uint8List? bytes, Map<String, String>? headers, bool auth = true, bool retry = true}) async {
+    final h = {'Content-Type': bytes != null ? 'application/octet-stream' : 'application/json', ...?headers};
+    if (auth && session != null) h['Authorization'] = 'Bearer ${session!.accessToken}';
+    final req = http.Request(method, Uri.parse('$baseUrl$path'))..headers.addAll(h);
+    if (bytes != null) {
+      req.bodyBytes = bytes;
+    } else if (body != null) {
+      req.body = jsonEncode(body);
+    }
     http.Response res;
     try {
-      res = await http.Response.fromStream(await _http.send(req).timeout(_timeout));
+      res = await http.Response.fromStream(await _http.send(req).timeout(bytes != null ? _uploadTimeout : _timeout));
     } on TimeoutException {
       throw ApiException(0, 'timeout', 'The server took too long to respond');
     } catch (_) {
       throw ApiException(0, 'network', 'No connection to Pingo');
     }
     if (res.statusCode == 401 && auth && retry && session != null) {
-      if (await refresh()) return _send(method, path, body: body, auth: auth, retry: false);
+      if (await refresh()) return _raw(method, path, body: body, bytes: bytes, headers: headers, auth: auth, retry: false);
     }
-    final decoded = res.body.isEmpty ? null : jsonDecode(utf8.decode(res.bodyBytes));
     if (res.statusCode >= 400) {
-      final m = decoded is Map<String, dynamic> ? decoded : const <String, dynamic>{};
+      Map<String, dynamic> m = const {};
+      try {
+        final d = jsonDecode(utf8.decode(res.bodyBytes));
+        if (d is Map<String, dynamic>) m = d;
+      } catch (_) {}
       throw ApiException(res.statusCode, (m['code'] ?? 'error').toString(), (m['detail'] ?? 'Something went wrong').toString());
     }
-    return decoded;
+    return res;
+  }
+
+  Future<dynamic> _send(String method, String path, {Object? body, bool auth = true, bool retry = true}) async {
+    final res = await _raw(method, path, body: body, auth: auth, retry: retry);
+    return res.bodyBytes.isEmpty ? null : jsonDecode(utf8.decode(res.bodyBytes));
   }
 
   /// Rotates tokens. Returns false (and signs out) if the refresh token is rejected.
@@ -156,18 +172,90 @@ class ApiClient {
   Future<Conversation> accept(String id) async =>
       Conversation.fromJson(await _send('POST', '/v1/conversations/$id/accept') as Map<String, dynamic>);
 
+  List<Message> _messages(dynamic j) =>
+      [for (final m in (j as Map<String, dynamic>)['messages'] as List) Message.fromJson(m as Map<String, dynamic>)];
+
   Future<List<Message>> messages(String id, {int afterSeq = 0, int? beforeSeq, int limit = 50}) async {
     final q = beforeSeq != null ? 'before_seq=$beforeSeq' : 'after_seq=$afterSeq';
-    final j = await _send('GET', '/v1/conversations/$id/messages?$q&limit=$limit') as Map<String, dynamic>;
-    return [for (final m in j['messages'] as List) Message.fromJson(m as Map<String, dynamic>)];
+    return _messages(await _send('GET', '/v1/conversations/$id/messages?$q&limit=$limit'));
   }
 
+  /// Everything that changed after [rev]: new, edited, deleted and re-reacted messages.
+  Future<List<Message>> changedSince(String id, int rev, {int limit = 200}) async =>
+      _messages(await _send('GET', '/v1/conversations/$id/messages?changed_after_rev=$rev&limit=$limit'));
+
+  Future<Message> message(String id, int seq) async =>
+      Message.fromJson(await _send('GET', '/v1/conversations/$id/messages/$seq') as Map<String, dynamic>);
+
   /// Idempotent: retrying with the same [clientMsgId] never creates a duplicate.
-  Future<Message> send(String id, {required String clientMsgId, required MessageContent content}) async {
-    final j = await _send('POST', '/v1/conversations/$id/messages',
-        body: {'client_msg_id': clientMsgId, 'envelope': 'plain-v0', 'payload': base64Encode(content.encode())});
+  Future<Message> send(String id,
+      {required String clientMsgId, required MessageContent content, int? replyToSeq, String? attachmentId}) async {
+    final j = await _send('POST', '/v1/conversations/$id/messages', body: {
+      'client_msg_id': clientMsgId,
+      'envelope': 'plain-v0',
+      'payload': base64Encode(content.encode()),
+      'reply_to_seq': ?replyToSeq,
+      'attachment_id': ?attachmentId,
+    });
     return Message.fromJson(j as Map<String, dynamic>);
   }
 
+  Future<Message> edit(String id, int seq, MessageContent content) async => Message.fromJson(await _send(
+      'PATCH', '/v1/conversations/$id/messages/$seq',
+      body: {'envelope': 'plain-v0', 'payload': base64Encode(content.encode())}) as Map<String, dynamic>);
+
+  Future<Message> deleteMessage(String id, int seq) async =>
+      Message.fromJson(await _send('DELETE', '/v1/conversations/$id/messages/$seq') as Map<String, dynamic>);
+
+  Future<Message> react(String id, int seq, String emoji, {required bool add}) async => Message.fromJson(await _send(
+      add ? 'PUT' : 'DELETE', '/v1/conversations/$id/messages/$seq/reactions/${Uri.encodeComponent(emoji)}') as Map<String, dynamic>);
+
   Future<void> ack(String id, int upToSeq) => _send('POST', '/v1/conversations/$id/ack', body: {'up_to_seq': upToSeq});
+
+  /// Read receipt: only call while the conversation is actually on screen.
+  Future<void> markRead(String id, int upToSeq) => _send('POST', '/v1/conversations/$id/read', body: {'up_to_seq': upToSeq});
+
+  /// Search inside one conversation. The query goes in the body, never in the URL.
+  Future<List<Message>> search(String id, String query) async =>
+      _messages(await _send('POST', '/v1/conversations/$id/search', body: {'query': query}));
+
+  // --- Groups ---
+
+  Future<Conversation> createGroup(String title, List<String> usernames) async => Conversation.fromJson(
+      await _send('POST', '/v1/conversations', body: {'kind': 'group', 'title': title, 'usernames': usernames})
+          as Map<String, dynamic>);
+
+  /// [avatarAttachmentId] '' removes the photo.
+  Future<Conversation> updateGroup(String id, {String? title, String? avatarAttachmentId}) async => Conversation.fromJson(
+      await _send('PATCH', '/v1/conversations/$id', body: {'title': ?title, 'avatar_attachment_id': ?avatarAttachmentId})
+          as Map<String, dynamic>);
+
+  Future<Conversation> addMembers(String id, List<String> usernames) async => Conversation.fromJson(
+      await _send('POST', '/v1/conversations/$id/members', body: {'usernames': usernames}) as Map<String, dynamic>);
+
+  Future<void> removeMember(String id, String accountId) => _send('DELETE', '/v1/conversations/$id/members/$accountId');
+
+  Future<Conversation> setRole(String id, String accountId, String role) async => Conversation.fromJson(
+      await _send('PATCH', '/v1/conversations/$id/members/$accountId', body: {'role': role}) as Map<String, dynamic>);
+
+  Future<void> leave(String id) => _send('POST', '/v1/conversations/$id/leave');
+
+  // --- Attachments ---
+
+  /// Uploads attachment bytes. The server validates the content and ignores [filename]'s
+  /// extension when deciding the type.
+  Future<AttachmentInfo> upload(String conversationId, Uint8List bytes,
+      {required String kind, String purpose = 'message', String? filename, int? durationMs}) async {
+    final res = await _raw('POST', '/v1/conversations/$conversationId/attachments?kind=$kind&purpose=$purpose',
+        bytes: bytes,
+        headers: {
+          if (filename != null) 'X-Pingo-Filename': Uri.encodeComponent(filename),
+          if (durationMs != null) 'X-Pingo-Duration-Ms': '$durationMs',
+        });
+    return AttachmentInfo.fromJson(jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
+  }
+
+  /// Downloads attachment bytes with the caller's credentials (no public URLs exist).
+  Future<Uint8List> attachmentBytes(String attachmentId, {bool preview = false}) async =>
+      (await _raw('GET', '/v1/attachments/$attachmentId${preview ? '/preview' : ''}')).bodyBytes;
 }

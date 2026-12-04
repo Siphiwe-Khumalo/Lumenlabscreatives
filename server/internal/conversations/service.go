@@ -135,7 +135,16 @@ type Conversation struct {
 	HeadRev            int64      `json:"head_rev"`
 	UpdatedAt          time.Time  `json:"updated_at"`
 	Members            []Member   `json:"members"`
-	LastMessage        *Message   `json:"last_message,omitempty"`
+	// FormerMembers names people who left or were removed, so history can still attribute their
+	// messages. They receive no events and have no access (only id and display name are exposed).
+	FormerMembers []FormerMember `json:"former_members,omitempty"`
+	LastMessage   *Message       `json:"last_message,omitempty"`
+}
+
+// FormerMember is a past participant of a group, shown only as a name in history.
+type FormerMember struct {
+	AccountID   uuid.UUID `json:"account_id"`
+	DisplayName string    `json:"display_name"`
 }
 
 var errNotFound = apperr.NotFound("Conversation not found")
@@ -416,6 +425,26 @@ func (s *Service) load(ctx context.Context, p auth.Principal, only *uuid.UUID) (
 		convs[idx[cid]].Members = append(convs[idx[cid]].Members, m)
 	}
 	if err := mrows.Err(); err != nil {
+		return nil, err
+	}
+
+	frows, err := s.pool.Query(ctx, `SELECT m.conversation_id, m.account_id, a.display_name
+		FROM conversation_members m JOIN accounts a ON a.id = m.account_id
+		WHERE m.conversation_id = ANY($1::uuid[]) AND m.state IN ('left','removed')
+		ORDER BY m.account_id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	for frows.Next() {
+		var cid uuid.UUID
+		var f FormerMember
+		if err := frows.Scan(&cid, &f.AccountID, &f.DisplayName); err != nil {
+			frows.Close()
+			return nil, err
+		}
+		convs[idx[cid]].FormerMembers = append(convs[idx[cid]].FormerMembers, f)
+	}
+	if err := frows.Err(); err != nil {
 		return nil, err
 	}
 

@@ -6,7 +6,7 @@
 
 Pingo is a conversation-first social messaging platform for Android and iOS: username-only identity, end-to-end encrypted private conversations, dependable offline behaviour, stories, communities and calls — with no follower system and no engagement ranking.
 
-> **Project status: first functional build (Phases 1–2).** Working and tested: registration/login with usernames, sessions, profiles, user search, 1:1 conversations with message requests, real-time text messaging, persistent history, and sent/delivered states. **Messages are NOT end-to-end encrypted yet** (see [ADR-021](docs/ARCHITECTURAL_DECISIONS.md#adr-021-interim-implementation-choices-for-the-first-functional-build-pre-e2ee)); the app says so in every chat. Groups, media, stories, communities, calls, push, offline queueing and E2EE are **not implemented**. Everything else in `docs/` describes the target design, not current features.
+> **Project status: Phases 1–3 implemented.** Working and tested (web build + real server): registration/login with usernames, sessions, profiles, user search, 1:1 conversations with message requests, groups (invitations, roles, name/photo, add/remove/leave), replies, reactions, edit and delete-for-everyone, typing indicators, sent/delivered/read receipts, photos, documents, voice notes, and search within a conversation. **Messages and attachments are NOT end-to-end encrypted yet; the server can read them** (see [ADR-021](docs/ARCHITECTURAL_DECISIONS.md#adr-021-interim-implementation-choices-for-the-first-functional-build-pre-e2ee) and [ADR-022](docs/ARCHITECTURAL_DECISIONS.md#adr-022-phase-3-messaging-features-on-the-interim-plain-v0-build)); the app says so in every chat. Stories, communities, calls, push, offline queueing and E2EE are **not implemented**. Everything else in `docs/` describes the target design, not current features.
 
 ## Documentation
 
@@ -61,13 +61,15 @@ flutter run --dart-define=PINGO_API_URL=http://localhost:8080     # iOS simulato
 
 Note: iOS blocks plain `http://` to anything other than localhost. Device builds need an HTTPS API URL.
 
+**Attachment storage.** Photos, documents and voice notes are stored as files under `PINGO_MEDIA_DIR` (default `.devdata/media` for local/test; **required** in other environments), never in PostgreSQL. Back up and protect this directory with the database; it must be on a single host (one API instance). `PINGO_MAX_UPLOAD_BYTES` caps request bodies (default 25 MiB). Unsent uploads are deleted after 24 h. There are no public URLs: every download is authenticated and membership-checked.
+
 ## Tests
 
 | Suite | Command | Result (2026-12-04, this environment) |
 |---|---|---|
-| Go unit + integration (real PostgreSQL: auth, refresh-token reuse, profiles, search, messaging, idempotency, WebSocket, rate limiting, log-leak canary) | `cd server && PINGO_TEST_DATABASE_URL=postgres://pingo:pingo_dev_password@127.0.0.1:5432/pingo?sslmode=disable go test -race -count=1 ./...` | ✅ pass |
-| Flutter analyze + unit/widget tests | `cd apps/mobile && flutter analyze && flutter test` | ✅ no issues, 12/12 |
-| Browser end-to-end: two users in Chromium against the real server (register → search → message request → live delivery → delivered ticks → accept → reply → reload keeps session and history → logout/login) | see header of `tools/e2e/web_e2e.cjs` | ✅ pass ([screenshots](docs/screenshots/)) |
+| Go unit + integration (real PostgreSQL: auth, refresh-token reuse, profiles, search, messaging, idempotency, WebSocket, rate limiting, log-leak canary; Phase 3: groups/roles/invitations, replies, reactions, edit/delete + audit, typing, read receipts, attachment validation/authorization/EXIF stripping, message search) | `cd server && PINGO_TEST_DATABASE_URL=postgres://pingo:pingo_dev_password@127.0.0.1:5432/pingo?sslmode=disable go test -race -count=1 ./...` | ✅ pass |
+| Flutter analyze + unit/widget tests | `cd apps/mobile && flutter analyze && flutter test` | ✅ no issues, 22/22 |
+| Browser end-to-end: three users in Chromium against the real server. 1:1: register → search → message request → live delivery → delivered → accept → reply → reload → logout/login. Groups: create + invite → join → group message → read receipts → typing → reply → reaction → edit → delete → photo → document → voice note (fake microphone) → search + jump → admin removes member → 1:1 still works | see header of `tools/e2e/web_e2e.cjs` | ✅ pass, 23 steps ([screenshots](docs/screenshots/)) |
 | Android / iOS builds and on-device runs | — | ❌ **Not tested.** No Android SDK, Xcode or macOS in this environment |
 | CI workflow (`.github/workflows/ci.yml`) | — | ⚠️ Written, not yet run (no remote repository) |
 

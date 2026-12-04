@@ -328,6 +328,29 @@ pingo/
 
 ---
 
+## ADR-022: Phase 3 messaging features on the interim plain-v0 build
+
+**Status:** Accepted (interim — extends ADR-021; every item is replaced or re-checked when MLS lands)
+
+**Context.** Phase 3 adds groups, replies, reactions, edit/delete, typing, read receipts, photos, documents, voice notes and in-conversation search while messages are still `plain-v0` (server-readable, **not** E2EE). Some of these features are designed in the target architecture as encrypted MLS application messages. Shipping them now requires choices that only make sense while the server can read content.
+
+| # | Choice | Why | Target / replaced when |
+|---|---|---|---|
+| 1 | The server parses `plain-v0` payloads (`{"v":1,"type":"text\|image\|file\|voice","text":…}`) to validate type, length and attachment linkage, and stores a `search_text` copy. | Validation and search need it while content is server-readable anyway. | MLS: payloads become opaque; the column is dropped. |
+| 2 | Search runs server-side, inside **one** conversation the caller can read, using escaped `ILIKE`. Query strings travel in a POST body (never URLs) and are never logged. | Simple, correct access control; no new search infrastructure. | On-device search over the local store (ADR-017). |
+| 3 | Edits, deletes, reactions and read receipts are **server-side state** (REST + WS events), not MLS messages. Every change bumps a per-conversation `rev`, and clients catch up with `changed_after_rev`. | Gives reliable real-time sync and reconnect catch-up with the current seq/rev model. | MLS application messages (API_SPECIFICATION §9). |
+| 4 | Delete = "delete for everyone": the payload, `search_text`, reactions and attachment blob are wiped. A `message_audit` row (action, actor, sender, time — **no content**) is kept. Group admins/owners can delete others' messages (moderation). There is no "delete for me". | The deletion must remove content; the audit lets admins and support see that something happened. | Unchanged in principle; with MLS the server can only tombstone ciphertext. |
+| 5 | Edits are allowed for the sender only, within 24 h, and must keep the content type. The old text is not retained. | Matches common expectation and avoids version history of private text. | Same rule, enforced by clients under MLS. |
+| 6 | Group history is visible from the time of joining (`joined_seq`), including reply previews. Invitations use membership state `requested`; invitees send no read receipts. | Least-surprise privacy for existing members; matches MLS, where new members cannot decrypt old epochs. | Same. |
+| 7 | Roles: owner (one; cannot be removed; leaving transfers ownership), admin, member. All checks are server-side. | Minimal model that covers moderation. | Community roles (Phase 4) are separate. |
+| 8 | Attachments are stored on the local filesystem (`PINGO_MEDIA_DIR`, 0700/0600, random keys, atomic writes) — never in PostgreSQL. Images are decoded and **re-encoded** (EXIF/GPS stripped, orientation applied, pixel limits), documents are allowlisted by content sniffing (PDF, macro-free OOXML, UTF-8 text), audio by container. Downloads require authentication and membership; there are no public or presigned URLs. Unsent uploads are deleted after 24 h. | No new infrastructure; safe defaults; single-instance like the hub (ADR-021 #8). | S3-compatible storage with client-side encryption (§6 of API spec) before multi-instance or E2EE. |
+| 9 | Attachment metadata (type, size, dimensions, duration, filename) is server-visible. Voice-note duration is reported by the client and only range-checked. | Required by item 8. | Moves inside 🔒 message content with E2EE media. |
+| 10 | Typing is an ephemeral WS frame; the hub checks membership, rate-limits to 1/s per conversation, sends "stop" on disconnect, and never stores it. Clients expire indicators after 6 s. | Matches the target design (§9), already. | Unchanged. |
+
+**Consequences.** The server can read message text, captions, filenames and attachments. The in-app "not end-to-end encrypted yet" warning remains in every chat. No push notifications exist, so nothing leaks through them. A single API instance is still required (hub, rate limiter and blob store are local).
+
+---
+
 ## Open decisions
 
 These are unresolved and **must not be silently assumed** in implementation. Each has an owner and a deadline phase.

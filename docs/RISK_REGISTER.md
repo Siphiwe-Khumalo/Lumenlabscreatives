@@ -29,6 +29,7 @@
 | R-20 | Third-party push (FCM/APNs) outage or policy change | 2 | 3 | 6 | App functions when foregrounded via WS; monitor | Backend lead | Open |
 | R-21 | Data-protection non-compliance (POPIA, GDPR, etc.) in launch markets | 3 | 4 | 12 | DPIA before beta; data map from DATABASE_DESIGN; retention enforcement | Legal / security | Open |
 | R-22 | No macOS/iOS build capability yet; mobile toolchains absent in current environment | 5 | 2 | 10 | Provision macOS CI and developer machines before Phase 1 | Eng manager | Open |
+| R-23 | Interim build stores server-readable messages, attachments and filenames (plain-v0) on a single host | 4 | 4 | 16 | In-app warning in every chat; no push; no content in logs; authenticated, membership-checked downloads; EXIF stripping; do not run with real users until E2EE (Phase 5) or explicit acceptance; back up and protect `PINGO_MEDIA_DIR` | Backend lead / security | Open |
 
 ## Top risks (score ≥ 15)
 

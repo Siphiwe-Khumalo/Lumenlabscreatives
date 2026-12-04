@@ -7,6 +7,8 @@ import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import '../chat/chat_screen.dart';
+import '../groups/conversation_avatar.dart';
+import '../groups/new_group_screen.dart';
 import '../profile/profile_screens.dart';
 
 class ConversationsScreen extends StatelessWidget {
@@ -39,6 +41,12 @@ class ConversationsScreen extends StatelessWidget {
           ),
         ),
         actions: [
+          IconButton(
+            key: const Key('home.newGroup'),
+            tooltip: 'New group',
+            icon: const Icon(Icons.group_add_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const NewGroupScreen())),
+          ),
           IconButton(
             key: const Key('home.newChat'),
             tooltip: 'New chat',
@@ -92,21 +100,30 @@ class _ConversationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final tt = Theme.of(context).textTheme;
-    final peer = conversation.peer(me);
-    final name = peer?.displayName ?? 'Conversation';
+    final name = conversation.displayTitle(me);
     final last = conversation.lastMessage;
     final mine = last != null && last.senderId == me;
-    final preview = last == null ? 'No messages yet' : '${mine ? 'You: ' : ''}${last.content.preview}';
+    final String preview;
+    if (last == null) {
+      preview = 'No messages yet';
+    } else if (last.isSystem) {
+      preview = describeSystem(last.content.system ?? const {}, (id) => conversation.shortName(id, me));
+    } else {
+      final who = mine ? 'You: ' : (conversation.isGroup ? '${conversation.shortName(last.senderId, me)}: ' : '');
+      preview = '$who${last.content.preview}';
+    }
+    final unread = conversation.unreadCount;
+    final requestLabel = conversation.isGroup ? 'Invitation' : 'Request';
     return Semantics(
       button: true,
-      label: '$name. ${conversation.isRequest ? 'Message request. ' : ''}$preview',
+      label: '$name. ${conversation.isRequest ? (conversation.isGroup ? 'Group invitation. ' : 'Message request. ') : ''}${unread > 0 ? '$unread unread. ' : ''}$preview',
       excludeSemantics: true,
       child: InkWell(
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ChatScreen(conversation: conversation))),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.m),
           child: Row(children: [
-            Avatar(name: name, seed: peer?.accountId ?? conversation.id),
+            ConversationAvatar(conversation: conversation, me: me),
             const SizedBox(width: Space.m),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -121,12 +138,21 @@ class _ConversationTile extends StatelessWidget {
                       margin: const EdgeInsets.only(right: Space.s),
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                       decoration: BoxDecoration(color: c.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(Radii.chip)),
-                      child: Text('Request', style: tt.labelLarge?.copyWith(color: c.accent)),
+                      child: Text(requestLabel, style: tt.labelLarge?.copyWith(color: c.accent)),
                     ),
                   Expanded(
                     child: Text(preview,
-                        style: tt.bodyMedium?.copyWith(color: c.textSecondary), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        style: tt.bodyMedium?.copyWith(color: unread > 0 ? c.textPrimary : c.textSecondary), maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
+                  if (unread > 0)
+                    Container(
+                      margin: const EdgeInsets.only(left: Space.s),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      constraints: const BoxConstraints(minWidth: 22),
+                      decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(11)),
+                      child: Text(unread > 99 ? '99+' : '$unread',
+                          textAlign: TextAlign.center, style: tt.labelMedium?.copyWith(color: c.onAccent, fontWeight: FontWeight.w700)),
+                    ),
                 ]),
               ]),
             ),
