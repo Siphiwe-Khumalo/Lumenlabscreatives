@@ -1,0 +1,38 @@
+# Secrets & local config
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.jks
+*.keystore
+google-services.json
+GoogleService-Info.plist
+**/secrets/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Go
+server/bin/
+*.test
+coverage.out
+
+# Rust
+core/target/
+
+# Flutter / Dart
+apps/mobile/.dart_tool/
+apps/mobile/build/
+apps/mobile/.flutter-plugins*
+apps/mobile/ios/Pods/
+apps/mobile/android/.gradle/
+apps/mobile/android/local.properties
+
+# IaC
+**/.terraform/
+*.tfstate*
