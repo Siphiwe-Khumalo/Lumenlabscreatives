@@ -6,7 +6,7 @@
 
 Pingo is a conversation-first social messaging platform for Android and iOS: username-only identity, end-to-end encrypted private conversations, dependable offline behaviour, stories, communities and calls — with no follower system and no engagement ranking.
 
-> **Project status: Phase 0 (foundation) complete as documentation. No application code exists yet.** Nothing described in `docs/` is implemented. Do not read the documents as claims of working features.
+> **Project status: first functional build (Phases 1–2).** Working and tested: registration/login with usernames, sessions, profiles, user search, 1:1 conversations with message requests, real-time text messaging, persistent history, and sent/delivered states. **Messages are NOT end-to-end encrypted yet** (see [ADR-021](docs/ARCHITECTURAL_DECISIONS.md#adr-021-interim-implementation-choices-for-the-first-functional-build-pre-e2ee)); the app says so in every chat. Groups, media, stories, communities, calls, push, offline queueing and E2EE are **not implemented**. Everything else in `docs/` describes the target design, not current features.
 
 ## Documentation
 
@@ -37,14 +37,39 @@ Pingo is a conversation-first social messaging platform for Android and iOS: use
 
 ```
 pingo/
-├── docs/        Phase 0 documentation (present)
-├── tools/       Validation scripts (present)
-├── apps/mobile/ Flutter app            — created in Phase 1
-├── core/        Rust core              — created in Phase 1 (spike S-1 first)
-├── server/      Go modular monolith    — created in Phase 1
-├── proto/       Protobuf schemas       — created in Phase 1
-└── infra/       Local compose + IaC    — created in Phase 1
+├── server/      Go modular monolith `pingod` (identity, conversations, realtime) + goose migrations
+├── apps/mobile/ Flutter app (Android, iOS; web build used for browser E2E tests)
+├── tools/       Dev scripts (local Postgres, dev server), doc/schema checks, browser E2E test
+├── infra/       compose.yaml (PostgreSQL) — untested here, no Docker daemon available
+├── docs/        Product, architecture, security and design documentation
+├── core/        Rust core — not started (spike S-1)
+└── proto/       Protobuf schemas — not started (JSON frames for now, ADR-021)
 ```
+
+## Running locally
+
+```bash
+tools/dev-postgres.sh start        # PostgreSQL 16 in .devdata/ on :5432 (or: docker compose -f infra/compose.yaml up -d)
+tools/dev-server.sh                # API on :8080; generates a local password pepper; runs migrations
+```
+
+```bash
+cd apps/mobile
+flutter run --dart-define=PINGO_API_URL=http://10.0.2.2:8080      # Android emulator → host machine
+flutter run --dart-define=PINGO_API_URL=http://localhost:8080     # iOS simulator
+```
+
+Note: iOS blocks plain `http://` to anything other than localhost. Device builds need an HTTPS API URL.
+
+## Tests
+
+| Suite | Command | Result (2026-12-04, this environment) |
+|---|---|---|
+| Go unit + integration (real PostgreSQL: auth, refresh-token reuse, profiles, search, messaging, idempotency, WebSocket, rate limiting, log-leak canary) | `cd server && PINGO_TEST_DATABASE_URL=postgres://pingo:pingo_dev_password@127.0.0.1:5432/pingo?sslmode=disable go test -race -count=1 ./...` | ✅ pass |
+| Flutter analyze + unit/widget tests | `cd apps/mobile && flutter analyze && flutter test` | ✅ no issues, 12/12 |
+| Browser end-to-end: two users in Chromium against the real server (register → search → message request → live delivery → delivered ticks → accept → reply → reload keeps session and history → logout/login) | see header of `tools/e2e/web_e2e.cjs` | ✅ pass ([screenshots](docs/screenshots/)) |
+| Android / iOS builds and on-device runs | — | ❌ **Not tested.** No Android SDK, Xcode or macOS in this environment |
+| CI workflow (`.github/workflows/ci.yml`) | — | ⚠️ Written, not yet run (no remote repository) |
 
 ## Phase 0 validation
 
@@ -55,10 +80,10 @@ pingo/
 | Required docs present, relative links/anchors resolve, every ADR/OD/R id referenced is defined | `python3 tools/check_docs.py` | ✅ |
 | Mermaid diagram syntax | — | ⚠️ **Not machine-validated** (parser install was not permitted in the Phase 0 environment). Review rendering on GitHub. |
 
-## Development environment (as inspected in Phase 0)
+## Development environment (current)
 
-Available: Go 1.24, Rust 1.97, PostgreSQL 16, Redis 7, Node 22, Python 3.13, Docker CLI (daemon not running).
-**Missing:** Flutter/Dart, Android SDK, Xcode/macOS. These are required before Phase 1.
+Available: Go 1.24 (toolchain 1.26 auto-downloaded), Flutter 3.50.1 / Dart 3.14, PostgreSQL 16, Node 22 + Playwright/Chromium, Python 3.13, Docker CLI (daemon not running).
+**Missing:** Android SDK, Xcode/macOS, so mobile builds cannot be verified here.
 
 ## Configuration
 

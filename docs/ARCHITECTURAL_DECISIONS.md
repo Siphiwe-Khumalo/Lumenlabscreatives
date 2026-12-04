@@ -306,6 +306,28 @@ pingo/
 
 ---
 
+## ADR-021: Interim implementation choices for the first functional build (pre-E2EE)
+
+**Status:** Accepted (interim — each item below names what replaces it)
+
+**Context.** The first functional build (identity, profiles, search, 1:1 real-time messaging) was implemented before validation spikes S-1…S-6 and before any E2EE work. Several documented designs depend on those spikes. Rather than block, the build makes these explicit, reversible choices. Each is a deviation from the target design, not a change to it.
+
+| # | Interim choice | Target design | Replaced when |
+|---|---|---|---|
+| 1 | Message payloads are UTF-8 JSON (`{"v":1,"type":"text","text":…}`) sent with `envelope = 'plain-v0'`. **The server can read them. This is NOT end-to-end encryption**, and the app shows a warning banner in every chat. | `mls-v1` MLS ciphertext (ADR-004) | Phase 5 E2EE, after external review. `plain-v0` is then rejected by the server for new messages. |
+| 2 | The server is the message history store (no `expires_at` enforcement). | Server stores ciphertext for delivery only, with expiry (DATABASE_DESIGN) | Together with 1 |
+| 3 | Dart networking/state in the Flutter app. Pending sends live in memory only. | Rust core with SQLCipher outbox (ADR-002/003) | Spike S-1, then offline queue (Phase 5) |
+| 4 | JSON WebSocket frames. Events are hints; clients resync by `seq` over REST. | Protobuf frames | When the Rust core and `proto/` land |
+| 5 | `ChangeNotifier` controllers plus an `InheritedWidget` scope; no Riverpod/go_router. | Riverpod + go_router (CLAUDE.md) | Revisit when navigation/state complexity justifies the dependency |
+| 6 | Messages and conversations live in one Go module (`conversations`). | Separate `messaging` module | When groups/MLS commits add enough surface to split |
+| 7 | Account key, recovery key and device-key-bound refresh columns are nullable and unused. Recovery is not offered; the UI says so. | Recovery key + device-bound tokens (SECURITY_ARCHITECTURE) | Phase 5 |
+| 8 | Real-time hub and rate limiter are in-process, so the server is single-instance only. | Redis-backed fan-out and limits | Before running more than one API instance |
+| 9 | A web build of the Flutter app exists **for automated browser end-to-end tests only**. | Android/iOS are the product targets | — (kept as a test harness) |
+
+**Consequences.** Anything described as "E2EE" in other documents is **not implemented**. Do not describe the current build as private or encrypted. Push notifications are not implemented, so no message content can leak through them. Server logs contain route patterns, status codes and timings only; an integration test checks that a sent message body never appears in the logs.
+
+---
+
 ## Open decisions
 
 These are unresolved and **must not be silently assumed** in implementation. Each has an owner and a deadline phase.

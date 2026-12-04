@@ -37,3 +37,4 @@ apps/mobile/android/local.properties
 **/.terraform/
 *.tfstate*
 .devdata/
+tools/e2e/out/

@@ -4,7 +4,7 @@ You are working on **Pingo**, a username-only, end-to-end encrypted, offline-cap
 
 ## Current phase
 
-**Phase 0 complete (documentation only). Next: validation spikes S-1…S-6, then Phase 1 (identity, auth, profiles).** Check [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) for the active phase and its readiness checklist before starting work. Do not implement features from later phases.
+**First functional build (Phases 1–2) implemented and tested; Phase 3 (groups, replies/reactions, edit/delete, typing, receipts, media) is next.** Messaging uses the interim `plain-v0` envelope, which is **not E2EE**. Read [ADR-021](docs/ARCHITECTURAL_DECISIONS.md#adr-021-interim-implementation-choices-for-the-first-functional-build-pre-e2ee) before touching messaging, and never describe the build as encrypted. Run all three test suites in README "Tests" before claiming a change works.
 
 ## Source of truth
 
@@ -55,4 +55,4 @@ You are working on **Pingo**, a username-only, end-to-end encrypted, offline-cap
 
 ## Environment notes
 
-The Phase 0 environment had no Flutter, Android SDK or Xcode, and the Docker daemon was not running. Mobile builds cannot be verified there; say so rather than guessing.
+This environment has Flutter (web build for E2E tests) but no Android SDK or Xcode, and the Docker daemon is not running. Android/iOS builds cannot be verified here; say so rather than guessing. Flutter's Material library is imported from `package:material_ui/material_ui.dart` (`flutter/material.dart` is deprecated in this SDK).

@@ -1,0 +1,59 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: pingo
+          POSTGRES_PASSWORD: pingo_ci_password
+          POSTGRES_DB: pingo
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pingo" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - name: tests (unit + integration against PostgreSQL)
+        env:
+          PINGO_TEST_DATABASE_URL: postgres://pingo:pingo_ci_password@localhost:5432/pingo?sslmode=disable
+        run: go test -race -count=1 ./...
+
+  app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - name: web build (used by the browser end-to-end test)
+        run: >-
+          flutter build web --release --no-web-resources-cdn
+          --dart-define=PINGO_API_URL=http://localhost:8080 --dart-define=PINGO_E2E=true
