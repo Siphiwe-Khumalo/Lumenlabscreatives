@@ -26,8 +26,10 @@ type Config struct {
 	RefreshTokenTTL time.Duration
 	AllowedOrigins  []string // CORS + WebSocket origin allow-list ("*" only allowed in local)
 	MaxMessageBytes int
-	TrustProxy      bool // honour X-Forwarded-For for client IPs (only behind a trusted LB)
-	RateLimits      bool // per-IP/per-device rate limiting (must be true outside local/test)
+	TrustProxy      bool   // honour X-Forwarded-For for client IPs (only behind a trusted LB)
+	RateLimits      bool   // per-IP/per-device rate limiting (must be true outside local/test)
+	MediaDir        string // filesystem blob store for attachments (never PostgreSQL)
+	MaxUploadBytes  int    // per-attachment upload limit
 }
 
 // Load reads configuration using getenv (os.Getenv in production; a map in tests).
@@ -68,6 +70,15 @@ func Load(getenv func(string) string) (Config, error) {
 		MaxMessageBytes: num("PINGO_MAX_MESSAGE_BYTES", 64*1024),
 		TrustProxy:      get("PINGO_TRUST_PROXY", "false") == "true",
 		RateLimits:      get("PINGO_RATE_LIMIT_ENABLED", "true") == "true",
+		MediaDir:        get("PINGO_MEDIA_DIR", ""),
+		MaxUploadBytes:  num("PINGO_MAX_UPLOAD_BYTES", 25*1024*1024),
+	}
+	if c.MediaDir == "" {
+		if c.Env == "local" || c.Env == "test" {
+			c.MediaDir = ".devdata/media"
+		} else {
+			errs = append(errs, errors.New("PINGO_MEDIA_DIR: required outside local/test"))
+		}
 	}
 	switch c.Env {
 	case "local", "test", "dev", "staging", "production":

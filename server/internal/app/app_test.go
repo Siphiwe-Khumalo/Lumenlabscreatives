@@ -37,6 +37,7 @@ var (
 	logBuf   = &syncBuffer{}
 	server   *httptest.Server
 	testCfg  config.Config
+	mediaDir string
 )
 
 type syncBuffer struct {
@@ -91,13 +92,23 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	testCfg = cfg
-	a := app.New(cfg, testPool, slog.New(slog.NewJSONHandler(logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	mediaDir, err = os.MkdirTemp("", "pingo-media-")
+	if err != nil {
+		panic(err)
+	}
+	testCfg.MediaDir = mediaDir
+	cfg.MediaDir = mediaDir
+	a, err := app.New(cfg, testPool, slog.New(slog.NewJSONHandler(logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	if err != nil {
+		panic(err)
+	}
 	server = httptest.NewServer(a.Handler)
 	code := m.Run()
 	server.Close()
 	testPool.Close()
 	_, _ = conn.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)")
 	conn.Close(ctx)
+	_ = os.RemoveAll(mediaDir)
 	os.Exit(code)
 }
 
@@ -474,7 +485,11 @@ func TestWebSocketRealtime(t *testing.T) {
 func TestRateLimitingBlocksLoginFlood(t *testing.T) {
 	cfg := testCfg
 	cfg.RateLimits = true
-	limited := httptest.NewServer(app.New(cfg, testPool, slog.New(slog.NewJSONHandler(io.Discard, nil))).Handler)
+	la, err := app.New(cfg, testPool, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	limited := httptest.NewServer(la.Handler)
 	defer limited.Close()
 	var last int
 	for i := 0; i < 15; i++ {

@@ -58,10 +58,16 @@ func run() error {
 	}
 	defer pool.Close()
 
-	a := app.New(cfg, pool, logger)
+	a, err := app.New(cfg, pool, logger)
+	if err != nil {
+		return err
+	}
+	go a.RunMaintenance(ctx)
+	// ReadTimeout allows a 25 MiB attachment over a slow mobile link; slow-header attacks
+	// are bounded by ReadHeaderTimeout.
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: a.Handler,
-		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second,
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 5 * time.Minute, IdleTimeout: 120 * time.Second,
 	}
 	errCh := make(chan error, 1)
 	go func() {

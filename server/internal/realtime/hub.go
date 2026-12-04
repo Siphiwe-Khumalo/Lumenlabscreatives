@@ -31,12 +31,18 @@ const (
 // ClientEventHandler processes events sent by clients (e.g. typing indicators).
 type ClientEventHandler func(ctx context.Context, p auth.Principal, eventType string, raw json.RawMessage)
 
+// TypingAudience authorises a typing event and returns who should see it.
+type TypingAudience interface {
+	TypingAudience(ctx context.Context, accountID, conversationID uuid.UUID) ([]uuid.UUID, error)
+}
+
 // Hub tracks live connections per account.
 type Hub struct {
 	mu      sync.RWMutex
 	clients map[uuid.UUID]map[*client]struct{}
 	logger  *slog.Logger
 	onEvent ClientEventHandler
+	typing  TypingAudience
 }
 
 type client struct {
@@ -44,7 +50,20 @@ type client struct {
 	send   chan []byte
 	cancel context.CancelFunc
 	once   sync.Once
+	// Typing state is only touched by the connection's read goroutine.
+	typing map[uuid.UUID]*typingState
 }
+
+type typingState struct {
+	audience []uuid.UUID
+	lastSent time.Time
+	active   bool
+}
+
+const (
+	typingMinInterval = time.Second      // per connection and conversation
+	typingExpiry      = 10 * time.Second // client-side indicators expire after ~6 s anyway
+)
 
 func (c *client) close() { c.once.Do(c.cancel) }
 
@@ -55,6 +74,61 @@ func NewHub(logger *slog.Logger) *Hub {
 
 // OnClientEvent sets the handler for client-originated events.
 func (h *Hub) OnClientEvent(fn ClientEventHandler) { h.onEvent = fn }
+
+// EnableTyping turns on typing indicators. Typing events are relayed live only: they are
+// never stored, and a disconnect sends "stop" for any conversation the client was typing in.
+func (h *Hub) EnableTyping(a TypingAudience) { h.typing = a }
+
+func (h *Hub) handleTyping(ctx context.Context, c *client, data []byte) {
+	if h.typing == nil {
+		return
+	}
+	var msg struct {
+		ConversationID uuid.UUID `json:"conversation_id"`
+		State          string    `json:"state"`
+	}
+	if json.Unmarshal(data, &msg) != nil || msg.ConversationID == uuid.Nil || (msg.State != "start" && msg.State != "stop") {
+		return
+	}
+	st := c.typing[msg.ConversationID]
+	now := time.Now()
+	if msg.State == "start" {
+		if st != nil && st.active && now.Sub(st.lastSent) < typingMinInterval {
+			return
+		}
+		qctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		audience, err := h.typing.TypingAudience(qctx, c.p.AccountID, msg.ConversationID)
+		cancel()
+		if err != nil {
+			return // not a member: silently ignored, nothing is revealed
+		}
+		if len(c.typing) > 64 {
+			return
+		}
+		st = &typingState{audience: audience, lastSent: now, active: true}
+		c.typing[msg.ConversationID] = st
+	} else {
+		if st == nil || !st.active {
+			return
+		}
+		st.active = false
+	}
+	h.sendTyping(c.p.AccountID, msg.ConversationID, st.audience, msg.State)
+}
+
+func (h *Hub) sendTyping(account, conv uuid.UUID, audience []uuid.UUID, state string) {
+	b, _ := json.Marshal(map[string]any{"type": "typing", "conversation_id": conv, "account_id": account, "state": state})
+	h.NotifyExcept(audience, uuid.Nil, b)
+}
+
+// stopTyping clears indicators a disconnecting client left on.
+func (h *Hub) stopTyping(c *client) {
+	for conv, st := range c.typing {
+		if st.active && time.Since(st.lastSent) < typingExpiry {
+			h.sendTyping(c.p.AccountID, conv, st.audience, "stop")
+		}
+	}
+}
 
 // Notify implements conversations.Notifier. Slow clients are disconnected rather than
 // blocking delivery; they resync on reconnect.
@@ -146,9 +220,10 @@ func (h *Hub) Handler(a auth.Authenticator, allowedOrigins []string) http.Handle
 		if !ok {
 			return
 		}
-		c := &client{p: p, send: make(chan []byte, sendBuffer), cancel: cancel}
+		c := &client{p: p, send: make(chan []byte, sendBuffer), cancel: cancel, typing: map[uuid.UUID]*typingState{}}
 		h.add(c)
 		defer h.remove(c)
+		defer h.stopTyping(c)
 
 		ready, _ := json.Marshal(map[string]any{"type": "ready", "account_id": p.AccountID, "device_id": p.DeviceID})
 		c.send <- ready
@@ -226,6 +301,10 @@ func (h *Hub) readLoop(ctx context.Context, conn *websocket.Conn, c *client) {
 			case c.send <- []byte(`{"type":"pong"}`):
 			default:
 			}
+			continue
+		}
+		if env.Type == "typing" {
+			h.handleTyping(ctx, c, data)
 			continue
 		}
 		if h.onEvent != nil {

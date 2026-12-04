@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"pingo/server/internal/blobstore"
 	"pingo/server/internal/config"
 	"pingo/server/internal/conversations"
 	"pingo/server/internal/httpx"
@@ -25,15 +26,21 @@ type App struct {
 	Identity *identity.Service
 	Convs    *conversations.Service
 	Hub      *realtime.Hub
+	logger   *slog.Logger
 }
 
 // New builds the application.
-func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) *App {
+func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, error) {
+	blobs, err := blobstore.NewFS(cfg.MediaDir)
+	if err != nil {
+		return nil, err
+	}
 	hub := realtime.NewHub(logger)
 	ids := identity.NewService(pool, identity.PasswordHasher{
 		Pepper: cfg.PasswordPepper, Memory: cfg.Argon2MemoryKiB, Time: cfg.Argon2Time, Threads: 1,
 	}, cfg.PepperVersion, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
-	convs := conversations.NewService(pool, ids, hub, cfg.MaxMessageBytes)
+	convs := conversations.NewService(pool, ids, hub, blobs, cfg.MaxMessageBytes, cfg.MaxUploadBytes)
+	hub.EnableTyping(convs)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -54,5 +61,23 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) *App {
 
 	h := httpx.CORS(mux, cfg.AllowedOrigins)
 	h = httpx.Middleware(h, logger)
-	return &App{Handler: h, Identity: ids, Convs: convs, Hub: hub}
+	return &App{Handler: h, Identity: ids, Convs: convs, Hub: hub, logger: logger}, nil
+}
+
+// RunMaintenance performs periodic housekeeping (abandoned uploads) until ctx ends.
+func (a *App) RunMaintenance(ctx context.Context) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if n, err := a.Convs.CleanupOrphans(ctx); err != nil {
+			a.logger.Error("maintenance: cleanup attachments", "err", err)
+		} else if n > 0 {
+			a.logger.Info("maintenance: removed abandoned attachments", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
