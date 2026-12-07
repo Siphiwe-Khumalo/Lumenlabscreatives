@@ -34,6 +34,7 @@ type Config struct {
 	MailProvider    string // memory (local/test) | resend
 	ResendAPIKey    string // secret: environment only, never logged
 	MailFrom        string // e.g. "Pingo <onboarding@resend.dev>"
+	GiphyAPIKey     string // secret, optional: enables GIF search (GIPHY); empty = local GIFs only
 }
 
 // Load reads configuration using getenv (os.Getenv in production; a map in tests).
@@ -80,6 +81,7 @@ func Load(getenv func(string) string) (Config, error) {
 		MailProvider:    get("PINGO_MAIL_PROVIDER", ""),
 		ResendAPIKey:    get("PINGO_RESEND_API_KEY", ""),
 		MailFrom:        get("PINGO_MAIL_FROM", ""),
+		GiphyAPIKey:     get("PINGO_GIPHY_API_KEY", ""),
 	}
 	if c.MediaDir == "" {
 		if c.Env == "local" || c.Env == "test" {

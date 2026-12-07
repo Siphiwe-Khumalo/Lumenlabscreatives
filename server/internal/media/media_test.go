@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/png"
 	"testing"
 )
@@ -112,5 +113,26 @@ func TestCheckAudio(t *testing.T) {
 	}
 	if _, err := CheckAudio([]byte("<html>this is not audio at all</html>")); err == nil {
 		t.Fatal("html accepted as audio")
+	}
+}
+
+func TestAnimatedGIFAccepted(t *testing.T) {
+	var buf bytes.Buffer
+	pal := color.Palette{color.Black, color.White}
+	g := &gif.GIF{LoopCount: 0}
+	for i := 0; i < 3; i++ {
+		f := image.NewPaletted(image.Rect(0, 0, 8, 8), pal)
+		f.SetColorIndex(i, i, 1)
+		g.Image, g.Delay = append(g.Image, f), append(g.Delay, 10)
+	}
+	if err := gif.EncodeAll(&buf, g); err != nil {
+		t.Fatal(err)
+	}
+	img, err := ProcessImage(buf.Bytes())
+	if err != nil || img.Mime != "image/gif" {
+		t.Fatalf("gif: %v %v", err, img)
+	}
+	if out, _ := gif.DecodeAll(bytes.NewReader(img.Data)); len(out.Image) != 3 {
+		t.Fatal("animation frames lost")
 	}
 }

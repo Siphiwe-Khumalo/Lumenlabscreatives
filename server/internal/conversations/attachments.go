@@ -123,9 +123,15 @@ func (s *Service) checkUploadTarget(ctx context.Context, p auth.Principal, convI
 	switch in.Purpose {
 	case "", "message":
 		in.Purpose = "message"
-	case "avatar", "status", "community", "profile":
+	case "avatar", "status", "community", "profile", "studio":
 	default:
 		return apperr.Invalid("invalid_purpose", "Invalid purpose")
+	}
+	if in.Purpose == "studio" {
+		if convID != nil || (in.Kind != "image" && in.Kind != "video") {
+			return apperr.Invalid("invalid_purpose", "Studio media are photos, GIFs or videos without a conversation")
+		}
+		return nil
 	}
 	if in.Purpose == "profile" {
 		if convID != nil || in.Kind != "image" {
@@ -475,6 +481,18 @@ func (s *Service) OpenAttachment(ctx context.Context, p auth.Principal, id uuid.
 				return d, errAttachmentNotFound
 			}
 		}
+	} else if purpose == "studio" {
+		if !isUploader {
+			ok := false
+			if s.studioAccess != nil {
+				if ok, err = s.studioAccess.CanViewStudioAsset(ctx, p.AccountID, id); err != nil {
+					return d, err
+				}
+			}
+			if !ok {
+				return d, errAttachmentNotFound
+			}
+		}
 	} else if purpose == "profile" {
 		if !isUploader {
 			ok := false
@@ -625,6 +643,7 @@ func (s *Service) CleanupOrphans(ctx context.Context) (int, error) {
 	rows, err := s.pool.Query(ctx, `SELECT a.id FROM attachments a WHERE a.deleted_at IS NULL AND a.created_at < $1 AND (
 		(a.purpose = 'message' AND a.message_seq IS NULL) OR
 		(a.purpose = 'status' AND a.status_id IS NULL) OR
+		(a.purpose = 'studio' AND NOT EXISTS (SELECT 1 FROM studio_items x WHERE x.attachment_id = a.id)) OR
 		(a.purpose = 'profile' AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.avatar = 'att:' || a.id::text)) OR
 		(a.purpose = 'community' AND NOT EXISTS (SELECT 1 FROM communities c WHERE c.avatar_attachment_id = a.id)) OR
 		(a.purpose = 'avatar' AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.avatar_attachment_id = a.id)))

@@ -19,6 +19,7 @@ import (
 	"pingo/server/internal/presence"
 	"pingo/server/internal/realtime"
 	"pingo/server/internal/stories"
+	"pingo/server/internal/studio"
 	"pingo/server/internal/transcode"
 )
 
@@ -63,6 +64,12 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	comms := communities.NewService(pool, convs, ids, hub)
 	convs.SetCommunityAccess(comms)
 	convs.SetProfileAccess(ids)
+	var gifs studio.GIFProvider
+	if cfg.GiphyAPIKey != "" {
+		gifs = &studio.Giphy{Key: cfg.GiphyAPIKey}
+	}
+	std := studio.NewService(pool, convs, gifs)
+	convs.SetStudioAccess(std)
 	pres := presence.New(convs, ids, hub)
 	hub.OnPresence(pres.Changed)
 
@@ -84,6 +91,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	sts.Routes(mux, ids, cfg.RateLimits)
 	pres.Routes(mux, ids)
 	comms.Routes(mux, ids, cfg.RateLimits)
+	std.Routes(mux, ids, cfg.RateLimits)
 	mux.HandleFunc("GET /v1/ws", hub.Handler(ids, cfg.AllowedOrigins))
 	// Local development only: read the in-memory outbox so you can register without an email
 	// provider. Never registered outside local/test or with a real provider.

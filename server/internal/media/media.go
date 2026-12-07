@@ -109,7 +109,7 @@ func ProcessImageQuality(data []byte, original bool) (*Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	if c2, f2, err := image.DecodeConfig(bytes.NewReader(stripped)); err != nil || f2 != format || c2 != cfg {
+	if c2, f2, err := image.DecodeConfig(bytes.NewReader(stripped)); err != nil || f2 != format || c2.Width != cfg.Width || c2.Height != cfg.Height {
 		return nil, ErrCorrupt
 	}
 

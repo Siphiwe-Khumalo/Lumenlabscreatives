@@ -100,3 +100,51 @@ func (f *FFmpeg) LowRendition(ctx context.Context, inPath, mime, outPath string)
 	_, err := f.run(ctx, 15*time.Minute, args...)
 	return err
 }
+
+// ClipOptions selects a segment and its audio level.
+type ClipOptions struct {
+	StartMs, DurationMs int
+	Volume              float64 // 0 mutes; 1 keeps the original level
+}
+
+func secs(ms int) string { return fmt.Sprintf("%.3f", float64(ms)/1000) }
+
+// HasAudio reports whether the file has at least one audio stream.
+func (f *FFmpeg) HasAudio(ctx context.Context, inPath, mime string) bool {
+	args := append(append([]string{}, safeInput...), demuxer(mime), "-i", inPath, "-map", "0:a:0", "-t", "0.05", "-f", "null", "-")
+	_, err := f.run(ctx, 30*time.Second, args...)
+	return err == nil
+}
+
+// Clip writes a ≤ 512 px H.264/AAC MP4 of the segment (video sticker). Audio is kept, with
+// the volume applied, unless the source has none or Volume is 0; the result reports which.
+func (f *FFmpeg) Clip(ctx context.Context, inPath, mime, outPath string, o ClipOptions) (bool, error) {
+	f.sem <- struct{}{}
+	defer func() { <-f.sem }()
+	withAudio := o.Volume > 0 && f.HasAudio(ctx, inPath, mime)
+	args := append(append([]string{}, safeInput...), demuxer(mime), "-ss", secs(o.StartMs), "-t", secs(o.DurationMs), "-i", inPath,
+		"-map", "0:v:0")
+	if withAudio {
+		args = append(args, "-map", "0:a:0", "-af", fmt.Sprintf("volume=%.2f", o.Volume), "-c:a", "aac", "-b:a", "96k")
+	} else {
+		args = append(args, "-an")
+	}
+	args = append(args,
+		"-vf", "scale='if(gt(iw,ih),min(512,iw),-2)':'if(gt(iw,ih),-2,min(512,ih))',fps=30",
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-pix_fmt", "yuv420p",
+		"-movflags", "+faststart", "-map_metadata", "-1", "-y", "-f", "mp4", outPath)
+	_, err := f.run(ctx, 2*time.Minute, args...)
+	return withAudio, err
+}
+
+// GIF writes an animated GIF (≤ 360 px, 12 fps, optimised palette) of the segment. GIFs carry no sound.
+func (f *FFmpeg) GIF(ctx context.Context, inPath, mime, outPath string, o ClipOptions) error {
+	f.sem <- struct{}{}
+	defer func() { <-f.sem }()
+	args := append(append([]string{}, safeInput...), demuxer(mime), "-ss", secs(o.StartMs), "-t", secs(o.DurationMs), "-i", inPath,
+		"-map", "0:v:0", "-an",
+		"-vf", "fps=12,scale='if(gt(iw,ih),min(360,iw),-2)':'if(gt(iw,ih),-2,min(360,ih))':flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer",
+		"-loop", "0", "-map_metadata", "-1", "-y", "-f", "gif", outPath)
+	_, err := f.run(ctx, 2*time.Minute, args...)
+	return err
+}

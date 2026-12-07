@@ -44,6 +44,7 @@ type Service struct {
 	statusAccess    StatusAccess      // decides who may download status media (stories module)
 	communityAccess CommunityAccess   // community images (communities module)
 	profileAccess   ProfileAccess     // profile photos (identity module)
+	studioAccess    StudioAccess      // Studio stickers, GIFs and wallpapers (studio module)
 	bg              sync.WaitGroup    // background renditions (waited for in tests)
 	pool            *pgxpool.Pool
 	users           UserLookup
@@ -552,9 +553,13 @@ func parsePlain(payload []byte) (typ, text string, err error) {
 		if utf8.RuneCountInString(text) > maxTextRunes {
 			return "", "", apperr.TooLarge("Message is too long")
 		}
-	case "image", "file", "voice", "video":
+	case "image", "file", "voice", "video", "sticker", "gif":
 		if utf8.RuneCountInString(text) > maxCaptionRunes {
 			return "", "", apperr.TooLarge("Caption is too long")
+		}
+	case "pack", "creation": // a shared Studio pack/creation: text is its name (sent by the studio module)
+		if strings.TrimSpace(text) == "" || utf8.RuneCountInString(text) > 64 {
+			return "", "", apperr.Invalid("invalid_payload", "Shared item needs a name")
 		}
 	default:
 		return "", "", apperr.Invalid("unsupported_content", "Unsupported message type")
@@ -592,7 +597,7 @@ func (s *Service) Send(ctx context.Context, p auth.Principal, convID uuid.UUID, 
 	if err != nil {
 		return Message{}, false, err
 	}
-	if (typ == "text") != (in.AttachmentID == nil) {
+	if (typ == "text" || typ == "pack" || typ == "creation") != (in.AttachmentID == nil) {
 		return Message{}, false, apperr.Invalid("attachment_mismatch", "Attachment messages need exactly one attachment; text messages none")
 	}
 
@@ -645,7 +650,7 @@ func (s *Service) Send(ctx context.Context, p auth.Principal, convID uuid.UUID, 
 			if err != nil {
 				return err
 			}
-			if kind != typ {
+			if kind != typ && !((typ == "sticker" || typ == "gif") && (kind == "image" || kind == "video")) {
 				return apperr.Invalid("attachment_mismatch", "Attachment type does not match the message type")
 			}
 			if filename != nil {
