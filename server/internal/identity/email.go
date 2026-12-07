@@ -103,7 +103,7 @@ func (s *Service) issueCode(ctx context.Context, q db.Querier, accountID uuid.UU
 	}[purpose]
 	text := fmt.Sprintf("%s\n\n    %s\n\nIt expires in 15 minutes. If you didn't ask for this, you can ignore this email.\n\n— Pingo", intro, code)
 	if s.mailer == nil {
-		return errors.New("identity: no mailer configured")
+		return &apperr.Error{Status: 503, Code: "email_unavailable", Detail: "Email isn't set up on this server yet"}
 	}
 	if err := s.mailer.Send(ctx, pmail.Message{To: email, Subject: subject, Text: text}); err != nil {
 		return &apperr.Error{Status: 503, Code: "email_unavailable", Detail: "We couldn't send the email right now. Try again shortly", Retryable: "yes"}
@@ -153,9 +153,11 @@ func (s *Service) event(ctx context.Context, q db.Querier, accountID uuid.UUID, 
 // Pending is the response to registration: the account exists but cannot sign in until the
 // email is verified.
 type Pending struct {
-	AccountID uuid.UUID `json:"account_id"`
-	Status    string    `json:"status"` // "pending_verification"
-	Email     string    `json:"email"`  // masked
+	AccountID     uuid.UUID `json:"account_id"`
+	Status        string    `json:"status"` // "pending_verification" | "activated" (temporary mode)
+	Email         string    `json:"email"`  // masked
+	EmailVerified bool      `json:"email_verified"`
+	Tokens        *Tokens   `json:"tokens,omitempty"` // only for "activated": the device is signed in
 }
 
 // VerifyEmail confirms a registration code and signs the device in.
@@ -204,6 +206,9 @@ func (s *Service) ResendVerification(ctx context.Context, rawEmail string) error
 // ForgotPassword emails a reset code if the address belongs to an account. Always succeeds
 // publicly (no account enumeration), except for rate limits.
 func (s *Service) ForgotPassword(ctx context.Context, rawEmail string) error {
+	if s.mailer == nil { // same answer for every address: reveals nothing about accounts
+		return &apperr.Error{Status: 503, Code: "email_unavailable", Detail: "Password reset by email isn't available yet. If you're signed in, you can change your password in Profile"}
+	}
 	email, err := NormalizeEmail(rawEmail)
 	if err != nil {
 		return err

@@ -124,10 +124,17 @@ class ApiClient {
   }
 
   /// Creates a pending account; returns the masked email the code was sent to.
-  Future<String> register({required String email, required String username, required String password, required String displayName}) async {
+  /// Returns the masked email, and whether the account was activated right away (temporary
+  /// no-email launch mode: the device is signed in; the email stays unverified).
+  Future<({String masked, bool activated})> register({required String email, required String username, required String password, required String displayName}) async {
     final j = await _send('POST', '/v1/accounts',
-        body: {'email': email, 'username': username, 'password': password, 'display_name': displayName, 'platform': platform}, auth: false);
-    return (j as Map)['email'] as String;
+        body: {'email': email, 'username': username, 'password': password, 'display_name': displayName, 'platform': platform}, auth: false) as Map;
+    final tokens = j['tokens'];
+    if (j['status'] == 'activated' && tokens is Map<String, dynamic>) {
+      await _setSession(Session.fromJson(tokens));
+      return (masked: j['email'] as String, activated: true);
+    }
+    return (masked: j['email'] as String, activated: false);
   }
 
   Future<void> verifyEmail(String email, String code) async {

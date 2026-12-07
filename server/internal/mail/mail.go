@@ -115,6 +115,8 @@ func New(provider, apiKey, from string) (Sender, error) {
 	switch provider {
 	case "", "memory":
 		return &Memory{}, nil
+	case "none":
+		return nil, nil // no email delivery (temporary deferred-verification mode)
 	case "resend":
 		if apiKey == "" || from == "" {
 			return nil, errors.New("mail: PINGO_RESEND_API_KEY and PINGO_MAIL_FROM are required for the resend provider")

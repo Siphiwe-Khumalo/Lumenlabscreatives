@@ -55,7 +55,10 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	if err != nil {
 		return nil, err
 	}
-	ids.SetMailer(mailer)
+	if mailer != nil {
+		ids.SetMailer(mailer)
+	}
+	ids.SetDeferredEmailVerification(cfg.EmailVerification == "deferred")
 	convs := conversations.NewService(pool, ids, hub, blobs, cfg.MaxMessageBytes, cfg.MaxUploadBytes)
 	hub.EnableTyping(convs)
 	ff := transcode.New(cfg.FFmpeg)
@@ -117,6 +120,10 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 
 	if cfg.WebDir != "" {
 		mux.Handle("/", webApp(cfg.WebDir))
+	}
+	if cfg.DownloadsDir != "" {
+		mux.Handle("/download", downloads(cfg.DownloadsDir))
+		mux.Handle("/download/", downloads(cfg.DownloadsDir))
 	}
 	h := httpx.CORS(mux, cfg.AllowedOrigins)
 	h = httpx.Middleware(h, logger)

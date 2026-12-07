@@ -21,6 +21,10 @@ import (
 
 // Service implements identity use cases. Safe for concurrent use.
 type Service struct {
+	// deferEmail: temporary launch mode — new accounts are activated without an email code.
+	// Email ownership stays unverified; switch off (PINGO_EMAIL_VERIFICATION=required) once a
+	// mail provider is configured. No code paths treat 'activated' emails as verified.
+	deferEmail bool
 	pool       *pgxpool.Pool
 	hasher     PasswordHasher
 	pepperVer  int
@@ -82,6 +86,12 @@ type RegisterInput struct {
 	Platform    string `json:"platform"`
 }
 
+// SetDeferredEmailVerification toggles the temporary activation-without-email mode.
+func (s *Service) SetDeferredEmailVerification(on bool) { s.deferEmail = on }
+
+// DeferredEmailVerification reports whether the temporary mode is on.
+func (s *Service) DeferredEmailVerification() bool { return s.deferEmail }
+
 func normPlatform(p string) string {
 	switch p {
 	case "ios", "android", "web", "desktop":
@@ -135,8 +145,13 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (Pending, erro
 		return Pending{}, err
 	}
 	accountID := uuid.Must(uuid.NewV7())
+	var activated *Tokens
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, display_name, verification, privacy) VALUES ($1, $2, 'pending', '{"show_online": false, "read_receipts": false}')`, accountID, dn); err != nil {
+		state := "pending"
+		if s.deferEmail {
+			state = "activated" // usable now; the email itself remains unverified
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, display_name, verification, privacy) VALUES ($1, $2, $3, '{"show_online": false, "read_receipts": false}')`, accountID, dn, state); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO usernames (normalized, display_form, account_id, state) VALUES ($1, $2, $3, 'active')`,
@@ -156,10 +171,19 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (Pending, erro
 			}
 			return err
 		}
+		if s.deferEmail {
+			s.event(ctx, tx, accountID, "account_activated_email_unverified", normPlatform(in.Platform))
+			t, err := s.createDeviceSession(ctx, tx, accountID, normPlatform(in.Platform))
+			activated = &t
+			return err
+		}
 		return s.issueCode(ctx, tx, accountID, "verify", email)
 	})
 	if err != nil {
 		return Pending{}, err
+	}
+	if activated != nil {
+		return Pending{AccountID: accountID, Status: "activated", Email: MaskEmail(email), EmailVerified: false, Tokens: activated}, nil
 	}
 	return Pending{AccountID: accountID, Status: "pending_verification", Email: MaskEmail(email)}, nil
 }

@@ -68,7 +68,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     try {
       final email = _email.text.trim();
       final masked = await AppScope.of(context).auth.register(email, _username.text.trim(), _password.text, _displayName.text.trim());
-      if (mounted) {
+      if (!mounted) return;
+      if (masked == null) {
+        Navigator.of(context).popUntil((r) => r.isFirst); // activated: straight into Pingo
+      } else {
         Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => VerifyEmailScreen(email: email, masked: masked)));
       }
     } on ApiException catch (e) {

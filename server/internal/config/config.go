@@ -31,15 +31,19 @@ type Config struct {
 	MediaDir        string // filesystem blob store for attachments (never PostgreSQL)
 	MaxUploadBytes  int    // per-document upload limit (photos/videos have their own limits)
 	FFmpeg          string // "auto" (find on PATH), "off", or a path: optional video posters/renditions
-	MailProvider    string // memory (local/test) | resend
-	ResendAPIKey    string // secret: environment only, never logged
-	MailFrom        string // e.g. "Pingo <onboarding@resend.dev>"
-	GiphyAPIKey     string // secret, optional: enables GIF search (GIPHY); empty = local GIFs only
-	STUNURLs        string // comma-separated stun: URLs handed to call clients
-	TURNURLs        string // comma-separated turn:/turns: URLs (coturn)
-	TURNSecret      string // secret: coturn static-auth-secret for short-lived TURN credentials
-	AdminToken      string // secret: release/flag management API (>= 32 chars); empty disables it
-	WebDir          string // optional: Flutter web build served at "/" (same origin as the API)
+	MailProvider    string // memory (local/test) | resend | none (temporary: no email at all)
+	// EmailVerification: "required" (sign-up needs an emailed code) or "deferred" (temporary
+	// launch mode: accounts are activated immediately; emails stay marked unverified).
+	EmailVerification string
+	ResendAPIKey      string // secret: environment only, never logged
+	MailFrom          string // e.g. "Pingo <onboarding@resend.dev>"
+	GiphyAPIKey       string // secret, optional: enables GIF search (GIPHY); empty = local GIFs only
+	STUNURLs          string // comma-separated stun: URLs handed to call clients
+	TURNURLs          string // comma-separated turn:/turns: URLs (coturn)
+	TURNSecret        string // secret: coturn static-auth-secret for short-lived TURN credentials
+	AdminToken        string // secret: release/flag management API (>= 32 chars); empty disables it
+	WebDir            string // optional: Flutter web build served at "/" (same origin as the API)
+	DownloadsDir      string // optional: folder with pingo-X.Y.Z+B.apk files, served at /download
 }
 
 // Load reads configuration using getenv (os.Getenv in production; a map in tests).
@@ -92,6 +96,7 @@ func Load(getenv func(string) string) (Config, error) {
 		TURNSecret:      get("PINGO_TURN_SECRET", ""),
 		AdminToken:      get("PINGO_ADMIN_TOKEN", ""),
 		WebDir:          get("PINGO_WEB_DIR", ""),
+		DownloadsDir:    get("PINGO_DOWNLOADS_DIR", ""),
 	}
 	if c.MediaDir == "" {
 		if c.Env == "local" || c.Env == "test" {
@@ -100,15 +105,32 @@ func Load(getenv func(string) string) (Config, error) {
 			errs = append(errs, errors.New("PINGO_MEDIA_DIR: required outside local/test"))
 		}
 	}
-	if c.MailProvider == "" {
-		if c.Env == "local" || c.Env == "test" {
-			c.MailProvider = "memory"
+	c.EmailVerification = get("PINGO_EMAIL_VERIFICATION", "")
+	if c.EmailVerification == "" {
+		if c.MailProvider == "" && c.Env != "local" && c.Env != "test" {
+			c.EmailVerification = "deferred"
 		} else {
-			errs = append(errs, errors.New("PINGO_MAIL_PROVIDER: required outside local/test (resend)"))
+			c.EmailVerification = "required"
+		}
+	}
+	if c.EmailVerification != "required" && c.EmailVerification != "deferred" {
+		errs = append(errs, errors.New("PINGO_EMAIL_VERIFICATION: must be required or deferred"))
+	}
+	if c.MailProvider == "" {
+		switch {
+		case c.Env == "local" || c.Env == "test":
+			c.MailProvider = "memory"
+		case c.EmailVerification == "deferred":
+			c.MailProvider = "none"
+		default:
+			errs = append(errs, errors.New("PINGO_MAIL_PROVIDER: required when PINGO_EMAIL_VERIFICATION=required (resend)"))
 		}
 	}
 	if c.MailProvider == "memory" && c.Env != "local" && c.Env != "test" {
 		errs = append(errs, errors.New("PINGO_MAIL_PROVIDER=memory is only for local/test: verification emails would never be delivered"))
+	}
+	if c.MailProvider == "none" && c.EmailVerification == "required" {
+		errs = append(errs, errors.New("PINGO_MAIL_PROVIDER=none needs PINGO_EMAIL_VERIFICATION=deferred"))
 	}
 	switch c.Env {
 	case "local", "test", "dev", "staging", "production":

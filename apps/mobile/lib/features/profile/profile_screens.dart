@@ -260,6 +260,11 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                 ),
                 const SizedBox(height: Space.m),
                 Text('@${p?.username ?? ''}', style: tt.titleMedium, textAlign: TextAlign.center),
+                if (p != null && p.email != null && p.email!.isNotEmpty && !p.emailVerified)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.xs),
+                    child: Text('${p.email} · not verified yet', key: const Key('me.emailUnverified'), style: tt.bodySmall, textAlign: TextAlign.center),
+                  ),
                 const SizedBox(height: Space.xxl),
                 TextFormField(
                   key: const Key('me.displayName'),

@@ -10,5 +10,5 @@ if [ -z "${PINGO_PASSWORD_PEPPER:-}" ]; then
 fi
 export PINGO_DATABASE_URL="${PINGO_DATABASE_URL:-postgres://pingo:pingo_dev_password@127.0.0.1:5432/pingo?sslmode=disable}"
 export PINGO_AUTO_MIGRATE="${PINGO_AUTO_MIGRATE:-true}"
-export PINGO_ALLOWED_ORIGINS="${PINGO_ALLOWED_ORIGINS:-http://localhost:5000}"
+export PINGO_ALLOWED_ORIGINS="${PINGO_ALLOWED_ORIGINS-http://localhost:5000}"
 cd "$ROOT/server" && exec go run ./cmd/pingod "$@"
