@@ -31,4 +31,5 @@ dev_dependencies:
 flutter:
   assets:
     - assets/avatars/
+    - assets/wallpapers/
   uses-material-design: true

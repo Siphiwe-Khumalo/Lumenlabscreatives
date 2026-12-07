@@ -171,6 +171,47 @@ class AppearanceController extends ChangeNotifier {
   }
 }
 
+/// Bundled photo wallpapers (Unsplash License, see assets/wallpapers/LICENSE.md). Ids are `photo:<category>-<n>`.
+const photoWallpaperCategories = <(String id, String label)>[
+  ('nature', 'Nature'),
+  ('geometric', 'Geometric'),
+  ('premium', 'Premium'),
+  ('wildlife', 'Wildlife'),
+];
+
+List<String> photoWallpapers([String? category]) => [
+      for (final (c, _) in photoWallpaperCategories)
+        if (category == null || category == c)
+          for (var i = 1; i <= 5; i++) 'photo:$c-$i',
+    ];
+
+bool isPhotoWallpaper(String? id) => id != null && id.startsWith('photo:');
+String photoWallpaperAsset(String id) => 'assets/wallpapers/${id.substring(6)}.jpg';
+
+/// A chat background: a bundled photo (with a soft scrim so bubbles stay readable) or a pattern.
+class ChatWallpaper extends StatelessWidget {
+  const ChatWallpaper({super.key, required this.id, required this.base, this.thumbnail = false});
+
+  final String id;
+  final Color base;
+  final bool thumbnail;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    if (!isPhotoWallpaper(id)) return CustomPaint(painter: WallpaperPainter(id, dark, base));
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return Stack(fit: StackFit.expand, children: [
+      Image.asset(photoWallpaperAsset(id),
+          fit: BoxFit.cover,
+          cacheWidth: thumbnail ? (90 * dpr).round() : null,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => ColoredBox(color: base)),
+      if (!thumbnail) ColoredBox(color: base.withValues(alpha: dark ? 0.45 : 0.28)),
+    ]);
+  }
+}
+
 /// Paints a chat wallpaper: neutral tones, low contrast, no gradients.
 class WallpaperPainter extends CustomPainter {
   WallpaperPainter(this.kind, this.dark, this.base);

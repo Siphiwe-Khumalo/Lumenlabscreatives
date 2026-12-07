@@ -13,6 +13,7 @@ import '../../design_system/theme.dart';
 import '../../design_system/layout.dart';
 import '../groups/group_info_screen.dart';
 import 'chat_controller.dart';
+import 'chat_look_sheet.dart';
 import 'chat_search_screen.dart';
 import 'composer.dart';
 import 'message_bubble.dart';
@@ -353,7 +354,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             (conv.isGroup ? '$activeCount member${activeCount == 1 ? '' : 's'}' : (conv.peer(me) == null ? null : '@${conv.peer(me)!.username}'));
         final rows = _rows();
         final canPop = Navigator.of(context).canPop();
-        final dark = Theme.of(context).brightness == Brightness.dark;
         final header = GlassSurface(
           border: Border(bottom: BorderSide(color: c.glassStroke)),
           child: SafeArea(
@@ -427,6 +427,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     icon: Icon(Icons.search_rounded, color: c.textPrimary),
                     onPressed: _openSearch,
                   ),
+                  IconButton(
+                    key: const Key('chat.look'),
+                    tooltip: 'Chat theme and wallpaper',
+                    icon: Icon(Icons.palette_outlined, color: c.textPrimary),
+                    onPressed: () => showChatLookSheet(context, conv.id),
+                  ),
                   if (conv.isGroup && !conv.isChannel)
                     IconButton(
                       tooltip: 'Group info',
@@ -444,7 +450,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               children: [
                 Positioned.fill(
                   child: RepaintBoundary(
-                    child: CustomPaint(painter: WallpaperPainter(_s.appearance.chatWallpaper(conv.id), dark, c.canvas)),
+                    child: ChatWallpaper(id: _s.appearance.chatWallpaper(conv.id), base: c.canvas),
                   ),
                 ),
                 Positioned.fill(
