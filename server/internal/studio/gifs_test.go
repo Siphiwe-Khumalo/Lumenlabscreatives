@@ -12,7 +12,7 @@ import (
 func TestGiphyAdapter(t *testing.T) {
 	var srv *httptest.Server
 	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("api_key") != "k" {
+		if strings.HasPrefix(r.URL.Path, "/v1/") && r.URL.Query().Get("api_key") != "k" {
 			w.WriteHeader(401)
 			return
 		}

@@ -15,7 +15,7 @@ import (
 type GIFProvider interface {
 	Name() string
 	Search(ctx context.Context, query string, limit int) ([]ExternalGIF, error) // query "" = trending
-	Fetch(ctx context.Context, id string) ([]byte, error)                      // the GIF bytes, for importing
+	Fetch(ctx context.Context, id string) ([]byte, error)                       // the GIF bytes, for importing
 }
 
 // ExternalGIF is a search result (URLs point at the provider's CDN).

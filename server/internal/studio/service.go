@@ -43,14 +43,14 @@ var errNF = apperr.NotFound("Not found")
 
 // Item is a creation in a user's library.
 type Item struct {
-	ID         uuid.UUID                      `json:"id"`
-	Kind       string                         `json:"kind"` // sticker | gif | theme | wallpaper
-	Name       string                         `json:"name"`
-	Attachment *conversations.AttachmentInfo  `json:"attachment,omitempty"`
-	Data       json.RawMessage                `json:"data"`
-	Favourite  bool                           `json:"favourite"`
-	LastUsedAt *time.Time                     `json:"last_used_at,omitempty"`
-	CreatedAt  time.Time                      `json:"created_at"`
+	ID         uuid.UUID                     `json:"id"`
+	Kind       string                        `json:"kind"` // sticker | gif | theme | wallpaper
+	Name       string                        `json:"name"`
+	Attachment *conversations.AttachmentInfo `json:"attachment,omitempty"`
+	Data       json.RawMessage               `json:"data"`
+	Favourite  bool                          `json:"favourite"`
+	LastUsedAt *time.Time                    `json:"last_used_at,omitempty"`
+	CreatedAt  time.Time                     `json:"created_at"`
 	attID      *uuid.UUID
 }
 
@@ -66,8 +66,8 @@ type Pack struct {
 type Library struct {
 	Items       []Item `json:"items"`
 	Packs       []Pack `json:"packs"`
-	VideoTools  bool   `json:"video_tools"`  // FFmpeg on the server: video stickers + GIFs from video
-	GIFSearch   bool   `json:"gif_search"`   // an external GIF provider is configured
+	VideoTools  bool   `json:"video_tools"` // FFmpeg on the server: video stickers + GIFs from video
+	GIFSearch   bool   `json:"gif_search"`  // an external GIF provider is configured
 	GIFProvider string `json:"gif_provider,omitempty"`
 }
 
