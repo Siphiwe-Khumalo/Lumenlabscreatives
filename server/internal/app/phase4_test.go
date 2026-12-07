@@ -484,3 +484,40 @@ func decodeJSON(res *http.Response) map[string]any {
 	_ = json.NewDecoder(res.Body).Decode(&out)
 	return out
 }
+
+func TestPresence(t *testing.T) {
+	a, b, stranger := newUser(t, "pa_"), newUser(t, "pb_"), newUser(t, "px_")
+	befriend(t, a, b)
+	wsA := dialWS(t, a.token)
+	online := func(u user) map[string]bool {
+		_, out := u.do("GET", "/v1/presence", nil)
+		m := map[string]bool{}
+		for _, id := range out["online"].([]any) {
+			m[id.(string)] = true
+		}
+		return m
+	}
+	wsB := dialWS(t, b.token)
+	wsA.waitFor(3*time.Second, func(e map[string]any) bool { return e["type"] == "presence" && e["account_id"] == b.id && e["online"] == true })
+	if !online(a)[b.id] {
+		t.Fatal("contact not shown online")
+	}
+	_ = dialWS(t, stranger.token)
+	if online(a)[stranger.id] || online(stranger)[a.id] {
+		t.Fatal("presence leaked to/from a non-contact")
+	}
+	// b hides presence: a no longer sees b.
+	if st, me := b.do("PATCH", "/v1/me", map[string]any{"show_online": false}); st != 200 || me["show_online"] != false {
+		t.Fatalf("toggle: %d %v", st, me)
+	}
+	if online(a)[b.id] {
+		t.Fatal("hidden presence still visible")
+	}
+	// Reciprocal: b also no longer sees a.
+	if online(b)[a.id] {
+		t.Fatal("presence must be reciprocal")
+	}
+	b.do("PATCH", "/v1/me", map[string]any{"show_online": true})
+	wsB.conn.CloseNow()
+	wsA.waitFor(3*time.Second, func(e map[string]any) bool { return e["type"] == "presence" && e["account_id"] == b.id && e["online"] == false })
+}

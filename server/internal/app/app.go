@@ -14,6 +14,7 @@ import (
 	"pingo/server/internal/conversations"
 	"pingo/server/internal/httpx"
 	"pingo/server/internal/identity"
+	"pingo/server/internal/presence"
 	"pingo/server/internal/realtime"
 	"pingo/server/internal/stories"
 	"pingo/server/internal/transcode"
@@ -51,6 +52,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	}
 	sts := stories.NewService(pool, convs, convs, ids, hub)
 	convs.SetStatusAccess(sts)
+	pres := presence.New(convs, ids, hub)
+	hub.OnPresence(pres.Changed)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -68,6 +71,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	ids.Routes(mux, cfg.TrustProxy, cfg.RateLimits)
 	convs.Routes(mux, ids, cfg.RateLimits)
 	sts.Routes(mux, ids, cfg.RateLimits)
+	pres.Routes(mux, ids)
 	mux.HandleFunc("GET /v1/ws", hub.Handler(ids, cfg.AllowedOrigins))
 
 	h := httpx.CORS(mux, cfg.AllowedOrigins)

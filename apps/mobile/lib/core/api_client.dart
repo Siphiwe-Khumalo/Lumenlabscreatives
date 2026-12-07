@@ -285,7 +285,64 @@ class ApiClient {
     return AttachmentInfo.fromJson(jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
   }
 
+  /// Resumable, chunked upload (ADR-024) with progress. Survives dropped connections: on a
+  /// failed chunk it asks the server how much arrived and continues from there.
+  /// [conversationId] is null for status media.
+  Future<AttachmentInfo> uploadResumable(Uint8List bytes,
+      {String? conversationId,
+      required String kind,
+      String purpose = 'message',
+      String quality = 'hd',
+      String? filename,
+      int? durationMs,
+      void Function(double)? onProgress,
+      String? resumeSessionId,
+      void Function(String sessionId)? onSession}) async {
+    var sid = resumeSessionId;
+    if (sid == null) {
+      final j = await _send('POST', '/v1/uploads', body: {
+        'conversation_id': ?conversationId,
+        'kind': kind,
+        'purpose': purpose,
+        'quality': quality,
+        'filename': ?filename,
+        'duration_ms': ?durationMs,
+        'size_bytes': bytes.length,
+      }) as Map<String, dynamic>;
+      sid = j['id'] as String;
+      onSession?.call(sid);
+    }
+    const chunk = 4 * 1024 * 1024;
+    var offset = ((await _send('GET', '/v1/uploads/$sid')) as Map)['received_bytes'] as int;
+    var failures = 0;
+    while (offset < bytes.length) {
+      final end = (offset + chunk).clamp(0, bytes.length);
+      try {
+        final res = await _raw('PUT', '/v1/uploads/$sid', bytes: Uint8List.sublistView(bytes, offset, end), headers: {'Upload-Offset': '$offset'});
+        offset = (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['received_bytes'] as int;
+        failures = 0;
+        onProgress?.call(offset / bytes.length);
+      } on ApiException catch (e) {
+        if (e.status != 409 && e.status < 500 && e.status != 0) rethrow;
+        if (++failures > 6) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 400 * (1 << failures)));
+        offset = ((await _send('GET', '/v1/uploads/$sid')) as Map)['received_bytes'] as int; // resume point
+      }
+    }
+    return AttachmentInfo.fromJson(await _send('POST', '/v1/uploads/$sid/complete') as Map<String, dynamic>);
+  }
+
+  Future<List<String>> presence() async => [for (final id in ((await _send('GET', '/v1/presence')) as Map)['online'] as List) id as String];
+
+  Future<Profile> setShowOnline(bool v) async => Profile.fromJson(await _send('PATCH', '/v1/me', body: {'show_online': v}) as Map<String, dynamic>);
+
   /// Downloads attachment bytes with the caller's credentials (no public URLs exist).
-  Future<Uint8List> attachmentBytes(String attachmentId, {bool preview = false}) async =>
-      (await _raw('GET', '/v1/attachments/$attachmentId${preview ? '/preview' : ''}')).bodyBytes;
+  Future<Uint8List> attachmentBytes(String attachmentId, {bool preview = false, String? variant}) async =>
+      (await _raw('GET', '/v1/attachments/$attachmentId${variant != null ? '/$variant' : (preview ? '/preview' : '')}')).bodyBytes;
+
+  /// URL + headers for streaming players on Android/iOS (range requests, no full download).
+  ({Uri url, Map<String, String> headers}) attachmentStream(String attachmentId, {String? variant}) => (
+        url: Uri.parse('$baseUrl/v1/attachments/$attachmentId${variant != null ? '/$variant' : ''}'),
+        headers: {'Authorization': 'Bearer ${session?.accessToken ?? ''}'},
+      );
 }

@@ -103,8 +103,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.s),
               child: Row(children: [
                 const Text('Stories', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
+                const SizedBox(width: Space.m),
                 const Spacer(),
-                ValueListenableBuilder<RealtimeStatus>(
+                Flexible(
+                  flex: 3,
+                  child: ValueListenableBuilder<RealtimeStatus>(
                   valueListenable: s.realtime.status,
                   builder: (_, st, _) {
                     final (label, col) = switch (st) {
@@ -112,12 +115,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                       RealtimeStatus.connecting => ('Connecting…', Brand.apricot),
                       RealtimeStatus.offline => ('Offline — waiting for network', Brand.pink),
                     };
-                    return Row(children: [
+                    return Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                       Container(width: 7, height: 7, decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
                       const SizedBox(width: 6),
-                      Text(label, style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12)),
+                      Flexible(
+                        child: Text(label,
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12)),
+                      ),
                     ]);
                   },
+                  ),
                 ),
               ]),
             ),
@@ -135,7 +142,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: dark ? 0.4 : 0.10), blurRadius: 24, offset: const Offset(0, -6))],
       ),
       child: ListenableBuilder(
-        listenable: Listenable.merge([s.conversations, s.selectedChat, s.status]),
+        listenable: Listenable.merge([s.conversations, s.selectedChat, s.status, s.presence]),
         builder: (context, _) {
           final ctrl = s.conversations;
           final me = s.auth.accountId ?? '';
@@ -327,11 +334,13 @@ class _ConversationTileState extends State<_ConversationTile> {
         (tick, tickColor) = (Icons.check_rounded, c.textSecondary);
       }
     }
+    final peerId = conversation.isGroup ? null : conversation.peer(me)?.accountId;
+    final online = AppScope.of(context).presence.isOnline(peerId);
     final avatar = ConversationAvatar(conversation: conversation, me: me, size: 52);
     return Semantics(
       button: true,
       selected: widget.selected,
-      label: '$name. ${conversation.isRequest ? (conversation.isGroup ? 'Group invitation. ' : 'Message request. ') : ''}${unread > 0 ? '$unread unread. ' : ''}$preview',
+      label: '$name. ${online ? 'Online. ' : ''}${conversation.isRequest ? (conversation.isGroup ? 'Group invitation. ' : 'Message request. ') : ''}${unread > 0 ? '$unread unread. ' : ''}$preview',
       excludeSemantics: true,
       child: GestureDetector(
         onTapDown: (_) => setState(() => _down = true),
@@ -352,6 +361,7 @@ class _ConversationTileState extends State<_ConversationTile> {
               borderRadius: BorderRadius.circular(Radii.card),
             ),
             child: Row(children: [
+              Stack(clipBehavior: Clip.none, children: [
               widget.storyRing
                   ? Container(
                       padding: const EdgeInsets.all(2.5),
@@ -362,6 +372,21 @@ class _ConversationTileState extends State<_ConversationTile> {
                           child: ConversationAvatar(conversation: conversation, me: me, size: 44)),
                     )
                   : avatar,
+                if (online)
+                  Positioned(
+                    right: 1,
+                    bottom: 1,
+                    child: Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2BD17E),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: dark ? c.canvas : const Color(0xFFFBFAFE), width: 2.5),
+                      ),
+                    ),
+                  ),
+              ]),
               const SizedBox(width: Space.m),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -319,15 +319,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final c = context.colors;
     return ListenableBuilder(
-      listenable: ctrl,
+      listenable: Listenable.merge([ctrl, _s.presence]),
       builder: (context, _) {
         final conv = ctrl.conversation;
         final me = ctrl.me;
         final title = conv.displayTitle(me);
         final typing = _typingText();
         final activeCount = conv.members.where((m) => m.state == 'active').length;
+        final peerOnline = !conv.isGroup && _s.presence.isOnline(conv.peer(me)?.accountId);
         final subtitle =
             typing ??
+            (peerOnline ? 'Online' : null) ??
             (conv.isGroup ? '$activeCount member${activeCount == 1 ? '' : 's'}' : (conv.peer(me) == null ? null : '@${conv.peer(me)!.username}'));
         const top = 0.0; // the header is not overlaid any more
         final rows = _rows();
@@ -387,7 +389,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                         key: ValueKey(subtitle),
                                         maxLines: 1,
                                         style: TextStyle(
-                                          color: typing != null ? Brand.apricot : Colors.white.withValues(alpha: 0.72),
+                                          color: typing != null ? Brand.apricot : (peerOnline ? const Color(0xFF7CF0B6) : Colors.white.withValues(alpha: 0.72)),
                                           fontSize: 12.5,
                                           fontWeight: typing != null ? FontWeight.w600 : FontWeight.w400,
                                         ),

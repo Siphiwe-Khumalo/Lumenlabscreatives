@@ -43,11 +43,12 @@ class AttachmentImage extends StatelessWidget {
 
 /// Photo inside a bubble, sized from its known dimensions so the list doesn't jump.
 class ImageBubbleContent extends StatelessWidget {
-  const ImageBubbleContent({super.key, this.attachment, this.localBytes, required this.maxWidth});
+  const ImageBubbleContent({super.key, this.attachment, this.localBytes, required this.maxWidth, this.progress});
 
   final AttachmentInfo? attachment;
   final Uint8List? localBytes;
   final double maxWidth;
+  final ValueNotifier<double>? progress;
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +73,33 @@ class ImageBubbleContent extends StatelessWidget {
           child: SizedBox(
             width: width,
             height: width / ratio,
-            child: AttachmentImage(attachment: attachment, localBytes: localBytes),
+            child: Stack(fit: StackFit.expand, children: [
+              AttachmentImage(attachment: attachment, localBytes: localBytes),
+              if (attachment?.hasOriginal ?? false)
+                Positioned(
+                  right: 6,
+                  top: 6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+                    child: const Text('ORIGINAL', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+                  ),
+                ),
+              if (progress != null && attachment == null)
+                ColoredBox(
+                  color: Colors.black26,
+                  child: Center(
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: progress!,
+                      builder: (_, v, _) => SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: CircularProgressIndicator(value: v > 0 ? v : null, strokeWidth: 4, color: Colors.white, backgroundColor: Colors.white24),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
           ),
         ),
       ),
@@ -99,11 +126,21 @@ class ImageViewerScreen extends StatelessWidget {
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(Space.s),
-            child: IconButton.filledTonal(
-              tooltip: 'Close',
-              onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(Icons.close),
-            ),
+            child: Row(children: [
+              IconButton.filledTonal(
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
+              ),
+              const Spacer(),
+              if (attachment.hasOriginal)
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                  onPressed: () => saveAttachment(context, attachment, variant: 'original'),
+                  icon: const Icon(Icons.download_rounded),
+                  label: Text('Original${attachment.originalSize != null ? ' · ${formatBytes(attachment.originalSize!)}' : ''}'),
+                ),
+            ]),
           ),
         ),
       ]),
@@ -297,5 +334,19 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer> {
         ),
       ]),
     );
+  }
+}
+
+
+/// Downloads an attachment variant and offers to save it (all platforms via file_picker).
+Future<void> saveAttachment(BuildContext context, AttachmentInfo a, {String? variant}) async {
+  final s = AppScope.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final bytes = await s.api.attachmentBytes(a.id, variant: variant);
+    final ext = switch (a.mime) { 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif', 'video/mp4' => 'mp4', 'video/quicktime' => 'mov', _ => 'jpg' };
+    await FilePicker.saveFile(fileName: a.filename ?? 'pingo-${a.id.substring(0, 8)}.$ext', bytes: bytes);
+  } catch (_) {
+    messenger.showSnackBar(const SnackBar(content: Text('Couldn’t download the file')));
   }
 }

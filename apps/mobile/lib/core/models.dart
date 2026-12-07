@@ -20,15 +20,17 @@ class Session {
 }
 
 class Profile {
-  Profile({required this.id, required this.username, required this.displayName, required this.bio});
+  Profile({required this.id, required this.username, required this.displayName, required this.bio, this.showOnline = true});
 
   final String id, username, displayName, bio;
+  final bool showOnline;
 
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
         id: j['id'] as String,
         username: j['username'] as String,
         displayName: j['display_name'] as String,
         bio: (j['bio'] as String?) ?? '',
+        showOnline: (j['show_online'] as bool?) ?? true,
       );
 }
 
@@ -143,13 +145,18 @@ class AttachmentInfo {
     this.height,
     this.durationMs,
     this.hasPreview = false,
+    this.quality = 'hd',
+    this.hasOriginal = false,
+    this.hasLow = false,
+    this.originalSize,
+    this.codec,
   });
 
-  final String id, kind, mime;
-  final String? filename;
+  final String id, kind, mime, quality;
+  final String? filename, codec;
   final int sizeBytes;
-  final int? width, height, durationMs;
-  final bool hasPreview;
+  final int? width, height, durationMs, originalSize;
+  final bool hasPreview, hasOriginal, hasLow;
 
   factory AttachmentInfo.fromJson(Map<String, dynamic> j) => AttachmentInfo(
         id: j['id'] as String,
@@ -161,6 +168,11 @@ class AttachmentInfo {
         height: (j['height'] as num?)?.toInt(),
         durationMs: (j['duration_ms'] as num?)?.toInt(),
         hasPreview: j['has_preview'] == true,
+        quality: (j['quality'] as String?) ?? 'hd',
+        hasOriginal: j['has_original'] == true,
+        hasLow: j['has_low'] == true,
+        originalSize: (j['original_size_bytes'] as num?)?.toInt(),
+        codec: j['codec'] as String?,
       );
 }
 

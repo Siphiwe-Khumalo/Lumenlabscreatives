@@ -9,7 +9,8 @@ import '../../design_system/tokens.dart';
 import 'chat_controller.dart';
 import 'voice_recorder.dart';
 
-const maxImageBytes = 15 * 1024 * 1024;
+const maxImageBytes = 50 * 1024 * 1024;
+const maxVideoBytes = 512 * 1024 * 1024;
 const maxFileBytes = 25 * 1024 * 1024;
 const documentExtensions = ['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'csv', 'md'];
 
@@ -72,18 +73,34 @@ class _ComposerState extends State<Composer> {
 
   void _snack(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
 
-  Future<void> _pickImage(ImageSource source) async {
+  Future<void> _pickImage(ImageSource source, {bool original = false}) async {
     try {
-      // imageQuality makes iOS/Android re-encode to JPEG (HEIC is not accepted server-side).
-      final x = await ImagePicker().pickImage(source: source, imageQuality: 85, maxWidth: 4096, maxHeight: 4096);
+      // HD: the picker hands over a full-resolution JPEG (requestFullMetadata off; HEIC is
+      // converted by the OS); the server keeps it unless it exceeds 4096 px. Original: no
+      // resizing anywhere; only location metadata is removed on the server (OD-22).
+      final x = await ImagePicker().pickImage(source: source, imageQuality: original ? 100 : 95, requestFullMetadata: false);
       if (x == null) return;
       final bytes = await x.readAsBytes();
-      if (bytes.length > maxImageBytes) return _snack('Photos must be under 15 MB');
-      await ctrl.sendAttachment('image', bytes, filename: x.name, caption: widget.input.text);
+      if (bytes.length > maxImageBytes) return _snack('Photos must be under 50 MB');
+      await ctrl.sendAttachment('image', bytes, filename: x.name, caption: widget.input.text, quality: original ? 'original' : 'hd');
       widget.input.clear();
       _reportFailure();
     } catch (_) {
       _snack('Couldn’t open photos');
+    }
+  }
+
+  Future<void> _pickVideo(ImageSource source) async {
+    try {
+      final x = await ImagePicker().pickVideo(source: source, maxDuration: const Duration(minutes: 30));
+      if (x == null) return;
+      final bytes = await x.readAsBytes();
+      if (bytes.length > maxVideoBytes) return _snack('Videos must be under 512 MB');
+      await ctrl.sendAttachment('video', bytes, filename: x.name, caption: widget.input.text, quality: 'original');
+      widget.input.clear();
+      _reportFailure();
+    } catch (_) {
+      _snack('Couldn’t open videos');
     }
   }
 
@@ -115,9 +132,29 @@ class _ComposerState extends State<Composer> {
           ListTile(
             leading: const Icon(Icons.photo_outlined),
             title: const Text('Photo'),
+            subtitle: const Text('HD — sharp, up to 4096 px'),
             onTap: () {
               Navigator.pop(sheet);
               _pickImage(ImageSource.gallery);
+            },
+          ),
+          ListTile(
+            key: const Key('attach.original'),
+            leading: const Icon(Icons.hd_outlined),
+            title: const Text('Photo in original quality'),
+            subtitle: const Text('Every pixel as taken · location removed'),
+            onTap: () {
+              Navigator.pop(sheet);
+              _pickImage(ImageSource.gallery, original: true);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.videocam_outlined),
+            title: const Text('Video'),
+            subtitle: const Text('Sent in full quality · plays quickly on slow networks'),
+            onTap: () {
+              Navigator.pop(sheet);
+              _pickVideo(ImageSource.gallery);
             },
           ),
           if (!kIsWeb)

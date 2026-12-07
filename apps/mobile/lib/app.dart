@@ -4,6 +4,7 @@ import 'core/api_client.dart';
 import 'core/attachment_cache.dart';
 import 'core/auth_controller.dart';
 import 'core/models.dart';
+import 'core/presence_controller.dart';
 import 'core/realtime_client.dart';
 import 'design_system/theme.dart';
 import 'features/auth/welcome_screen.dart';
@@ -29,6 +30,15 @@ class AppServices {
     auth = AuthController(api);
     conversations = ConversationsController(api, this.realtime);
     status = StatusController(api, this.realtime);
+    presence = PresenceController(api, this.realtime);
+    var contacts = 0;
+    conversations.addListener(() {
+      final n = conversations.items.where((c) => !c.isGroup && c.members.every((m) => m.state == 'active')).length;
+      if (n != contacts) {
+        contacts = n;
+        presence.refreshSoon();
+      }
+    });
   }
 
   final ApiClient api;
@@ -36,6 +46,7 @@ class AppServices {
   late final AuthController auth;
   late final ConversationsController conversations;
   late final StatusController status;
+  late final PresenceController presence;
   late final cache = AttachmentCache(api);
   final themeMode = ValueNotifier(ThemeMode.system);
 

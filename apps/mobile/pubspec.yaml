@@ -19,6 +19,8 @@ dependencies:
   record: ^7.2.0
   uuid: ^4.6.0
   web_socket_channel: ^3.0.3
+  video_player: ^2.14.1
+  web: ^1.1.0 # already in the lockfile; used to play authenticated videos via blob URLs in the web build
 
 dev_dependencies:
   flutter_test:

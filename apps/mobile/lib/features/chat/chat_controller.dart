@@ -13,13 +13,22 @@ enum DeliveryState { uploading, sending, failed, sent, delivered, read }
 /// An attachment chosen locally, kept until the message carrying it is confirmed so a
 /// failed send can be retried without re-picking the file.
 class PendingAttachment {
-  PendingAttachment({required this.kind, required this.bytes, this.filename, this.durationMs});
+  PendingAttachment({required this.kind, required this.bytes, this.filename, this.durationMs, this.quality = 'hd'});
 
-  final String kind;
+  final String kind, quality;
   final Uint8List bytes;
   final String? filename;
   final int? durationMs;
   AttachmentInfo? uploaded;
+
+  /// Upload progress 0–1 (resumable uploads only).
+  final progress = ValueNotifier<double>(0);
+
+  /// Resumable session, kept so a retry continues instead of starting over.
+  String? sessionId;
+
+  /// Videos, original-quality photos and large files use resumable uploads.
+  bool get resumable => kind == 'video' || quality == 'original' || bytes.length > 8 * 1024 * 1024;
 }
 
 /// A message as displayed: confirmed by the server (has seq) or a local pending send.
@@ -321,7 +330,7 @@ class ChatController extends ChangeNotifier {
   }
 
   /// Sends a photo, document or voice note: upload first, then the message referencing it.
-  Future<void> sendAttachment(String kind, Uint8List bytes, {String? filename, int? durationMs, String? caption}) async {
+  Future<void> sendAttachment(String kind, Uint8List bytes, {String? filename, int? durationMs, String? caption, String quality = 'hd'}) async {
     final item = ChatItem(
       clientMsgId: _uuid.v7(),
       senderId: me,
@@ -329,7 +338,7 @@ class ChatController extends ChangeNotifier {
       createdAt: DateTime.now(),
       state: DeliveryState.uploading,
       replyTo: _takeReply(),
-      pending: PendingAttachment(kind: kind, bytes: bytes, filename: filename, durationMs: durationMs),
+      pending: PendingAttachment(kind: kind, bytes: bytes, filename: filename, durationMs: durationMs, quality: quality),
     );
     items.add(item);
     _notify();
@@ -350,7 +359,17 @@ class ChatController extends ChangeNotifier {
     try {
       final p = item.pending;
       if (p != null && p.uploaded == null) {
-        p.uploaded = await api.upload(conversation.id, p.bytes, kind: p.kind, filename: p.filename, durationMs: p.durationMs);
+        p.uploaded = p.resumable
+            ? await api.uploadResumable(p.bytes,
+                conversationId: conversation.id,
+                kind: p.kind,
+                quality: p.quality,
+                filename: p.filename,
+                durationMs: p.durationMs,
+                resumeSessionId: p.sessionId,
+                onSession: (id) => p.sessionId = id,
+                onProgress: (v) => p.progress.value = v)
+            : await api.upload(conversation.id, p.bytes, kind: p.kind, filename: p.filename, durationMs: p.durationMs);
         item.state = DeliveryState.sending;
         _notify();
       }

@@ -12,6 +12,7 @@ import '../../core/models.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import '../chat/media_widgets.dart';
+import '../chat/video_widgets.dart';
 
 /// Avatar with a status ring: a colourful sweep ring when there are unseen updates, a thin
 /// muted ring when all are seen, and an optional "+" badge for adding your own.
@@ -357,7 +358,24 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w700, height: 1.25)),
                     )
-                  : Center(child: AttachmentImage(attachment: st.attachment, preview: false, fit: BoxFit.contain)),
+                  : st.kind == 'video'
+                      ? GestureDetector(
+                          onTap: () async {
+                            _setPaused(true);
+                            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VideoPlayerScreen(attachment: st.attachment!)));
+                            if (mounted) _setPaused(false);
+                          },
+                          child: Stack(alignment: Alignment.center, children: [
+                            if (st.attachment?.hasPreview ?? false) Positioned.fill(child: AttachmentImage(attachment: st.attachment, fit: BoxFit.contain)),
+                            Container(
+                              width: 72,
+                              height: 72,
+                              decoration: const BoxDecoration(color: Colors.black45, shape: BoxShape.circle),
+                              child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 48),
+                            ),
+                          ]),
+                        )
+                      : Center(child: AttachmentImage(attachment: st.attachment, preview: false, fit: BoxFit.contain)),
             ),
           ),
           // Tap zones: left third = back, rest = next.
@@ -365,6 +383,20 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
             Expanded(child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: _prev)),
             Expanded(flex: 2, child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: _next)),
           ]),
+          if (st.kind == 'video' && st.attachment != null)
+            Center(
+              child: IconButton(
+                tooltip: 'Play video',
+                iconSize: 48,
+                style: IconButton.styleFrom(backgroundColor: Colors.black45, fixedSize: const Size(80, 80)),
+                onPressed: () async {
+                  _setPaused(true);
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VideoPlayerScreen(attachment: st.attachment!)));
+                  if (mounted) _setPaused(false);
+                },
+                icon: const Icon(Icons.play_arrow_rounded, color: Colors.white),
+              ),
+            ),
           // Top scrim + progress + author.
           Positioned(
             left: 0,
@@ -511,6 +543,7 @@ class _StatusComposerState extends State<StatusComposer> {
   final _text = TextEditingController();
   int _bg = 0;
   Uint8List? _photo;
+  bool _video = false;
   bool _original = false;
 
   @override
@@ -520,16 +553,23 @@ class _StatusComposerState extends State<StatusComposer> {
   }
 
   Future<void> _pick() async {
-    final x = await ImagePicker().pickImage(source: ImageSource.gallery);
+    final x = await ImagePicker().pickImage(source: ImageSource.gallery, requestFullMetadata: false);
     if (x == null) return;
     final b = await x.readAsBytes();
-    setState(() => _photo = b);
+    setState(() => (_photo = b, _video = false));
+  }
+
+  Future<void> _pickVideo() async {
+    final x = await ImagePicker().pickVideo(source: ImageSource.gallery, maxDuration: const Duration(seconds: 60));
+    if (x == null) return;
+    final b = await x.readAsBytes();
+    setState(() => (_photo = b, _video = true));
   }
 
   Future<void> _post() async {
     final s = AppScope.of(context);
     if (_photo == null && _text.text.trim().isEmpty) return;
-    final err = await s.status.post(text: _text.text, background: _bg, mediaBytes: _photo, quality: _original ? 'original' : 'hd');
+    final err = await s.status.post(text: _text.text, background: _bg, mediaBytes: _photo, mediaKind: _video ? 'video' : 'image', quality: _original ? 'original' : 'hd');
     if (!mounted) return;
     if (err != null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
@@ -553,7 +593,20 @@ class _StatusComposerState extends State<StatusComposer> {
               gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(bg[0]), Color(bg[1])]),
             ),
           ),
-          if (_photo != null) Positioned.fill(child: Image.memory(_photo!, fit: BoxFit.contain)),
+          if (_photo != null && !_video) Positioned.fill(child: Image.memory(_photo!, fit: BoxFit.contain)),
+          if (_photo != null && _video)
+            Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.videocam_rounded, color: Colors.white, size: 64),
+                const SizedBox(height: Space.s),
+                Text('Video ready · ${formatBytes(_photo!.length)}', style: const TextStyle(color: Colors.white, fontSize: 16)),
+                if (s.status.posting)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.l),
+                    child: SizedBox(width: 200, child: LinearProgressIndicator(value: s.status.progress > 0 ? s.status.progress : null, color: Colors.white)),
+                  ),
+              ]),
+            ),
           SafeArea(
             child: Column(children: [
               Row(children: [
@@ -571,7 +624,13 @@ class _StatusComposerState extends State<StatusComposer> {
                   onPressed: _photo == null ? _pick : () => setState(() => _photo = null),
                   icon: Icon(_photo == null ? Icons.add_photo_alternate_outlined : Icons.hide_image_outlined, color: Colors.white),
                 ),
-                if (_photo != null)
+                if (_photo == null)
+                  IconButton(
+                    tooltip: 'Add video',
+                    onPressed: _pickVideo,
+                    icon: const Icon(Icons.videocam_outlined, color: Colors.white),
+                  ),
+                if (_photo != null && !_video)
                   TextButton.icon(
                     onPressed: () => setState(() => _original = !_original),
                     icon: Icon(_original ? Icons.hd_rounded : Icons.hd_outlined, color: Colors.white),

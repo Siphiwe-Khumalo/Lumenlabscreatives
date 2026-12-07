@@ -43,7 +43,13 @@ type Hub struct {
 	logger  *slog.Logger
 	onEvent ClientEventHandler
 	typing  TypingAudience
+	// onPresence is called (in its own goroutine) when an account's first connection opens or
+	// its last one closes.
+	onPresence func(accountID uuid.UUID, online bool)
 }
+
+// OnPresence registers the presence callback (see presence package).
+func (h *Hub) OnPresence(f func(accountID uuid.UUID, online bool)) { h.onPresence = f }
 
 type client struct {
 	p      auth.Principal
@@ -169,18 +175,28 @@ func (h *Hub) Connected(accountID uuid.UUID) bool {
 func (h *Hub) add(c *client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.clients[c.p.AccountID] == nil {
+	first := h.clients[c.p.AccountID] == nil
+	if first {
 		h.clients[c.p.AccountID] = map[*client]struct{}{}
 	}
 	h.clients[c.p.AccountID][c] = struct{}{}
+	if first && h.onPresence != nil {
+		go h.onPresence(c.p.AccountID, true)
+	}
 }
 
 func (h *Hub) remove(c *client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if _, ok := h.clients[c.p.AccountID][c]; !ok {
+		return
+	}
 	delete(h.clients[c.p.AccountID], c)
 	if len(h.clients[c.p.AccountID]) == 0 {
 		delete(h.clients, c.p.AccountID)
+		if h.onPresence != nil {
+			go h.onPresence(c.p.AccountID, false)
+		}
 	}
 }
 

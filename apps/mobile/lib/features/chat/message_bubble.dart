@@ -5,6 +5,7 @@ import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import 'chat_controller.dart';
 import 'media_widgets.dart';
+import 'video_widgets.dart';
 
 /// Ticks colour for "read" on the outgoing bubble (distinct from delivered, not colour-only:
 /// the accessible label and message info sheet also state it).
@@ -135,7 +136,9 @@ class MessageBubble extends StatelessWidget {
     } else {
       switch (content.type) {
         case 'image':
-          children.add(ImageBubbleContent(attachment: att, localBytes: local?.bytes, maxWidth: maxW - 24));
+          children.add(ImageBubbleContent(attachment: att, localBytes: local?.bytes, maxWidth: maxW - 24, progress: local != null && local.resumable ? local.progress : null));
+        case 'video':
+          children.add(VideoBubbleContent(attachment: att, localBytes: local?.bytes, progress: local?.progress, maxWidth: maxW - 24));
         case 'file':
           children.add(FileBubbleContent(attachment: att, pendingName: local?.filename, pendingSize: local?.bytes.length, foreground: fg));
         case 'voice':
@@ -192,9 +195,9 @@ class MessageBubble extends StatelessWidget {
       curve: Motion.curve,
       constraints: BoxConstraints(maxWidth: maxW),
       padding: EdgeInsets.fromLTRB(
-        content.type == 'image' && !deleted ? Space.xs : Space.m,
+        (content.type == 'image' || content.type == 'video') && !deleted ? Space.xs : Space.m,
         Space.s,
-        content.type == 'image' && !deleted ? Space.xs : Space.m,
+        (content.type == 'image' || content.type == 'video') && !deleted ? Space.xs : Space.m,
         6,
       ),
       decoration: BoxDecoration(

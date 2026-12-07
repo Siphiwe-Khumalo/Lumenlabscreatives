@@ -200,14 +200,16 @@ class _NavItem extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         child: AnimatedContainer(
           duration: Motion.slow,
-          curve: Curves.easeOutBack,
+          curve: Curves.easeOutCubic, // no overshoot: lerping shadows past 1.0 gives negative blur
           margin: const EdgeInsets.symmetric(horizontal: 3),
           decoration: BoxDecoration(
             gradient: selected ? Brand.bubbleOut : null,
             borderRadius: BorderRadius.circular(28),
             boxShadow: selected ? [BoxShadow(color: Brand.violet.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 6))] : null,
           ),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
             Badge(
               isLabelVisible: badge != null || dot,
               label: badge == null ? null : Text(badge!),
@@ -226,6 +228,7 @@ class _NavItem extends StatelessWidget {
                   : const SizedBox.shrink(),
             ),
           ]),
+          ),
         ),
       ),
     );

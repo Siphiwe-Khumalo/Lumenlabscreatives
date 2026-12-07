@@ -50,6 +50,8 @@ type Profile struct {
 	DisplayName string    `json:"display_name"`
 	Bio         string    `json:"bio"`
 	CreatedAt   time.Time `json:"created_at"`
+	// ShowOnline: contacts may see when I'm online (reciprocal: off also hides theirs from me).
+	ShowOnline bool `json:"show_online"`
 }
 
 // PublicUser is what other users may see.
@@ -251,9 +253,10 @@ func (s *Service) Logout(ctx context.Context, p auth.Principal) error {
 // Me returns the caller's profile.
 func (s *Service) Me(ctx context.Context, p auth.Principal) (Profile, error) {
 	var pr Profile
-	err := s.pool.QueryRow(ctx, `SELECT a.id, u.display_form, a.display_name, a.bio, a.created_at FROM accounts a
+	err := s.pool.QueryRow(ctx, `SELECT a.id, u.display_form, a.display_name, a.bio, a.created_at,
+		COALESCE((a.privacy->>'show_online')::boolean, true) FROM accounts a
 		JOIN usernames u ON u.account_id = a.id AND u.state = 'active' WHERE a.id = $1`, p.AccountID).
-		Scan(&pr.ID, &pr.Username, &pr.DisplayName, &pr.Bio, &pr.CreatedAt)
+		Scan(&pr.ID, &pr.Username, &pr.DisplayName, &pr.Bio, &pr.CreatedAt, &pr.ShowOnline)
 	return pr, err
 }
 
@@ -261,6 +264,7 @@ func (s *Service) Me(ctx context.Context, p auth.Principal) (Profile, error) {
 type ProfileUpdate struct {
 	DisplayName *string `json:"display_name"`
 	Bio         *string `json:"bio"`
+	ShowOnline  *bool   `json:"show_online"`
 }
 
 // UpdateProfile applies changes and returns the new profile.
@@ -280,7 +284,8 @@ func (s *Service) UpdateProfile(ctx context.Context, p auth.Principal, u Profile
 		u.Bio = &b
 	}
 	if _, err := s.pool.Exec(ctx, `UPDATE accounts SET display_name = COALESCE($2, display_name), bio = COALESCE($3, bio),
-		updated_at = now() WHERE id = $1`, p.AccountID, u.DisplayName, u.Bio); err != nil {
+		privacy = CASE WHEN $4::boolean IS NULL THEN privacy ELSE jsonb_set(privacy, '{show_online}', to_jsonb($4::boolean)) END,
+		updated_at = now() WHERE id = $1`, p.AccountID, u.DisplayName, u.Bio, u.ShowOnline); err != nil {
 		return Profile{}, err
 	}
 	return s.Me(ctx, p)
@@ -335,6 +340,23 @@ func (s *Service) UsersByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID
 	users, err := pgx.CollectRows(rows, pgx.RowToStructByPos[PublicUser])
 	for _, u := range users {
 		out[u.ID] = u
+	}
+	return out, err
+}
+
+// OnlineHidden returns which of the accounts have turned off "show when I'm online".
+func (s *Service) OnlineHidden(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT id FROM accounts WHERE id = ANY($1) AND (privacy->>'show_online')::boolean IS FALSE`, ids)
+	if err != nil {
+		return nil, err
+	}
+	hidden, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	for _, id := range hidden {
+		out[id] = true
 	}
 	return out, err
 }

@@ -27,6 +27,7 @@ class StatusController extends ChangeNotifier {
   bool loading = false;
   String? error;
   bool posting = false;
+  double progress = 0;
 
   String? get me => api.session?.accountId;
   StatusGroup? get mine => groups.where((g) => g.author.id == me).firstOrNull;
@@ -55,11 +56,18 @@ class StatusController extends ChangeNotifier {
   /// Posts a text status, or a photo/video status when [mediaBytes] is given.
   Future<String?> post({String? text, int? background, Uint8List? mediaBytes, String mediaKind = 'image', String quality = 'hd'}) async {
     posting = true;
+    progress = 0;
     notifyListeners();
     try {
       String? attachmentId;
       if (mediaBytes != null) {
-        attachmentId = (await api.uploadStatusMedia(mediaBytes, kind: mediaKind, quality: quality)).id;
+        attachmentId = (mediaKind == 'video' || mediaBytes.length > 8 * 1024 * 1024
+                ? await api.uploadResumable(mediaBytes, kind: mediaKind, purpose: 'status', quality: quality, onProgress: (v) {
+                    progress = v;
+                    notifyListeners();
+                  })
+                : await api.uploadStatusMedia(mediaBytes, kind: mediaKind, quality: quality))
+            .id;
       }
       await api.postStatus(
         clientId: const Uuid().v7(),

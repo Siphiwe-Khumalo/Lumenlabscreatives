@@ -274,6 +274,27 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                     onChanged: (x) => GlassSurface.reduceTransparency.value = x,
                   ),
                 ),
+                const SizedBox(height: Space.l),
+                Text('Privacy', style: tt.titleMedium),
+                ListenableBuilder(
+                  listenable: s.auth,
+                  builder: (context, _) => SwitchListTile(
+                    key: const Key('me.showOnline'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Show when I’m online'),
+                    subtitle: const Text('Only your contacts see it. If you turn it off, you won’t see theirs either.'),
+                    value: s.auth.profile?.showOnline ?? true,
+                    onChanged: (v) async {
+                      try {
+                        s.auth.profile = await s.api.setShowOnline(v);
+                        s.auth.notifyListeners();
+                        s.presence.load();
+                      } on ApiException catch (e) {
+                        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+                      }
+                    },
+                  ),
+                ),
                 const SizedBox(height: Space.xxl),
                 OutlinedButton.icon(
                   key: const Key('me.logout'),
