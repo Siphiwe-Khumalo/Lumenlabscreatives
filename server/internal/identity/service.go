@@ -4,6 +4,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -15,6 +16,7 @@ import (
 	"pingo/server/internal/apperr"
 	"pingo/server/internal/auth"
 	"pingo/server/internal/db"
+	pmail "pingo/server/internal/mail"
 )
 
 // Service implements identity use cases. Safe for concurrent use.
@@ -26,6 +28,7 @@ type Service struct {
 	refreshTTL time.Duration
 	now        func() time.Time
 	dummyHash  string // verified against on unknown usernames to equalise login timing
+	mailer     pmail.Sender
 }
 
 // NewService constructs the identity service.
@@ -52,6 +55,11 @@ type Profile struct {
 	CreatedAt   time.Time `json:"created_at"`
 	// ShowOnline: contacts may see when I'm online (reciprocal: off also hides theirs from me).
 	ShowOnline bool `json:"show_online"`
+	// Owner-only account details.
+	Email         string  `json:"email,omitempty"`
+	EmailVerified bool    `json:"email_verified"`
+	Verification  string  `json:"verification"`    // legacy | verified
+	Phone         *string `json:"phone,omitempty"` // optional, unverified, never shown to others
 }
 
 // PublicUser is what other users may see.
@@ -64,6 +72,7 @@ type PublicUser struct {
 
 // RegisterInput is the registration request.
 type RegisterInput struct {
+	Email       string `json:"email"`
 	Username    string `json:"username"`
 	Password    string `json:"password"`
 	DisplayName string `json:"display_name"`
@@ -100,27 +109,31 @@ func (s *Service) UsernameAvailable(ctx context.Context, raw string) (bool, erro
 	return !exists, err
 }
 
-// Register creates an account, its first device and a session.
-func (s *Service) Register(ctx context.Context, in RegisterInput) (Tokens, error) {
+// Register creates a pending account and emails a verification code. The account cannot sign
+// in until VerifyEmail succeeds.
+func (s *Service) Register(ctx context.Context, in RegisterInput) (Pending, error) {
+	email, err := NormalizeEmail(in.Email)
+	if err != nil {
+		return Pending{}, err
+	}
 	n := NormalizeUsername(in.Username)
 	if err := ValidateUsername(n); err != nil {
-		return Tokens{}, err
+		return Pending{}, err
 	}
 	if err := ValidatePassword(in.Password); err != nil {
-		return Tokens{}, err
+		return Pending{}, err
 	}
 	dn, err := validateDisplayName(in.DisplayName)
 	if err != nil {
-		return Tokens{}, err
+		return Pending{}, err
 	}
 	phc, err := s.hasher.Hash(in.Password)
 	if err != nil {
-		return Tokens{}, err
+		return Pending{}, err
 	}
 	accountID := uuid.Must(uuid.NewV7())
-	var out Tokens
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, display_name) VALUES ($1, $2)`, accountID, dn); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, display_name, verification) VALUES ($1, $2, 'pending')`, accountID, dn); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO usernames (normalized, display_form, account_id, state) VALUES ($1, $2, $3, 'active')`,
@@ -134,10 +147,18 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (Tokens, error
 			accountID, phc, s.pepperVer); err != nil {
 			return err
 		}
-		out, err = s.createDeviceSession(ctx, tx, accountID, normPlatform(in.Platform))
-		return err
+		if _, err := tx.Exec(ctx, `INSERT INTO account_emails (account_id, normalized) VALUES ($1, $2)`, accountID, email); err != nil {
+			if db.IsUniqueViolation(err, "account_emails_normalized_key") {
+				return apperr.Conflict("email_taken", "An account with that email already exists. Try logging in or resetting your password")
+			}
+			return err
+		}
+		return s.issueCode(ctx, tx, accountID, "verify", email)
 	})
-	return out, err
+	if err != nil {
+		return Pending{}, err
+	}
+	return Pending{AccountID: accountID, Status: "pending_verification", Email: MaskEmail(email)}, nil
 }
 
 func (s *Service) createDeviceSession(ctx context.Context, tx pgx.Tx, accountID uuid.UUID, platform string) (Tokens, error) {
@@ -158,17 +179,25 @@ func (s *Service) createDeviceSession(ctx context.Context, tx pgx.Tx, accountID 
 
 var errRefreshNotFound = errors.New("refresh token not found")
 
-var errBadCredentials = &apperr.Error{Status: 401, Code: "invalid_credentials", Detail: "Username or password is incorrect"}
+var errBadCredentials = &apperr.Error{Status: 401, Code: "invalid_credentials", Detail: "Username, email or password is incorrect"}
 
-// Login verifies a password and creates a new device session.
+// Login verifies a password (identifier = username or email) and creates a device session.
 func (s *Service) Login(ctx context.Context, username, password, platform string) (Tokens, error) {
-	n := NormalizeUsername(username)
 	var accountID uuid.UUID
-	var phc string
-	err := s.pool.QueryRow(ctx, `SELECT a.id, p.hash FROM usernames u
-		JOIN accounts a ON a.id = u.account_id AND a.status = 'active'
-		JOIN password_credentials p ON p.account_id = a.id
-		WHERE u.normalized = $1 AND u.state = 'active'`, n).Scan(&accountID, &phc)
+	var phc, verification string
+	var err error
+	if strings.Contains(username, "@") && !strings.HasPrefix(strings.TrimSpace(username), "@") {
+		email, _ := NormalizeEmail(username)
+		err = s.pool.QueryRow(ctx, `SELECT a.id, p.hash, a.verification FROM account_emails e
+			JOIN accounts a ON a.id = e.account_id AND a.status = 'active'
+			JOIN password_credentials p ON p.account_id = a.id
+			WHERE e.normalized = $1`, email).Scan(&accountID, &phc, &verification)
+	} else {
+		err = s.pool.QueryRow(ctx, `SELECT a.id, p.hash, a.verification FROM usernames u
+			JOIN accounts a ON a.id = u.account_id AND a.status = 'active'
+			JOIN password_credentials p ON p.account_id = a.id
+			WHERE u.normalized = $1 AND u.state = 'active'`, NormalizeUsername(username)).Scan(&accountID, &phc, &verification)
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		_, _ = s.hasher.Verify(password, s.dummyHash) // equalise timing; no username enumeration
 		return Tokens{}, errBadCredentials
@@ -181,8 +210,13 @@ func (s *Service) Login(ctx context.Context, username, password, platform string
 		return Tokens{}, err
 	}
 	if !ok {
+		s.event(ctx, s.pool, accountID, "login_failed", normPlatform(platform))
 		return Tokens{}, errBadCredentials
 	}
+	if verification == "pending" {
+		return Tokens{}, &apperr.Error{Status: 403, Code: "email_unverified", Detail: "Verify your email to finish creating your account"}
+	}
+	s.event(ctx, s.pool, accountID, "login", normPlatform(platform))
 	var out Tokens
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		out, err = s.createDeviceSession(ctx, tx, accountID, normPlatform(platform))
@@ -254,9 +288,10 @@ func (s *Service) Logout(ctx context.Context, p auth.Principal) error {
 func (s *Service) Me(ctx context.Context, p auth.Principal) (Profile, error) {
 	var pr Profile
 	err := s.pool.QueryRow(ctx, `SELECT a.id, u.display_form, a.display_name, a.bio, a.created_at,
-		COALESCE((a.privacy->>'show_online')::boolean, true) FROM accounts a
-		JOIN usernames u ON u.account_id = a.id AND u.state = 'active' WHERE a.id = $1`, p.AccountID).
-		Scan(&pr.ID, &pr.Username, &pr.DisplayName, &pr.Bio, &pr.CreatedAt, &pr.ShowOnline)
+		COALESCE((a.privacy->>'show_online')::boolean, true), COALESCE(e.normalized, ''), e.verified_at IS NOT NULL, a.verification, a.phone
+		FROM accounts a JOIN usernames u ON u.account_id = a.id AND u.state = 'active'
+		LEFT JOIN account_emails e ON e.account_id = a.id WHERE a.id = $1`, p.AccountID).
+		Scan(&pr.ID, &pr.Username, &pr.DisplayName, &pr.Bio, &pr.CreatedAt, &pr.ShowOnline, &pr.Email, &pr.EmailVerified, &pr.Verification, &pr.Phone)
 	return pr, err
 }
 
@@ -265,6 +300,7 @@ type ProfileUpdate struct {
 	DisplayName *string `json:"display_name"`
 	Bio         *string `json:"bio"`
 	ShowOnline  *bool   `json:"show_online"`
+	Phone       *string `json:"phone"` // "" removes it
 }
 
 // UpdateProfile applies changes and returns the new profile.
@@ -282,6 +318,15 @@ func (s *Service) UpdateProfile(ctx context.Context, p auth.Principal, u Profile
 			return Profile{}, &apperr.Error{Status: 422, Code: "invalid_bio", Detail: "Bios are at most 160 characters."}
 		}
 		u.Bio = &b
+	}
+	if u.Phone != nil {
+		ph := strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(*u.Phone), " ", ""), "-", "")
+		if ph != "" && !phoneRe.MatchString(ph) {
+			return Profile{}, apperr.Invalid("invalid_phone", "Use international format, e.g. +27821234567")
+		}
+		if _, err := s.pool.Exec(ctx, `UPDATE accounts SET phone = NULLIF($2, '') WHERE id = $1`, p.AccountID, ph); err != nil {
+			return Profile{}, err
+		}
 	}
 	if _, err := s.pool.Exec(ctx, `UPDATE accounts SET display_name = COALESCE($2, display_name), bio = COALESCE($3, bio),
 		privacy = CASE WHEN $4::boolean IS NULL THEN privacy ELSE jsonb_set(privacy, '{show_online}', to_jsonb($4::boolean)) END,
@@ -360,3 +405,5 @@ func (s *Service) OnlineHidden(ctx context.Context, ids []uuid.UUID) (map[uuid.U
 	}
 	return out, err
 }
+
+var phoneRe = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)

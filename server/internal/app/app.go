@@ -15,6 +15,7 @@ import (
 	"pingo/server/internal/conversations"
 	"pingo/server/internal/httpx"
 	"pingo/server/internal/identity"
+	"pingo/server/internal/mail"
 	"pingo/server/internal/presence"
 	"pingo/server/internal/realtime"
 	"pingo/server/internal/stories"
@@ -30,6 +31,7 @@ type App struct {
 	Identity *identity.Service
 	Convs    *conversations.Service
 	Stories  *stories.Service
+	Mail     mail.Sender
 	Hub      *realtime.Hub
 	logger   *slog.Logger
 }
@@ -44,6 +46,11 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	ids := identity.NewService(pool, identity.PasswordHasher{
 		Pepper: cfg.PasswordPepper, Memory: cfg.Argon2MemoryKiB, Time: cfg.Argon2Time, Threads: 1,
 	}, cfg.PepperVersion, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
+	mailer, err := mail.New(cfg.MailProvider, cfg.ResendAPIKey, cfg.MailFrom)
+	if err != nil {
+		return nil, err
+	}
+	ids.SetMailer(mailer)
 	convs := conversations.NewService(pool, ids, hub, blobs, cfg.MaxMessageBytes, cfg.MaxUploadBytes)
 	hub.EnableTyping(convs)
 	ff := transcode.New(cfg.FFmpeg)
@@ -77,10 +84,22 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	pres.Routes(mux, ids)
 	comms.Routes(mux, ids, cfg.RateLimits)
 	mux.HandleFunc("GET /v1/ws", hub.Handler(ids, cfg.AllowedOrigins))
+	// Local development only: read the in-memory outbox so you can register without an email
+	// provider. Never registered outside local/test or with a real provider.
+	if mem, ok := mailer.(*mail.Memory); ok && (cfg.Env == "local" || cfg.Env == "test") {
+		mux.HandleFunc("GET /v1/dev/mail", func(w http.ResponseWriter, r *http.Request) {
+			m, found := mem.Latest(r.URL.Query().Get("to"))
+			if !found {
+				http.NotFound(w, r)
+				return
+			}
+			httpx.JSON(w, http.StatusOK, map[string]string{"to": m.To, "subject": m.Subject, "text": m.Text})
+		})
+	}
 
 	h := httpx.CORS(mux, cfg.AllowedOrigins)
 	h = httpx.Middleware(h, logger)
-	return &App{Handler: h, Identity: ids, Convs: convs, Stories: sts, Hub: hub, logger: logger}, nil
+	return &App{Handler: h, Identity: ids, Convs: convs, Stories: sts, Mail: mailer, Hub: hub, logger: logger}, nil
 }
 
 // RunMaintenance performs periodic housekeeping until ctx ends: expired statuses are purged
@@ -95,6 +114,9 @@ func (a *App) RunMaintenance(ctx context.Context) {
 			a.logger.Info("maintenance: purged expired statuses", "count", n)
 		}
 		if i%12 == 0 {
+			if n, err := a.Identity.PurgeUnverified(ctx); err == nil && n > 0 {
+				a.logger.Info("maintenance: removed unverified registrations", "count", n)
+			}
 			if n, err := a.Convs.CleanupOrphans(ctx); err != nil {
 				a.logger.Error("maintenance: cleanup attachments", "err", err)
 			} else if n > 0 {

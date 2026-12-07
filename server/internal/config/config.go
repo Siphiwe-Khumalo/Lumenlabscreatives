@@ -31,6 +31,9 @@ type Config struct {
 	MediaDir        string // filesystem blob store for attachments (never PostgreSQL)
 	MaxUploadBytes  int    // per-document upload limit (photos/videos have their own limits)
 	FFmpeg          string // "auto" (find on PATH), "off", or a path: optional video posters/renditions
+	MailProvider    string // memory (local/test) | resend
+	ResendAPIKey    string // secret: environment only, never logged
+	MailFrom        string // e.g. "Pingo <onboarding@resend.dev>"
 }
 
 // Load reads configuration using getenv (os.Getenv in production; a map in tests).
@@ -74,6 +77,9 @@ func Load(getenv func(string) string) (Config, error) {
 		MediaDir:        get("PINGO_MEDIA_DIR", ""),
 		MaxUploadBytes:  num("PINGO_MAX_UPLOAD_BYTES", 25*1024*1024),
 		FFmpeg:          get("PINGO_FFMPEG", "auto"),
+		MailProvider:    get("PINGO_MAIL_PROVIDER", ""),
+		ResendAPIKey:    get("PINGO_RESEND_API_KEY", ""),
+		MailFrom:        get("PINGO_MAIL_FROM", ""),
 	}
 	if c.MediaDir == "" {
 		if c.Env == "local" || c.Env == "test" {
@@ -81,6 +87,16 @@ func Load(getenv func(string) string) (Config, error) {
 		} else {
 			errs = append(errs, errors.New("PINGO_MEDIA_DIR: required outside local/test"))
 		}
+	}
+	if c.MailProvider == "" {
+		if c.Env == "local" || c.Env == "test" {
+			c.MailProvider = "memory"
+		} else {
+			errs = append(errs, errors.New("PINGO_MAIL_PROVIDER: required outside local/test (resend)"))
+		}
+	}
+	if c.MailProvider == "memory" && c.Env != "local" && c.Env != "test" {
+		errs = append(errs, errors.New("PINGO_MAIL_PROVIDER=memory is only for local/test: verification emails would never be delivered"))
 	}
 	switch c.Env {
 	case "local", "test", "dev", "staging", "production":

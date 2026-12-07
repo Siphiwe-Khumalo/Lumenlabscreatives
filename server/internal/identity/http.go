@@ -39,6 +39,97 @@ func (s *Service) Routes(mux *http.ServeMux, trustProxy, rateLimits bool) {
 		httpx.JSON(w, http.StatusCreated, t)
 	}))
 
+	public := func(fn func(r *http.Request) (int, any, error)) http.HandlerFunc {
+		return authLimit.Limit(ipKey, func(w http.ResponseWriter, r *http.Request) {
+			st, body, err := fn(r)
+			if err != nil {
+				httpx.Error(w, r, err)
+				return
+			}
+			if body == nil {
+				w.WriteHeader(st)
+				return
+			}
+			httpx.JSON(w, st, body)
+		})
+	}
+	type emailCode struct {
+		Email       string `json:"email"`
+		Code        string `json:"code"`
+		Platform    string `json:"platform"`
+		NewPassword string `json:"new_password"`
+	}
+	mux.HandleFunc("POST /v1/email/verify", public(func(r *http.Request) (int, any, error) {
+		var in emailCode
+		if err := httpx.Decode(nil, r, &in); err != nil {
+			return 0, nil, err
+		}
+		t, err := s.VerifyEmail(r.Context(), in.Email, in.Code, in.Platform)
+		return 200, t, err
+	}))
+	mux.HandleFunc("POST /v1/email/resend", public(func(r *http.Request) (int, any, error) {
+		var in emailCode
+		if err := httpx.Decode(nil, r, &in); err != nil {
+			return 0, nil, err
+		}
+		return 202, nil, s.ResendVerification(r.Context(), in.Email)
+	}))
+	mux.HandleFunc("POST /v1/password/forgot", public(func(r *http.Request) (int, any, error) {
+		var in emailCode
+		if err := httpx.Decode(nil, r, &in); err != nil {
+			return 0, nil, err
+		}
+		return 202, nil, s.ForgotPassword(r.Context(), in.Email)
+	}))
+	mux.HandleFunc("POST /v1/password/reset", public(func(r *http.Request) (int, any, error) {
+		var in emailCode
+		if err := httpx.Decode(nil, r, &in); err != nil {
+			return 0, nil, err
+		}
+		return 204, nil, s.ResetPassword(r.Context(), in.Email, in.Code, in.NewPassword)
+	}))
+	authed := func(fn func(r *http.Request, p auth.Principal) (int, any, error)) http.HandlerFunc {
+		return authLimit.Limit(ipKey, auth.Require(s, func(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+			st, body, err := fn(r, p)
+			if err != nil {
+				httpx.Error(w, r, err)
+				return
+			}
+			if body == nil {
+				w.WriteHeader(st)
+				return
+			}
+			httpx.JSON(w, st, body)
+		}))
+	}
+	mux.HandleFunc("POST /v1/me/password", authed(func(r *http.Request, p auth.Principal) (int, any, error) {
+		var in struct {
+			Current string `json:"current_password"`
+			New     string `json:"new_password"`
+		}
+		if err := httpx.Decode(nil, r, &in); err != nil {
+			return 0, nil, err
+		}
+		return 204, nil, s.ChangePassword(r.Context(), p, in.Current, in.New)
+	}))
+	mux.HandleFunc("POST /v1/me/email", authed(func(r *http.Request, p auth.Principal) (int, any, error) {
+		var in struct {
+			Email    string `json:"email"`
+			Password string `json:"password"`
+		}
+		if err := httpx.Decode(nil, r, &in); err != nil {
+			return 0, nil, err
+		}
+		return 202, nil, s.RequestEmailChange(r.Context(), p, in.Email, in.Password)
+	}))
+	mux.HandleFunc("POST /v1/me/email/confirm", authed(func(r *http.Request, p auth.Principal) (int, any, error) {
+		var in emailCode
+		if err := httpx.Decode(nil, r, &in); err != nil {
+			return 0, nil, err
+		}
+		return 204, nil, s.ConfirmEmailChange(r.Context(), p, in.Email, in.Code)
+	}))
+
 	mux.HandleFunc("POST /v1/sessions", authLimit.Limit(ipKey, func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Username string `json:"username"`

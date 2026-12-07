@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -30,6 +31,7 @@ import (
 	"pingo/server/internal/app"
 	"pingo/server/internal/config"
 	"pingo/server/internal/db"
+	"pingo/server/internal/mail"
 )
 
 var (
@@ -152,12 +154,31 @@ func uniq(prefix string) string {
 func register(t *testing.T, username string) (*client, map[string]any) {
 	t.Helper()
 	c := &client{t: t}
-	st, out := c.do("POST", "/v1/accounts", map[string]any{"username": username, "password": "a good password", "display_name": "User " + username, "platform": "android"})
-	if st != 201 {
+	email := strings.ToLower(username) + "@example.test"
+	st, out := c.do("POST", "/v1/accounts", map[string]any{"email": email, "username": username, "password": "a good password", "display_name": "User " + username, "platform": "android"})
+	if st != 201 || out["status"] != "pending_verification" || out["access_token"] != nil {
 		t.Fatalf("register %s: %d %v", username, st, out)
+	}
+	st, out = c.do("POST", "/v1/email/verify", map[string]any{"email": email, "code": mailCode(t, email), "platform": "android"})
+	if st != 200 {
+		t.Fatalf("verify %s: %d %v", username, st, out)
 	}
 	c.token = out["access_token"].(string)
 	return c, out
+}
+
+// mailCode reads the 6-digit code from the newest email to an address (in-memory mailer).
+func mailCode(t *testing.T, to string) string {
+	t.Helper()
+	m, ok := theApp.Mail.(*mail.Memory).Latest(to)
+	if !ok {
+		t.Fatalf("no email to %s", to)
+	}
+	code := regexp.MustCompile(`\b\d{6}\b`).FindString(m.Text)
+	if code == "" {
+		t.Fatalf("no code in email: %q", m.Text)
+	}
+	return code
 }
 
 func payload(text string) []byte {
@@ -186,7 +207,7 @@ func TestRegistrationLoginAndSessions(t *testing.T) {
 		t.Fatalf("me: %d %v", st, me)
 	}
 	anon := &client{t: t}
-	if st, out := anon.do("POST", "/v1/accounts", map[string]any{"username": name, "password": "a good password", "display_name": "x"}); st != 409 || out["code"] != "username_taken" {
+	if st, out := anon.do("POST", "/v1/accounts", map[string]any{"email": "other-" + name + "@example.test", "username": name, "password": "a good password", "display_name": "x"}); st != 409 || out["code"] != "username_taken" {
 		t.Fatalf("duplicate (case-insensitive) username: %d %v", st, out)
 	}
 	if st, out := anon.do("GET", "/v1/usernames/"+name+"/availability", nil); st != 200 || out["available"] != false {
@@ -195,7 +216,7 @@ func TestRegistrationLoginAndSessions(t *testing.T) {
 	if st, out := anon.do("GET", "/v1/usernames/admin/availability", nil); st != 200 || out["available"] != false {
 		t.Fatalf("reserved availability: %d %v", st, out)
 	}
-	if st, out := anon.do("POST", "/v1/accounts", map[string]any{"username": "bad..name", "password": "a good password", "display_name": "x"}); st != 422 || out["code"] != "invalid_username" {
+	if st, out := anon.do("POST", "/v1/accounts", map[string]any{"email": "bad@example.test", "username": "bad..name", "password": "a good password", "display_name": "x"}); st != 422 || out["code"] != "invalid_username" {
 		t.Fatalf("invalid username: %d %v", st, out)
 	}
 	if st, out := anon.do("POST", "/v1/sessions", map[string]any{"username": name, "password": "wrong password"}); st != 401 || out["code"] != "invalid_credentials" {
