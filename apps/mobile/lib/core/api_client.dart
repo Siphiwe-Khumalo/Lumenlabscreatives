@@ -410,6 +410,8 @@ class ApiClient {
 
   Future<List<String>> presence() async => [for (final id in ((await _send('GET', '/v1/presence')) as Map)['online'] as List) id as String];
 
+  Future<Profile> setReadReceipts(bool v) async => Profile.fromJson(await _send('PATCH', '/v1/me', body: {'read_receipts': v}) as Map<String, dynamic>);
+
   Future<Profile> setShowOnline(bool v) async => Profile.fromJson(await _send('PATCH', '/v1/me', body: {'show_online': v}) as Map<String, dynamic>);
 
   /// Downloads attachment bytes with the caller's credentials (no public URLs exist).
@@ -482,4 +484,11 @@ class ApiClient {
   Future<void> callSignal(String id, String kind, Map<String, dynamic> data) => _send('POST', '/v1/calls/$id/signal', body: {'kind': kind, 'data': data});
   Future<Map<String, dynamic>> callIceServers() async => await _send('GET', '/v1/calls/ice-servers') as Map<String, dynamic>;
   Future<Map<String, dynamic>> activeCall() async => await _send('GET', '/v1/calls/active') as Map<String, dynamic>;
+
+  // --- App updates & remote config ---
+
+  Future<Map<String, dynamic>> appUpdate(String platform, int build) async =>
+      await _send('GET', '/v1/app/update?platform=$platform&build=$build', auth: false) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> appConfig(String platform, int build) async =>
+      await _send('GET', '/v1/app/config?platform=$platform&build=$build') as Map<String, dynamic>;
 }

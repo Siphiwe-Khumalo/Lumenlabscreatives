@@ -15,6 +15,7 @@ import '../../design_system/tokens.dart';
 import 'clip_screen.dart';
 import 'sticker_editor.dart';
 import 'studio_widgets.dart';
+import '../updates/feature_gate.dart';
 
 /// Pingo Studio hub. Opened from Profile, the chat look sheet and the sticker panel — never
 /// from the bottom navigation.
@@ -39,7 +40,7 @@ class _StudioScreenState extends State<StudioScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Pingo Studio')),
       body: ListenableBuilder(
-        listenable: studio,
+        listenable: Listenable.merge([studio, AppScope.of(context).config]),
         builder: (context, _) {
           final lib = studio.library;
           String count(Iterable<StudioItem>? i, String one, String many) {
@@ -47,6 +48,14 @@ class _StudioScreenState extends State<StudioScreen> {
             return '$n ${n == 1 ? one : many}';
           }
 
+          final cfg = AppScope.of(context).config;
+          bool ok(String title) => switch (title) {
+                'Sticker Maker' => cfg.on('sticker_creation'),
+                'GIF Creator' => cfg.on('gif_creation'),
+                'Theme Creator' || 'Wallpaper Creator' => cfg.on('customisation'),
+                _ => true,
+              };
+          if (!cfg.on('studio')) return const FeatureUnavailable(name: 'Pingo Studio');
           final sections = <(String, IconData, String, Widget Function())>[
             ('My Creations', Icons.auto_awesome_mosaic_outlined, count(lib?.items, 'creation', 'creations'), () => const CreationsScreen()),
             ('Sticker Maker', Icons.emoji_emotions_outlined, 'From photos, or videos with sound', () => const StickerMakerScreen()),
@@ -73,7 +82,7 @@ class _StudioScreenState extends State<StudioScreen> {
                     crossAxisSpacing: Space.m,
                     childAspectRatio: 1.25,
                     children: [
-                      for (final (title, icon, sub, page) in sections)
+                      for (final (title, icon, sub, page) in sections.where((x) => ok(x.$1)))
                         _SectionCard(title: title, icon: icon, subtitle: sub, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page()))),
                     ],
                   );

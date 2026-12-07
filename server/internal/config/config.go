@@ -39,6 +39,7 @@ type Config struct {
 	TURNURLs        string // comma-separated turn:/turns: URLs (coturn)
 	TURNSecret      string // secret: coturn static-auth-secret for short-lived TURN credentials
 	AdminToken      string // secret: release/flag management API (>= 32 chars); empty disables it
+	WebDir          string // optional: Flutter web build served at "/" (same origin as the API)
 }
 
 // Load reads configuration using getenv (os.Getenv in production; a map in tests).
@@ -90,6 +91,7 @@ func Load(getenv func(string) string) (Config, error) {
 		TURNURLs:        get("PINGO_TURN_URLS", ""),
 		TURNSecret:      get("PINGO_TURN_SECRET", ""),
 		AdminToken:      get("PINGO_ADMIN_TOKEN", ""),
+		WebDir:          get("PINGO_WEB_DIR", ""),
 	}
 	if c.MediaDir == "" {
 		if c.Env == "local" || c.Env == "test" {

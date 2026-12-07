@@ -524,6 +524,9 @@ func TestTypingIndicators(t *testing.T) {
 
 func TestReadReceipts(t *testing.T) {
 	a, b, c := newUser(t, "pa_"), newUser(t, "pb_"), newUser(t, "pc_")
+	for _, u := range []user{a, b, c} { // new accounts start with receipts off (privacy default)
+		u.do("PATCH", "/v1/me", map[string]any{"read_receipts": true})
+	}
 
 	// Message request: no read receipt may leak before acceptance.
 	_, conv := a.do("POST", "/v1/conversations", map[string]any{"kind": "direct", "username": b.name})

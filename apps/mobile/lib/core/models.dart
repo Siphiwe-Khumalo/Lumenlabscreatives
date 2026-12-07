@@ -26,6 +26,7 @@ class Profile {
       required this.displayName,
       required this.bio,
       this.showOnline = true,
+      this.readReceipts = true,
       this.email,
       this.emailVerified = false,
       this.verification = 'verified',
@@ -35,7 +36,7 @@ class Profile {
   final String id, username, displayName, bio, verification;
   final String? email, phone; // owner-only
   final String? avatar; // "preset:<id>" | "att:<id>" | null = initials
-  final bool showOnline, emailVerified;
+  final bool showOnline, readReceipts, emailVerified;
 
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
         id: j['id'] as String,
@@ -43,6 +44,7 @@ class Profile {
         displayName: j['display_name'] as String,
         bio: (j['bio'] as String?) ?? '',
         showOnline: (j['show_online'] as bool?) ?? true,
+        readReceipts: (j['read_receipts'] as bool?) ?? true,
         email: (j['email'] as String?)?.isEmpty ?? true ? null : j['email'] as String,
         emailVerified: j['email_verified'] == true,
         verification: (j['verification'] as String?) ?? 'verified',

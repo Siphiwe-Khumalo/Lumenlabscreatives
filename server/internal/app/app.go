@@ -115,6 +115,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 		})
 	}
 
+	if cfg.WebDir != "" {
+		mux.Handle("/", webApp(cfg.WebDir))
+	}
 	h := httpx.CORS(mux, cfg.AllowedOrigins)
 	h = httpx.Middleware(h, logger)
 	return &App{Handler: h, Identity: ids, Convs: convs, Calls: cls, Config: cfgSvc, Stories: sts, Mail: mailer, Hub: hub, logger: logger}, nil

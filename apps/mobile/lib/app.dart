@@ -11,6 +11,8 @@ import 'design_system/theme.dart';
 import 'design_system/widgets.dart';
 import 'features/calls/call_controller.dart';
 import 'features/calls/call_screen.dart';
+import 'features/updates/app_config.dart';
+import 'features/updates/update_ui.dart';
 import 'features/auth/welcome_screen.dart';
 import 'features/conversations/conversations_controller.dart';
 import 'features/home/home_shell.dart';
@@ -63,6 +65,7 @@ class AppServices {
   late final StatusController status;
   late final PresenceController presence;
   late final CallController calls;
+  late final config = AppConfigController(api);
   late final cache = AttachmentCache(api);
   /// Theme mode, accent, bubble colour, wallpaper and per-chat looks (user's choice).
   final appearance = AppearanceController();
@@ -92,11 +95,13 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
     ChatWallpaper.loadCustom = (id) => s.cache.get(id);
     s.appearance.load();
     s.auth.init();
+    s.config.init();
   }
 
   void _onAuth() {
     if (s.auth.status == AuthStatus.signedIn) {
       s.realtime.start();
+      s.config.loadFlags();
       s.conversations.load();
       s.status.load();
     } else if (s.auth.status == AuthStatus.signedOut) {
@@ -112,6 +117,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       s.realtime.nudge();
       s.calls.nudge();
+      s.config.refresh();
     }
   }
 
@@ -131,10 +137,15 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
         builder: (context, _) => MaterialApp(
           title: 'Pingo',
           debugShowCheckedModeBanner: false,
-          theme: buildTheme(Brightness.light, accent: s.appearance.accentOption, bubble: s.appearance.bubbleOption),
-          darkTheme: buildTheme(Brightness.dark, accent: s.appearance.accentOption, bubble: s.appearance.bubbleOption),
+          theme: withMotion(buildTheme(Brightness.light, accent: s.appearance.accentOption, bubble: s.appearance.bubbleOption), s.appearance.motion),
+          darkTheme: withMotion(buildTheme(Brightness.dark, accent: s.appearance.accentOption, bubble: s.appearance.bubbleOption), s.appearance.motion),
           themeMode: s.appearance.mode,
-          builder: (context, child) => Stack(children: [?child, Positioned.fill(child: CallOverlay(ctrl: s.calls))]),
+          builder: (context, child) => Stack(children: [
+            if (child != null)
+              s.appearance.motion == 'reduced' ? MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child) : child,
+            Positioned.fill(child: UpdateGate(config: s.config)),
+            Positioned.fill(child: CallOverlay(ctrl: s.calls)),
+          ]),
           home: ListenableBuilder(
             listenable: s.auth,
             builder: (context, _) => switch (s.auth.status) {
@@ -147,4 +158,34 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+/// Page transitions per the user's Look & feel choice.
+ThemeData withMotion(ThemeData t, String motion) => t.copyWith(
+      pageTransitionsTheme: switch (motion) {
+        'smooth' => const PageTransitionsTheme(builders: {
+            TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+            TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+            TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+            TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+            TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+            TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
+          }),
+        'reduced' => const PageTransitionsTheme(builders: {
+            TargetPlatform.android: _NoTransition(),
+            TargetPlatform.iOS: _NoTransition(),
+            TargetPlatform.linux: _NoTransition(),
+            TargetPlatform.macOS: _NoTransition(),
+            TargetPlatform.windows: _NoTransition(),
+            TargetPlatform.fuchsia: _NoTransition(),
+          }),
+        _ => const PageTransitionsTheme(),
+      },
+    );
+
+class _NoTransition extends PageTransitionsBuilder {
+  const _NoTransition();
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> a, Animation<double> b, Widget child) => child;
 }

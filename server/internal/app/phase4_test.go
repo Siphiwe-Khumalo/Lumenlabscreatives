@@ -500,6 +500,9 @@ func decodeJSON(res *http.Response) map[string]any {
 
 func TestPresence(t *testing.T) {
 	a, b, stranger := newUser(t, "pa_"), newUser(t, "pb_"), newUser(t, "px_")
+	for _, u := range []user{a, b, stranger} { // online status is off by default for new accounts
+		u.do("PATCH", "/v1/me", map[string]any{"show_online": true})
+	}
 	befriend(t, a, b)
 	wsA := dialWS(t, a.token)
 	online := func(u user) map[string]bool {

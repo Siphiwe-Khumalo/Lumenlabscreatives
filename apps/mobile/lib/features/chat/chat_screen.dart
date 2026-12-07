@@ -16,6 +16,7 @@ import 'chat_controller.dart';
 import 'chat_look_sheet.dart';
 import 'chat_search_screen.dart';
 import 'composer.dart';
+import '../updates/feature_gate.dart';
 import 'message_bubble.dart';
 
 const quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -427,7 +428,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     icon: Icon(Icons.search_rounded, color: c.textPrimary),
                     onPressed: _openSearch,
                   ),
-                  if (!conv.isGroup && conv.myState == 'active') ...[
+                  if (!conv.isGroup && conv.myState == 'active')
+                    FeatureGate('calls', child: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(
                       key: const Key('chat.voiceCall'),
                       tooltip: 'Voice call',
@@ -440,13 +442,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       icon: Icon(Icons.videocam_outlined, color: c.textPrimary),
                       onPressed: () => _s.calls.start(conv.id, conv.displayTitle(ctrl.me), video: true),
                     ),
-                  ],
-                  IconButton(
+                    ])),
+                  FeatureGate('customisation', child: IconButton(
                     key: const Key('chat.look'),
                     tooltip: 'Chat theme and wallpaper',
                     icon: Icon(Icons.palette_outlined, color: c.textPrimary),
                     onPressed: () => showChatLookSheet(context, conv.id),
-                  ),
+                  )),
                   if (conv.isGroup && !conv.isChannel)
                     IconButton(
                       tooltip: 'Group info',

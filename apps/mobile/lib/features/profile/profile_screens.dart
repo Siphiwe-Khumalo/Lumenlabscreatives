@@ -13,6 +13,8 @@ import '../studio/studio_screen.dart';
 import '../../design_system/appearance.dart';
 import '../../design_system/layout.dart';
 import '../chat/chat_look_sheet.dart';
+import '../updates/feature_gate.dart';
+import '../updates/update_ui.dart';
 import '../home/navigation.dart';
 
 /// Find people by username (discovery is by username only — no suggestions or rankings).
@@ -282,7 +284,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                 const SizedBox(height: Space.l),
                 FilledButton(key: const Key('me.save'), onPressed: _busy ? null : _save, child: const Text('Save profile')),
                 const SizedBox(height: Space.xxxl),
-                Card(
+                FeatureGate('studio', child: Card(
                   child: ListTile(
                     key: const Key('me.studio'),
                     leading: Icon(Icons.auto_awesome_rounded, color: c.accent),
@@ -291,7 +293,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StudioScreen())),
                   ),
-                ),
+                )),
                 const SizedBox(height: Space.xl),
                 Text('Appearance', style: tt.titleMedium),
                 const SizedBox(height: Space.s),
@@ -337,14 +339,32 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                     ]);
                   },
                 ),
-                ValueListenableBuilder<bool>(
-                  valueListenable: GlassSurface.reduceTransparency,
-                  builder: (_, v, _) => SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Reduce transparency'),
-                    subtitle: const Text('Use solid surfaces instead of frosted glass'),
-                    value: v,
-                    onChanged: (x) => GlassSurface.reduceTransparency.value = x,
+                const SizedBox(height: Space.l),
+                Text('Look & feel', style: tt.labelLarge),
+                const SizedBox(height: Space.s),
+                ListenableBuilder(
+                  listenable: s.appearance,
+                  builder: (context, _) => SegmentedButton<String>(
+                    key: const Key('me.motion'),
+                    segments: const [
+                      ButtonSegment(value: 'smooth', label: Text('Smooth & glassy'), icon: Icon(Icons.blur_on_rounded)),
+                      ButtonSegment(value: 'standard', label: Text('Standard'), icon: Icon(Icons.crop_square_rounded)),
+                      ButtonSegment(value: 'reduced', label: Text('Less motion'), icon: Icon(Icons.motion_photos_off_outlined)),
+                    ],
+                    selected: {s.appearance.motion},
+                    onSelectionChanged: (v) => s.appearance.setMotion(v.first),
+                  ),
+                ),
+                const SizedBox(height: Space.xs),
+                ListenableBuilder(
+                  listenable: s.appearance,
+                  builder: (context, _) => Text(
+                    switch (s.appearance.motion) {
+                      'smooth' => 'Frosted glass on navigation and menus, fluid page transitions.',
+                      'standard' => 'Solid surfaces with your device’s standard transitions.',
+                      _ => 'Solid surfaces and minimal animation — easier on the eyes and battery.',
+                    },
+                    style: tt.bodySmall,
                   ),
                 ),
                 const SizedBox(height: Space.l),
@@ -356,13 +376,50 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Show when I’m online'),
                     subtitle: const Text('Only your contacts see it. If you turn it off, you won’t see theirs either.'),
-                    value: s.auth.profile?.showOnline ?? true,
+                    value: s.auth.profile?.showOnline ?? false,
                     onChanged: (v) async {
                       try {
                         s.auth.setProfile(await s.api.setShowOnline(v));
                         s.presence.load();
                       } on ApiException catch (e) {
                         if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+                      }
+                    },
+                  ),
+                ),
+                ListenableBuilder(
+                  listenable: s.auth,
+                  builder: (context, _) => SwitchListTile(
+                    key: const Key('me.readReceipts'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Read receipts'),
+                    subtitle: const Text('If you turn this off, you won’t send or see read receipts. Off by default.'),
+                    value: s.auth.profile?.readReceipts ?? false,
+                    onChanged: (v) async {
+                      try {
+                        s.auth.setProfile(await s.api.setReadReceipts(v));
+                      } on ApiException catch (e) {
+                        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+                      }
+                    },
+                  ),
+                ),
+                Text('Your phone number is never shown to anyone, and nobody can find you by it.', style: tt.bodySmall),
+                ListenableBuilder(
+                  listenable: s.config,
+                  builder: (context, _) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.info_outline_rounded),
+                    title: Text('Pingo ${s.config.version.isEmpty ? '' : s.config.version}${s.config.build > 0 ? ' (${s.config.build})' : ''}'),
+                    subtitle: Text(s.config.update == null ? 'Check for updates' : 'Update available: ${s.config.update!.latest.version}'),
+                    onTap: () async {
+                      await s.config.checkUpdate();
+                      final u = s.config.update;
+                      if (!context.mounted) return;
+                      if (u == null) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You’re on the latest version')));
+                      } else {
+                        showUpdateSheet(context, s.config, u);
                       }
                     },
                   ),

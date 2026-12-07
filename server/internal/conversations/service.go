@@ -444,13 +444,16 @@ func (s *Service) load(ctx context.Context, p auth.Principal, only *uuid.UUID) (
 		idx[c.ID] = i
 	}
 
-	mrows, err := s.pool.Query(ctx, `SELECT m.conversation_id, m.account_id, COALESCE(u.display_form, ''), a.display_name, a.avatar, m.role, m.state, m.read_seq,
+	var myReceipts bool
+	_ = s.pool.QueryRow(ctx, `SELECT COALESCE((privacy->>'read_receipts')::boolean, true) FROM accounts WHERE id = $1`, p.AccountID).Scan(&myReceipts)
+	mrows, err := s.pool.Query(ctx, `SELECT m.conversation_id, m.account_id, COALESCE(u.display_form, ''), a.display_name, a.avatar, m.role, m.state,
+		CASE WHEN m.account_id = $2 OR ($3 AND COALESCE((a.privacy->>'read_receipts')::boolean, true)) THEN m.read_seq ELSE 0 END,
 		COALESCE((SELECT max(dc.delivered_seq) FROM device_cursors dc JOIN devices d ON d.id = dc.device_id
 		          WHERE dc.conversation_id = m.conversation_id AND d.account_id = m.account_id), 0)
 		FROM conversation_members m JOIN accounts a ON a.id = m.account_id
 		LEFT JOIN usernames u ON u.account_id = m.account_id AND u.state = 'active'
 		WHERE m.conversation_id = ANY($1::uuid[]) AND m.state IN ('active','requested')
-		ORDER BY m.joined_at, m.account_id`, ids)
+		ORDER BY m.joined_at, m.account_id`, ids, p.AccountID, myReceipts)
 	if err != nil {
 		return nil, err
 	}
@@ -808,8 +811,16 @@ func (s *Service) MarkRead(ctx context.Context, p auth.Principal, convID uuid.UU
 		return 0, err
 	}
 	if changed {
-		ids, _ := s.memberAccounts(ctx, convID)
-		s.notify.Notify(ids, map[string]any{"type": "read.update", "conversation_id": convID, "account_id": p.AccountID, "read_seq": readSeq})
+		// Read receipts are reciprocal and off when either side disabled them (privacy setting);
+		// the reader's own devices always sync.
+		rows, err := s.pool.Query(ctx, `SELECT m.account_id FROM conversation_members m JOIN accounts a ON a.id = m.account_id
+			WHERE m.conversation_id = $1 AND m.state IN ('active','requested') AND (m.account_id = $2 OR (
+				COALESCE((a.privacy->>'read_receipts')::boolean, true) AND
+				COALESCE((SELECT (privacy->>'read_receipts')::boolean FROM accounts WHERE id = $2), true)))`, convID, p.AccountID)
+		if err == nil {
+			ids, _ := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+			s.notify.Notify(ids, map[string]any{"type": "read.update", "conversation_id": convID, "account_id": p.AccountID, "read_seq": readSeq})
+		}
 	}
 	return readSeq, nil
 }

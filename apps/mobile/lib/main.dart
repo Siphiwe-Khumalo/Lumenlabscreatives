@@ -12,7 +12,11 @@ const _e2e = bool.fromEnvironment('PINGO_E2E');
 
 /// API base URL, set at build time: --dart-define=PINGO_API_URL=https://api.example.com
 /// (Android emulator → http://10.0.2.2:8080 for a server on the host machine.)
-const apiBaseUrl = String.fromEnvironment('PINGO_API_URL', defaultValue: 'http://localhost:8080');
+const _apiUrlDefine = String.fromEnvironment('PINGO_API_URL', defaultValue: 'http://localhost:8080');
+
+/// Build with --dart-define=PINGO_API_URL=same-origin when the server also serves the web app
+/// (one link for app + API); otherwise the given URL.
+String get apiBaseUrl => _apiUrlDefine == 'same-origin' ? Uri.base.origin : _apiUrlDefine;
 
 String _platform() {
   if (kIsWeb) return 'web';

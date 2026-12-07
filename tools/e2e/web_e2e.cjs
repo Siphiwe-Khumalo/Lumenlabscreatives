@@ -240,8 +240,10 @@ async function verifyEmail(page, email) {
     await bubble(b, 'Alice', plan);
     await bubble(c, 'Alice', plan);
 
-    step('read receipts: with both members viewing, Alice\'s message turns "Read"');
-    await bubble(a, 'You', plan, 'Read');
+    step('privacy default: read receipts are off for new accounts, so Alice\'s message stays "Delivered" (never "Read")');
+    await bubble(a, 'You', plan, 'Delivered');
+    await a.waitForTimeout(1500);
+    if (/Read/.test((await a.locator('flt-semantics-host').ariaSnapshot()).split('\n').filter((l) => l.includes(plan)).join(''))) throw new Error('read receipt leaked');
 
     step('typing indicator: Bob types (without sending) and Alice sees it; it clears when he stops');
     await type(b, 'Message', 'thinking');

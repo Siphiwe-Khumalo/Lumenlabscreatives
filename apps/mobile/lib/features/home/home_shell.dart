@@ -11,6 +11,7 @@ import '../chat/chat_screen.dart';
 import '../conversations/conversations_screen.dart';
 import '../communities/communities_screens.dart';
 import '../profile/profile_screens.dart';
+import '../updates/feature_gate.dart';
 import '../status/status_widgets.dart';
 
 /// Home: Chats · Status · Profile behind a floating pill navigation. On wide screens the
@@ -51,7 +52,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget _tabBody(bool wide) => IndexedStack(index: _tab, children: [
         ConversationsScreen(embedded: wide),
         const _StatusPage(),
-        const CommunitiesTab(),
+        const FeatureGate('communities', otherwise: FeatureUnavailable(name: 'Communities'), child: CommunitiesTab()),
         const MyProfileScreen(),
       ]);
 

@@ -54,7 +54,8 @@ type Profile struct {
 	Bio         string    `json:"bio"`
 	CreatedAt   time.Time `json:"created_at"`
 	// ShowOnline: contacts may see when I'm online (reciprocal: off also hides theirs from me).
-	ShowOnline bool `json:"show_online"`
+	ShowOnline   bool `json:"show_online"`
+	ReadReceipts bool `json:"read_receipts"`
 	// Owner-only account details.
 	Email         string  `json:"email,omitempty"`
 	EmailVerified bool    `json:"email_verified"`
@@ -135,7 +136,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (Pending, erro
 	}
 	accountID := uuid.Must(uuid.NewV7())
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, display_name, verification) VALUES ($1, $2, 'pending')`, accountID, dn); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO accounts (id, display_name, verification, privacy) VALUES ($1, $2, 'pending', '{"show_online": false, "read_receipts": false}')`, accountID, dn); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO usernames (normalized, display_form, account_id, state) VALUES ($1, $2, $3, 'active')`,
@@ -290,20 +291,21 @@ func (s *Service) Logout(ctx context.Context, p auth.Principal) error {
 func (s *Service) Me(ctx context.Context, p auth.Principal) (Profile, error) {
 	var pr Profile
 	err := s.pool.QueryRow(ctx, `SELECT a.id, u.display_form, a.display_name, a.bio, a.created_at,
-		COALESCE((a.privacy->>'show_online')::boolean, true), COALESCE(e.normalized, ''), e.verified_at IS NOT NULL, a.verification, a.phone, a.avatar
+		COALESCE((a.privacy->>'show_online')::boolean, true), COALESCE((a.privacy->>'read_receipts')::boolean, true), COALESCE(e.normalized, ''), e.verified_at IS NOT NULL, a.verification, a.phone, a.avatar
 		FROM accounts a JOIN usernames u ON u.account_id = a.id AND u.state = 'active'
 		LEFT JOIN account_emails e ON e.account_id = a.id WHERE a.id = $1`, p.AccountID).
-		Scan(&pr.ID, &pr.Username, &pr.DisplayName, &pr.Bio, &pr.CreatedAt, &pr.ShowOnline, &pr.Email, &pr.EmailVerified, &pr.Verification, &pr.Phone, &pr.Avatar)
+		Scan(&pr.ID, &pr.Username, &pr.DisplayName, &pr.Bio, &pr.CreatedAt, &pr.ShowOnline, &pr.ReadReceipts, &pr.Email, &pr.EmailVerified, &pr.Verification, &pr.Phone, &pr.Avatar)
 	return pr, err
 }
 
 // ProfileUpdate holds optional profile changes.
 type ProfileUpdate struct {
-	DisplayName *string `json:"display_name"`
-	Bio         *string `json:"bio"`
-	ShowOnline  *bool   `json:"show_online"`
-	Phone       *string `json:"phone"`  // "" removes it
-	Avatar      *string `json:"avatar"` // "preset:<id>", "att:<id>" or "" (initials)
+	DisplayName  *string `json:"display_name"`
+	Bio          *string `json:"bio"`
+	ShowOnline   *bool   `json:"show_online"`
+	ReadReceipts *bool   `json:"read_receipts"`
+	Phone        *string `json:"phone"`  // "" removes it
+	Avatar       *string `json:"avatar"` // "preset:<id>", "att:<id>" or "" (initials)
 }
 
 // UpdateProfile applies changes and returns the new profile.
@@ -354,8 +356,8 @@ func (s *Service) UpdateProfile(ctx context.Context, p auth.Principal, u Profile
 		}
 	}
 	if _, err := s.pool.Exec(ctx, `UPDATE accounts SET display_name = COALESCE($2, display_name), bio = COALESCE($3, bio),
-		privacy = CASE WHEN $4::boolean IS NULL THEN privacy ELSE jsonb_set(privacy, '{show_online}', to_jsonb($4::boolean)) END,
-		updated_at = now() WHERE id = $1`, p.AccountID, u.DisplayName, u.Bio, u.ShowOnline); err != nil {
+		privacy = privacy || jsonb_strip_nulls(jsonb_build_object('show_online', $4::boolean, 'read_receipts', $5::boolean)),
+		updated_at = now() WHERE id = $1`, p.AccountID, u.DisplayName, u.Bio, u.ShowOnline, u.ReadReceipts); err != nil {
 		return Profile{}, err
 	}
 	return s.Me(ctx, p)

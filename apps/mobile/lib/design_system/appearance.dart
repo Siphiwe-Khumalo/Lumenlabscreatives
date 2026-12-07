@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'glass.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A refined accent colour with light- and dark-theme tones (contrast-checked by
@@ -123,6 +124,10 @@ class AppearanceController extends ChangeNotifier {
   String bubble = 'accent';
   String wallpaper = 'dots';
 
+  /// Look & feel: 'smooth' (frosted glass + fluid transitions), 'standard' (solid surfaces,
+  /// platform transitions) or 'reduced' (solid, minimal motion).
+  String motion = 'smooth';
+
   /// Global chat theme preset (null = bubbles follow the bubble colour setting).
   String? chatTheme;
   final Map<String, ChatLook> chats = {};
@@ -150,6 +155,8 @@ class AppearanceController extends ChangeNotifier {
       accent = (j['accent'] as String?) ?? accent;
       bubble = (j['bubble'] as String?) ?? bubble;
       wallpaper = (j['wallpaper'] as String?) ?? wallpaper;
+      motion = const {'smooth', 'standard', 'reduced'}.contains(j['motion']) ? j['motion'] as String : 'smooth';
+      GlassSurface.reduceTransparency.value = motion != 'smooth';
       chatTheme = j['chat_theme'] as String?;
       customWallpapers
         ..clear()
@@ -176,6 +183,7 @@ class AppearanceController extends ChangeNotifier {
             'accent': accent,
             'bubble': bubble,
             'wallpaper': wallpaper,
+            'motion': motion,
             'chat_theme': ?chatTheme,
             'chats': {for (final e in chats.entries) e.key: e.value.toJson()},
             'custom_wallpapers': customWallpapers,
@@ -190,6 +198,11 @@ class AppearanceController extends ChangeNotifier {
   void setAccent(String id) => (accent = id, _save());
   void setBubble(String id) => (bubble = id, _save());
   void setWallpaper(String id) => (wallpaper = id, _save());
+  void setMotion(String m) {
+    motion = m;
+    GlassSurface.reduceTransparency.value = m != 'smooth';
+    _save();
+  }
   void setChatTheme(String? id) => (chatTheme = id, _save());
 
   void addCustomWallpaper(String id) {
