@@ -4,7 +4,7 @@
 
 > Product name changed from "Chatly" to **Pingo** on 2026-12-04, pending trademark clearance (RISK R-15).
 
-Pingo is a conversation-first social messaging platform for Android and iOS: username-only identity, end-to-end encrypted private conversations, dependable offline behaviour, stories, communities and calls — with no follower system and no engagement ranking.
+Pingo is a conversation-first social messaging platform for Android and iOS: username-based discovery with verified but private phone numbers (planned, Phase 5), end-to-end encrypted private conversations (planned, Phase 5), dependable offline behaviour, stories, communities and calls — with no follower system and no engagement ranking.
 
 > **Project status: Phases 1–3 implemented.** Working and tested (web build + real server): registration/login with usernames, sessions, profiles, user search, 1:1 conversations with message requests, groups (invitations, roles, name/photo, add/remove/leave), replies, reactions, edit and delete-for-everyone, typing indicators, sent/delivered/read receipts, photos, documents, voice notes, and search within a conversation. **Messages and attachments are NOT end-to-end encrypted yet; the server can read them** (see [ADR-021](docs/ARCHITECTURAL_DECISIONS.md#adr-021-interim-implementation-choices-for-the-first-functional-build-pre-e2ee) and [ADR-022](docs/ARCHITECTURAL_DECISIONS.md#adr-022-phase-3-messaging-features-on-the-interim-plain-v0-build)); the app says so in every chat. Stories, communities, calls, push, offline queueing and E2EE are **not implemented**. Everything else in `docs/` describes the target design, not current features.
 
@@ -77,7 +77,7 @@ Note: iOS blocks plain `http://` to anything other than localhost. Device builds
 
 | Check | Command | Result (2026-12-04) |
 |---|---|---|
-| Schema loads in PostgreSQL 16 + 11 constraint tests reject invalid data for the intended reason | `sudo tools/validate_schema.sh` (needs PostgreSQL 16 server binaries) | ✅ 33 tables, 11/11 |
+| Schema loads in PostgreSQL 16 + 17 constraint tests reject invalid data for the intended reason | `sudo tools/validate_schema.sh` (needs PostgreSQL 16 server binaries) | ✅ 39 tables, 17/17 |
 | Colour token contrast (18 pairs, ≥ 4.5:1) | `python3 tools/check_contrast.py` | ✅ 18/18 |
 | Required docs present, relative links/anchors resolve, every ADR/OD/R id referenced is defined | `python3 tools/check_docs.py` | ✅ |
 | Mermaid diagram syntax | — | ⚠️ **Not machine-validated** (parser install was not permitted in the Phase 0 environment). Review rendering on GitHub. |

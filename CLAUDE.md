@@ -1,10 +1,12 @@
 # CLAUDE.md — Persistent instructions for working on Pingo
 
-You are working on **Pingo**, a username-only, end-to-end encrypted, offline-capable social messaging app (Flutter + Rust core + Go backend). Read this file fully before any change.
+You are working on **Pingo**, a username-discovery messaging app (verified but private phone numbers, ADR-023), designed to be end-to-end encrypted and offline-capable (Flutter + Rust core + Go backend). Read this file fully before any change.
 
 ## Current phase
 
 **Phases 1–3 implemented and tested on web + real server** (identity, 1:1 and group messaging, replies, reactions, edit/delete, typing, receipts, photos/documents/voice notes, in-chat search). Messaging uses the interim `plain-v0` envelope, which is **not E2EE**. Read [ADR-021](docs/ARCHITECTURAL_DECISIONS.md#adr-021-interim-implementation-choices-for-the-first-functional-build-pre-e2ee) and [ADR-022](docs/ARCHITECTURAL_DECISIONS.md#adr-022-phase-3-messaging-features-on-the-interim-plain-v0-build) before touching messaging, and never describe the build as encrypted. Run all three test suites in README "Tests" before claiming a change works.
+
+**Next: Phase 4 (social: status, media quality, communities) and Phase 5 (platform completion)** — see [DEVELOPMENT_ROADMAP](docs/DEVELOPMENT_ROADMAP.md) and ADR-023…026. Phase 4 planning is blocked on **OD-23** (sequencing around E2EE); paid services (OD-19 OTP provider, storage/CDN, calls hosting, store accounts) need explicit approval.
 
 ## Source of truth
 

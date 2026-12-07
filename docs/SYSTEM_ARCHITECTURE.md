@@ -262,7 +262,11 @@ Caller → `calls` module creates `call_id`, sends **Ring** over E2EE conversati
 | LiveKit server + Flutter SDK | Calls | Apache-2.0 | Self-hosted; verify Flutter SDK licence (Spike S-5) |
 | River | Jobs | MPL-2.0 (verify) | Small surface; replaceable |
 | FCM / APNs | Push | Free | Single points for wake-ups; app works without push when foregrounded |
-| S3-compatible storage | Media | Usage-based | Egress costs (R-09) |
+| S3-compatible storage + CDN | Media originals, delivery copies, public HLS | Usage-based (**approval**) | Egress/storage cost (R-09); CDN caches ciphertext for private media |
+| SMS/OTP provider (OD-19) | Phone verification (ADR-023) | Per-message (**approval**) | SMS-pumping fraud (R-27); provider outage → voice fallback / second provider later |
+| Play Integrity / App Attest | Registration attestation | Free (developer accounts) | Not available on all devices → proof-of-work fallback |
+| FFmpeg (server worker only) | Public-media transcoding (ADR-024) | LGPL build, server-side only | Never shipped in the mobile binary |
+| Platform codecs (MediaCodec / AVFoundation) | On-device image/video processing | OS-provided | Device fragmentation (R-25, spike S-7) |
 | `cargo-deny` | Licence/advisory gate | MIT/Apache | Blocks AGPL/GPL in the app binary unless approved |
 
 **Licence policy:** the mobile binary may only include permissive licences (MIT, BSD, Apache-2.0, ISC, Zlib, MPL-2.0 file-level) without explicit sign-off. GPL/AGPL dependencies are blocked by CI.

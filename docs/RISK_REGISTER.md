@@ -11,7 +11,7 @@
 | R-02 | OpenMLS vulnerabilities or immaturity (Feb-2026 advisory precedent) | 3 | 4 | 12 | Pin versions, watch advisories, `cargo audit` gate, ability to ship hotfix releases quickly, forced-upgrade mechanism | Crypto eng | Open |
 | R-03 | Flutter↔Rust FFI and iOS NSE integration harder than expected | 3 | 4 | 12 | Spikes S-1/S-2 before commitment; fallback to generic notifications | Mobile lead | Open |
 | R-04 | Offline sync bugs cause duplicates/loss/reordering | 3 | 5 | 15 | Deterministic simulation + chaos tests; server dedup; gap detection | Core lead | Open |
-| R-05 | Username-only signup enables mass bot/spam accounts | 4 | 4 | 16 | Attestation, PoW, rate limits, message requests, new-account limits, reputation signals | Backend lead / T&S | Open |
+| R-05 | Mass bot/spam accounts (originally rated for username-only signup; phone OTP now required, ADR-023, which raises cost but does not stop SMS farms/virtual numbers) | 3 | 4 | 12 | Phone OTP + attestation, PoW, rate limits, number-type checks, message requests, new-account limits, reputation signals | Backend lead / T&S | Open |
 | R-06 | Users lose message history (lost devices, no backup) → negative reviews | 4 | 3 | 12 | Clear onboarding messaging, device linking prompts, OD-03 backup in v1.x | Product | Open |
 | R-07 | Users lose recovery key → permanent account loss | 4 | 3 | 12 | Confirmation step, reminders, optional email (OD-02), multiple linked devices | Product | Open |
 | R-08 | Moderation failures in public communities/stories (illegal content, harassment) | 3 | 5 | 15 | Server moderation for public content, report flows, T&S staffing, hash matching vendor, community tools | T&S | Open |
@@ -30,6 +30,13 @@
 | R-21 | Data-protection non-compliance (POPIA, GDPR, etc.) in launch markets | 3 | 4 | 12 | DPIA before beta; data map from DATABASE_DESIGN; retention enforcement | Legal / security | Open |
 | R-22 | No macOS/iOS build capability yet; mobile toolchains absent in current environment | 5 | 2 | 10 | Provision macOS CI and developer machines before Phase 1 | Eng manager | Open |
 | R-23 | Interim build stores server-readable messages, attachments and filenames (plain-v0) on a single host | 4 | 4 | 16 | In-app warning in every chat; no push; no content in logs; authenticated, membership-checked downloads; EXIF stripping; do not run with real users until E2EE (Phase 5) or explicit acceptance; back up and protect `PINGO_MEDIA_DIR` | Backend lead / security | Open |
+| R-24 | Status audience lists and viewer lists are server-visible metadata (ADR-018) | 3 | 3 | 9 | Document in privacy policy; minimise retention (purge with status); no public view counts | Backend lead | Open |
+| R-25 | On-device photo/video processing too slow or low quality on low-end phones, hurting the media-quality goal | 3 | 4 | 12 | Spike S-7 before 4B; hardware codecs; fall back to sending the original with a lower rendition generated later; device-lab benchmarks | Mobile lead | Open |
+| R-26 | Phase 4 private features built on plain-v0 must be reworked for E2EE; private content server-readable for longer | 4 | 3 | 12 | ADR-026 parallel workstreams (OD-23); envelope abstraction; interim warnings stay visible | Tech lead | Open |
+| R-27 | SMS-pumping / OTP toll fraud runs up provider bills | 4 | 3 | 12 | Country allow-list, per-prefix velocity caps, provider fraud guard, attestation before OTP send, daily spend alarms and hard caps | Backend lead | Open |
+| R-28 | SIM swap or recycled phone numbers used to take over accounts | 3 | 5 | 15 | Phone never sufficient alone: password + OTP for login; recovery needs recovery key or 7-day wait with device notices and visible key reset; recycled numbers detach without granting access | Security lead | Open |
+| R-29 | Mandatory phone numbers: sensitive personal data (breach, compelled disclosure) and exclusion of people without a stable number | 3 | 4 | 12 | HMAC lookup + KMS-encrypted storage, no exposure via API/logs, data minimisation, DPIA (R-21); product to monitor sign-up drop-off | Product / security | Open |
+| R-30 | Wallpaper or media library images used without a valid licence | 2 | 3 | 6 | OD-24: commissioned or licensed images with written licence records | Design lead | Open |
 
 ## Top risks (score ≥ 15)
 

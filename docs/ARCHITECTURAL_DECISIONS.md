@@ -39,6 +39,12 @@ To add an ADR: append a new section with the next number, using the template at 
 | [018](#adr-018-restricted-audience-stories-use-a-per-story-key-fanned-out-over-11-e2ee-channels) | Restricted-audience stories use a per-story key fanned out over 1:1 E2EE channels | Proposed |
 | [019](#adr-019-encrypt-at-send-time-not-at-compose-time) | Encrypt at send time, not at compose time | Accepted |
 | [020](#adr-020-no-microservices-before-evidence) | No microservices before evidence | Accepted |
+| [021](#adr-021-interim-implementation-choices-for-the-first-functional-build-pre-e2ee) | Interim implementation choices for the first functional build (pre-E2EE) | Accepted (interim) |
+| [022](#adr-022-phase-3-messaging-features-on-the-interim-plain-v0-build) | Phase 3 messaging features on the interim plain-v0 build | Accepted (interim) |
+| [023](#adr-023-verified-private-phone-number-plus-unique-username) | Verified private phone number plus unique username | Accepted in principle (product brief 2026-12-04); OD-19, OD-20 open |
+| [024](#adr-024-media-quality-pipeline-originals-delivery-copies-and-adaptive-playback) | Media quality pipeline: originals, delivery copies and adaptive playback | Proposed (spike S-7) |
+| [025](#adr-025-chat-personalisation-is-private-synced-user-data-with-enforced-readability) | Chat personalisation is private, synced user data with enforced readability | Proposed |
+| [026](#adr-026-phase-4-and-phase-5-sequencing-around-e2ee) | Phase 4 and Phase 5 sequencing around E2EE | Proposed — needs approval (OD-23) |
 
 ---
 
@@ -240,7 +246,7 @@ pingo/
 
 ## ADR-014: Username-only identity with account signing key and recovery key
 
-**Status:** Proposed — depends on OD-02 (optional email recovery).
+**Status:** Proposed — depends on OD-02. **Amended by [ADR-023](#adr-023-verified-private-phone-number-plus-unique-username):** registration now also requires a verified, private phone number. The account signing key and recovery key design below is unchanged.
 
 **Decision.**
 - Each account has an **Account Signing Key (ASK, Ed25519)** generated on the first device. The ASK signs the account's **device list** (device ID + MLS signature public key). Other clients only accept a device into a conversation if it appears in a device list signed by the account's ASK (cross-signing; defends against server-injected "ghost devices").
@@ -351,6 +357,76 @@ pingo/
 
 ---
 
+## ADR-023: Verified private phone number plus unique username
+
+**Status:** Accepted in principle (product brief, 2026-12-04). Sub-decisions open: OD-19 (OTP provider, countries, budget), OD-20 (contact discovery), OD-25 (migration of existing accounts).
+
+**Context.** The Phase 0 design was username-only (ADR-014, FR-ID-01), and R-05 rated cheap bot registration as a top risk. The product brief now requires a verified phone number at registration as an anti-spam measure, while keeping phone numbers private and usernames as the only way to find people. A phone number is not proof of a human: SMS farms, virtual numbers and SIM-swap attacks are common, and OTP traffic is a target for SMS-pumping (toll) fraud.
+
+**Decision.**
+1. **Registration = verified phone + unique username + password** (Argon2id, ADR-015). The password stays: the phone number is never a password substitute and never sufficient alone to take over an existing account.
+2. **Phone numbers are private.** Stored as (a) `phone_lookup = HMAC-SHA256(k_phone, E.164)` with `k_phone` in the secrets manager/KMS, for uniqueness and lookup (a plain hash is brute-forceable over the small number space), and (b) `phone_ct`, the E.164 number envelope-encrypted with a KMS key, used only to send OTPs and security notices. No API returns another user's number; the owner sees it masked (`+27 •• ••• 4567`). Logs never contain numbers (only the HMAC prefix).
+3. **Discovery stays username-only.** No address-book upload or "find friends by number" (OD-20, recommended: never, or only with a reviewed private contact-discovery design).
+4. **OTP:** 6 digits, 5-minute TTL, stored as a hash, max 5 verification attempts per code, max 3 sends per number per hour and 10 per day with escalating resend delays, SMS with optional voice fallback. Codes are bound to the device that requested them.
+5. **Bot and fraud defence in layers** (OTP alone is not enough): app attestation (Play Integrity / App Attest) with proof-of-work fallback; rate limits per number, prefix, IP, ASN and device; a country allow-list and per-country/prefix velocity caps against SMS pumping; provider fraud-guard features; daily OTP spend alarms; risk scoring of registrations (velocity, attestation verdict, number type such as VoIP); stricter limits for new accounts (message requests per day, group invites); account reporting and blocking.
+6. **Phone-number change** from a signed-in device: password re-check → OTP to the new number → security notice to the old number and all devices → old number released after 30 days. Without a signed-in device, the change goes through account recovery (SECURITY_ARCHITECTURE §8).
+7. **Recycled numbers.** When a verified number is registered by someone new, the earlier account loses the number (it must verify a new one at next sign-in) but keeps its data; the new owner never gains access to it.
+8. **Recovery and E2EE.** Phone OTP can recover the *account and username* only together with the recovery key, or after a 7-day waiting period with notices to all existing devices; in the latter case a **new account signing key** is created, contacts see a safety-number change, and no message history is restored (ADR-014, OD-02, OD-03).
+
+**Consequences.** Adds a paid external dependency (SMS/OTP provider) and personal data under POPIA/GDPR (phone numbers). Raises the cost of mass registration but does not eliminate it. Reverses the Phase 0 differentiator "no mandatory phone number" (PRD §1.1 updated). Existing interim accounts need a migration path (OD-25).
+
+---
+
+## ADR-024: Media quality pipeline: originals, delivery copies and adaptive playback
+
+**Status:** Proposed — validate with spike **S-7** (on-device transcoding quality/speed on low-end Android and older iPhone, using real images and videos).
+
+**Context.** Media quality is a top product priority. Private media is end-to-end encrypted (ADR-010), so the server cannot transcode or thumbnail it. Public media (public community channels, public stories, ADR-012) can be processed server-side. The interim Phase 3 build re-encodes images on the server (ADR-022 #8), which does not preserve originals; that is replaced by this ADR.
+
+**Decision.**
+1. **Two explicit quality modes, chosen per send:** **HD** (default) and **Original**. A third, **Data saver**, applies only to auto-download and to sends on metered connections when the user enables it. Original mode uploads the user's file unchanged except for location/metadata stripping (OD-22); the receiver can always download the original.
+2. **Originals and delivery copies are distinct objects.** Each media item has one optional `original` variant and one or more `delivery` variants plus a `thumbnail` (and an inline blurhash). Each variant is a separate encrypted object with its own key and digest, all listed in the (encrypted) message content.
+3. **Private (E2EE) media is processed on the sender's device** with the platform's hardware codecs (MediaCodec / AVFoundation); no FFmpeg in the app binary (licence and size, CLAUDE.md). Images: decode with orientation applied; HD = long edge ≤ 4096 px at high quality (JPEG q≈90 or HEIC where the receiver supports it); keep the source untouched when it is already within the HD limits and size budget. Videos: H.264 High profile (HEVC when both sides support it); HD rendition up to 1080p at ~8 Mbps (30 fps) or ~12 Mbps (60 fps), plus a 480p ~1.2 Mbps rendition for poor networks; source rotation and aspect ratio preserved.
+4. **Adaptive playback.** Videos are fragmented MP4 (CMAF) with chunked AES-GCM encryption (ADR-010) so they can be streamed with range requests; the player picks the rendition by measured bandwidth and can switch at fragment boundaries. Public videos use a server-side HLS/CMAF ladder (240p–1080p, plus original) produced by an FFmpeg worker (server only).
+5. **Uploads are resumable**: multipart with pre-signed parts; upload state persisted in the core so uploads survive app restarts; per-part retry with backoff; progress shown per item. The message is sent only after all required variants are uploaded (delivery copy + thumbnail first; original may follow).
+6. **Storage and delivery:** S3-compatible storage behind a CDN. Encrypted objects are cacheable (ciphertext) and fetched with short-lived signed URLs; public renditions are cached at the edge. Originals are retained for the retention window (OD-10) like other media; storage cost is evaluated against user experience, not minimised blindly (OD-22).
+7. **Measurable acceptance criteria** (automated in the media test suite; see TESTING_STRATEGY §11):
+   - Original mode: decoded pixels / video elementary streams identical to the source (hash match after metadata stripping).
+   - HD image: SSIMULACRA2 ≥ 80 against the source resized to the same dimensions; no visible banding on gradient test images; exact aspect ratio (±1 px) and EXIF orientation applied.
+   - HD video: VMAF ≥ 93 (1080p model) against the source scaled to the rendition size; 480p rendition VMAF ≥ 80; A/V sync drift ≤ 40 ms; rotation preserved.
+   - Speed (reference mid-range Android, 4G profile 10/3 Mbps, 50 ms RTT): thumbnail/blurhash shown with the message (< 100 ms); HD photo fully loaded p75 ≤ 1.5 s; video first frame p75 ≤ 1.0 s; rebuffering ≤ 1% of playback time; 1-minute 1080p video prepared on-device in ≤ 1× real time.
+   - Reliability: an upload interrupted 3 times (network loss, app kill, reboot) completes without restarting from zero and without duplicating the message.
+
+**Consequences.** Heavier client work (transcoding, multiple uploads) and higher storage/bandwidth cost per item; better perceived quality and control. Server sees only object sizes and counts for private media (variant count reveals "this is a video"). Requires spike S-7 and real-device testing on several network profiles.
+
+---
+
+## ADR-025: Chat personalisation is private, synced user data with enforced readability
+
+**Status:** Proposed
+
+**Decision.**
+1. **Appearance settings are personal** (only the user sees their wallpaper and conversation theme; nothing is shared with other participants).
+2. **Global app theme** (system/light/dark) and **per-conversation themes** are independent. A conversation theme defines both a light and a dark variant (bubble colours, accent, chat background, wallpaper), so it follows the global appearance.
+3. **Readability is enforced, not advised:** bubble text colour is computed to reach ≥ 4.5:1 contrast against the bubble; user-chosen colours are restricted to a vetted palette or validated before saving; wallpapers get an automatic dimming/blur scrim so date separators, system messages and bubble edges stay ≥ 4.5:1 / ≥ 3:1; "reduce transparency" and high-contrast settings override decorative choices.
+4. **Wallpaper library:** solid colours, subtle gradients and minimal patterns are generated on device (vector, no download); nature, abstract, light and dark photographs are downloaded on demand from Pingo's CDN, only from properly licensed sources (OD-24).
+5. **Custom wallpapers:** picked from the device, previewed with pan/zoom crop before applying, stored as encrypted media (ADR-010) and referenced from the settings.
+6. **Sync:** settings and custom wallpapers sync across the user's devices through the user's encrypted self-conversation once E2EE ships (Phase 5); until then they are stored on the device only. "Reset to default" per conversation and globally.
+
+---
+
+## ADR-026: Phase 4 and Phase 5 sequencing around E2EE
+
+**Status:** Proposed — needs product-owner approval (**OD-23**).
+
+**Context.** Phases 1–3 were built on the interim `plain-v0` envelope (ADR-021, ADR-022). Phase 4 (stories, communities, media quality) depends on E2EE in its target design: restricted stories use per-story keys fanned out over 1:1 MLS conversations (ADR-018), private media is encrypted on device (ADR-010, ADR-024), and private communities are MLS groups (OD-05). E2EE itself is scheduled for Phase 5.
+
+**Options.** (A) Strict order: build Phase 4 on `plain-v0`, then E2EE in Phase 5 — fastest visible features, but private stories, private communities and the media pipeline are built twice, and more private content is server-readable for longer. (B) E2EE first — least rework, but delays social features by months. (C) **Parallel workstreams (recommended):** keep Phase 4 and Phase 5 as separate deliverables with separate acceptance, but start the Phase 5 foundation (Rust core spikes S-1/S-2, MLS 1:1, durable outbox, external cryptographer engagement) at the same time as Phase 4. In Phase 4, build public content (public communities, public stories) in its final non-E2EE form (ADR-012, no rework), and build private stories/media/private communities behind the envelope abstraction with the existing "not end-to-end encrypted yet" labelling, switching to E2EE when Phase 5 lands.
+
+**Consequences of (C).** Needs at least one engineer dedicated to the Phase 5 foundation during Phase 4; avoids a second rewrite of the media pipeline (S-7 designs client-side processing from the start); public/private boundaries are explicit in the data model from day one.
+
+---
+
 ## Open decisions
 
 These are unresolved and **must not be silently assumed** in implementation. Each has an owner and a deadline phase.
@@ -358,7 +434,7 @@ These are unresolved and **must not be silently assumed** in implementation. Eac
 | ID | Decision | Options | Recommendation | Needed by |
 |---|---|---|---|---|
 | OD-01 | Final E2EE protocol confirmation & PQ plan | MLS everywhere (ADR-004) / libsignal 1:1 + MLS groups | MLS everywhere; external cryptographer to review; adopt hybrid PQ MLS ciphersuite when standardised | Before Phase 2 |
-| OD-02 | Account recovery channels | Recovery key only / + optional verified email / + social recovery | Recovery key + **optional** email (recovers username only, resets trust) | Before Phase 1 |
+| OD-02 | Account recovery channels | Recovery key / + verified phone (now mandatory, ADR-023) / + optional email / social recovery | Recovery key restores account and keys; verified phone + 7-day wait recovers the account with **new** keys and a visible trust reset; no email | Before Phase 5 recovery work |
 | OD-03 | Encrypted message backup | None (device transfer only) / encrypted cloud backup under recovery key / under PIN with HSM-enforced guess limits | None at beta; recovery-key-encrypted backup in v1.x; PIN+HSM only with audited design | Phase 2 design review |
 | OD-04 | 1:1 call topology | P2P + TURN / SFU for all | SFU for all initially (one code path), measure cost, add P2P later | Before Phase 5 |
 | OD-05 | Private community E2EE size cap & behaviour beyond | Hard cap (e.g. 1,000 members) / switch to non-E2EE with consent | Hard cap 1,000 at launch; larger private communities require owner to opt into non-E2EE with member notice | Before Phase 4 |
@@ -375,6 +451,13 @@ These are unresolved and **must not be silently assumed** in implementation. Eac
 | OD-16 | Username change policy | Free / cooldown / paid | Once per 30 days; old name held 30 days | Phase 1 |
 | OD-17 | Max group size | 256 / 1,024 | 256 at MVP; raise after commit-cost tests | Phase 2 |
 | OD-18 | Business model | — | Affects infra budget (calls, media). Product decision | Before Phase 5 |
+| OD-19 | SMS/OTP provider, supported countries, voice fallback, monthly budget | Twilio Verify / Vonage Verify / MessageBird / regional aggregator | Provider with built-in SMS-pumping fraud guard; launch-country allow-list; spend alarms. **Purchase — needs approval** | Before Phase 5 identity work |
+| OD-20 | Contact discovery by phone number | Never / opt-in address-book matching with private contact discovery | Never at launch: usernames only; revisit only with a reviewed private-discovery design | Phase 5 |
+| OD-21 | Meaning of "contacts" for status audiences | Connections (accepted conversations, ADR-016) / device address book via phone matching | Connections; "selected" = chosen connections, "except" = connections minus chosen | Before Phase 4 stories |
+| OD-22 | Original-quality media: metadata and storage | Keep all metadata / strip location by default / strip all; retention of originals | Strip location and device identifiers by default (toggle per send); keep originals for the normal media retention window; review storage cost after beta | Before Phase 4 media |
+| OD-23 | Phase 4/5 sequencing around E2EE (ADR-026) | Strict order / E2EE first / parallel workstreams | Parallel workstreams | **Now** (blocks Phase 4 planning) |
+| OD-24 | Wallpaper photography source | Commission / licensed stock / CC0 libraries | Commission or licensed stock with written licence; no scraped images. May need purchase approval | Phase 5 |
+| OD-25 | Existing interim accounts without a phone number | Force verification at next sign-in / grace period / reset dev data | Pre-launch data is test data: verify at next sign-in; no production users exist yet | Phase 5 identity work |
 
 ---
 
@@ -387,6 +470,10 @@ These are unresolved and **must not be silently assumed** in implementation. Eac
 | C-3 | "Message search" vs E2EE | ADR-017: on-device only |
 | C-4 | "History synchronisation" vs no server plaintext + forward secrecy | Device-to-device history transfer at linking; server holds only undelivered ciphertext; backups via OD-03 |
 | C-5 | "Secure account recovery" vs username-only, no phone | ADR-014 recovery key (+ OD-02). Messages are *not* recoverable without backup — must be explained to users |
+| C-14 | Phase 5 brief: mandatory verified phone vs Phase 0 "no phone number" differentiator and username-only discovery | ADR-023: phone required but private and never searchable; discovery by username only |
+| C-15 | "Original quality, server transcoding, adaptive bitrate" vs E2EE private media (server cannot read it) | ADR-024: on-device processing and encrypted renditions for private media; server-side HLS only for public media |
+| C-16 | "Status: contacts" vs no phone contacts / no follow graph | OD-21: contacts = connections |
+| C-17 | Phase 4 social features vs E2EE arriving in Phase 5 | ADR-026 / OD-23: parallel workstreams |
 | C-6 | Redis for background processing vs zero message loss | ADR-006: Postgres-backed jobs |
 | C-7 | Offline as differentiator vs physical limits | PRD §6: compose/queue offline; no delivery without a network path |
 | C-8 | Edit/delete vs E2EE | Edits/deletes are authenticated requests honoured by compliant clients; no erasure guarantee |

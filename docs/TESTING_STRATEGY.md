@@ -72,6 +72,23 @@ Lint + format, unit tests, property tests (short), fuzz smoke (60 s per target),
 
 Release candidate checklist: all journeys J1–J7 on device matrix, upgrade test from previous version (DB migrations on device with real-size data), rollback plan, crash-free rate in staged rollout (1% → 10% → 50% → 100%).
 
+## 11. Media quality testing (ADR-024, Phase 4)
+
+- **Corpus:** a versioned set of real photos (HDR, panorama, portrait mode, low light, screenshots with text, HEIC, PNG with transparency, 50 MP) and videos (4K60, 1080p portrait, slow motion, high motion/confetti, dark scenes, rotated). Stored outside the repo with licences recorded.
+- **Objective metrics, automated:** pixel/stream hash for Original mode; SSIMULACRA2 for images; VMAF (+ PSNR as a sanity check) for video renditions; exact dimension/aspect/orientation checks; A/V sync drift.
+- **Network profiles** (emulated with toxiproxy/`tc netem` and on-device network conditioners): Wi-Fi 50 Mbps; 4G 10/3 Mbps 50 ms; 3G 1.6/0.75 Mbps 300 ms 1 % loss; lossy 5 % loss; flapping (offline every 20 s). Measure time to thumbnail, full image, video first frame, rebuffer ratio, rendition switches.
+- **Failure recovery:** kill app mid-upload, toggle airplane mode, reboot device, server 5xx on a part, expired pre-signed URL — upload must resume and the message must appear exactly once.
+- **Real devices required:** reference low-end Android, mid-range Android, older iPhone, current iPhone. Results recorded per release; emulator-only results do not count for acceptance.
+
+## 12. Phase 5 specifics
+
+- **Identity/anti-spam:** API-wide test that no response contains another account's phone number; log-leak canary extended to phone numbers and OTP codes; OTP brute force and resend limits; scripted mass-registration tests per IP/ASN/prefix; SMS-pumping simulation against the country allow-list; SIM-swap and recycled-number scenarios.
+- **Offline:** AC-OFF-1 property test; on-device force-close and reboot with queued items (J2).
+- **E2EE:** MLS test vectors, Android ↔ iOS ↔ multi-device interoperability, AC-SEC-1/2 canaries, independent review before any "encrypted" claim.
+- **Calls:** network emulation (loss, jitter, Wi-Fi↔LTE handover), TURN-only paths, CallKit/ConnectionService edge cases.
+- **Personalisation:** contrast checks across every theme × wallpaper × light/dark combination; golden tests.
+- **Push:** payload inspection (no content/identifiers); delivery in foreground/background/killed states on real devices.
+
 ## 10. What Phase 0 tested
 
 Phase 0 has no application code. Validation performed: schema load + constraint smoke tests in PostgreSQL 16, colour contrast checks, Markdown link checks, Mermaid syntax check (see README § Phase 0 validation).

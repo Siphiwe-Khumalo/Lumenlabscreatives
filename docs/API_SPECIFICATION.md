@@ -44,12 +44,17 @@
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
+| POST | `/phone/verifications` | public + attestation, rate-limited | `{phone_e164, purpose: register\|phone_change\|recovery, channel: sms\|voice}` → `{verification_id, resend_after_s}`. Same response whether or not the number is registered (no enumeration) |
+| POST | `/phone/verifications/{id}/check` | public, ≤ 5 attempts | `{code}` → `{phone_token}` (short-lived, single-use, bound to device) |
 | GET | `/usernames/{name}/availability` | public, rate-limited, attestation | `{available: bool, reason?}` |
-| POST | `/accounts` | public + attestation | Register |
+| POST | `/accounts` | public + attestation + `phone_token` | Register (verified phone + username + password, ADR-023) |
 | POST | `/sessions` | public | Login (password) |
 | POST | `/sessions/refresh` | refresh token + device signature | Rotate tokens |
 | DELETE | `/sessions/current` | ✓ | Logout this device |
-| POST | `/accounts/recover` | public | Recovery (recovery-key proof or email flow) |
+| POST | `/accounts/recover` | public + `phone_token` | Start recovery: recovery-key proof (immediate) or `phone_wait` (7-day waiting period, cancellable from any device) |
+| PUT | `/me/phone` | ✓ re-auth + `phone_token` | Change phone number (notice to old number and devices) |
+| GET | `/me/sessions` · DELETE `/me/sessions/{id}` · POST `/me/sessions:revoke-others` | ✓ (re-auth for revoke-others) | List devices/sessions; sign out one or all others |
+| POST | `/me/export` | ✓ re-auth | Request export of server-held account data (async; download link to the account only) |
 | GET/PATCH | `/me` | ✓ | Profile & privacy settings |
 | PUT | `/me/username` | ✓ re-auth | Change username |
 | DELETE | `/me` | ✓ re-auth | Delete account (async job) |
@@ -72,6 +77,7 @@
   },
   "device_list": { "version": 1, "list_blob": "…", "signature": "…" },  // 👁 signed by ASK
   "key_packages": ["base64url", "…"],          // 👁 public MLS KeyPackages (100 + 1 last-resort)
+  "phone_token": "…",                          // 👁 from /phone/verifications/{id}/check; number itself never echoed
   "attestation": { "kind": "play_integrity", "token": "…" }
 }
 ```
@@ -131,9 +137,11 @@ What the server learns from a message: conversation, sender device, size (padded
 
 Key, digest and mime type travel only inside 🔒 message content.
 
+**Media quality additions (ADR-024, Phase 4):** one upload session per **variant** (`original`, `delivery_hd`, `delivery_low`, `thumbnail`), each its own encrypted object; `POST /media/uploads` takes `{purpose, variant, size_bytes, part_size}` and returns per-part pre-signed URLs; `GET /media/uploads/{id}` returns `parts_done` so a client can **resume** after restart; `POST …/complete` finalises one variant. Downloads support HTTP range requests for streaming chunked-encrypted fMP4. Public media (`public_channel`, public stories) is uploaded unencrypted and transcoded server-side into an HLS/CMAF ladder (`GET /media/{id}/hls/master.m3u8`, CDN-cached).
+
 ## 7. Stories, communities, calls, notifications (summary)
 
-**Stories:** `POST /stories` (👁 audience kind, ACL account_ids for restricted; 🔒 content_ct / media id; public: 👁 text/style), `GET /stories/feed` (live stories visible to me, from connections + profiles I open), `GET /users/{username}/stories`, `POST /stories/{id}/views`, `GET /stories/{id}/viewers` (author only), `DELETE /stories/{id}`. Story key fan-out uses normal message submit (batch endpoint `POST /messages:batch` ≤ 500 conversations).
+**Stories / status (Phase 4):** `PUT /me/status-settings` (default audience, excluded/selected lists), `PUT/DELETE /me/status-mutes/{account_id}`, `DELETE /stories/{id}` (also purges views and audience). **Stories:** `POST /stories` (👁 audience kind, ACL account_ids for restricted; 🔒 content_ct / media id; public: 👁 text/style), `GET /stories/feed` (live stories visible to me, from connections + profiles I open), `GET /users/{username}/stories`, `POST /stories/{id}/views`, `GET /stories/{id}/viewers` (author only), `DELETE /stories/{id}`. Story key fan-out uses normal message submit (batch endpoint `POST /messages:batch` ≤ 500 conversations).
 
 **Communities:** `POST/GET/PATCH/DELETE /communities[/{id}]`, `GET /communities/search?q=` (public only), `POST /communities/{id}/join` (open/request), `GET/POST /communities/{id}/join-requests[/{account}/approve|reject]`, `POST /communities/{id}/invites`, `POST /invites/{code}/accept`, roles `…/roles`, members `…/members/{account}` (kick/ban/mute/roles), channels `…/channels`, public channel messages `GET/POST /channels/{id}/public-messages` (👁 plaintext body), `PATCH/DELETE …/public-messages/{seq}`, `GET /communities/{id}/audit-log`, `GET /communities/{id}/reports`. MLS channels use the conversation endpoints.
 

@@ -27,3 +27,12 @@ SELECT expect_fail($q$INSERT INTO media_objects(id,purpose,encrypted,size_bytes)
 SELECT expect_fail($q$INSERT INTO stories(id,author_id,audience,kind,created_at,expires_at) VALUES (gen_random_uuid(),'00000000-0000-7000-8000-000000000001','public','text',now(),now()+interval '25 hours')$q$, 'story longer than 24h');
 SELECT expect_fail($q$INSERT INTO conversations(id,kind,mls_group_id) VALUES (gen_random_uuid(),'direct','\x02')$q$, 'direct conversation without pair key');
 SELECT expect_fail($q$INSERT INTO communities(id,handle,name,visibility,join_mode) VALUES (gen_random_uuid(),'club','Club','private','open')$q$, 'private community with open join');
+
+-- Phase 4/5 additions (ADR-023, ADR-024)
+INSERT INTO phone_bindings VALUES ('00000000-0000-7000-8000-000000000001', decode(repeat('ab',32),'hex'), '\x01', 'ZA', 1, now());
+SELECT expect_fail($q$INSERT INTO phone_bindings VALUES ('00000000-0000-7000-8000-000000000002', decode(repeat('ab',32),'hex'), '\x01', 'ZA', 1, now())$q$, 'same phone number on two accounts');
+SELECT expect_fail($q$INSERT INTO phone_bindings VALUES ('00000000-0000-7000-8000-000000000002', '\x0102', '\x01', 'ZA', 1, now())$q$, 'raw/short phone value instead of HMAC');
+SELECT expect_fail($q$INSERT INTO otp_challenges(id,phone_lookup,purpose,code_hash,device_fingerprint,attempts,channel,expires_at) VALUES (gen_random_uuid(),'\x01','register','\x01','\x01',6,'sms',now()+interval '5 minutes')$q$, 'more than 5 OTP attempts');
+SELECT expect_fail($q$INSERT INTO otp_challenges(id,phone_lookup,purpose,code_hash,device_fingerprint,channel,expires_at) VALUES (gen_random_uuid(),'\x01','register','\x01','\x01','sms',now()+interval '1 hour')$q$, 'OTP valid longer than 10 minutes');
+SELECT expect_fail($q$INSERT INTO recovery_requests(id,account_id,method,eligible_at) VALUES (gen_random_uuid(),'00000000-0000-7000-8000-000000000001','phone_wait',now()+interval '1 day')$q$, 'phone recovery without 7-day wait');
+SELECT expect_fail($q$INSERT INTO status_mutes VALUES ('00000000-0000-7000-8000-000000000001','00000000-0000-7000-8000-000000000001')$q$, 'muting yourself');

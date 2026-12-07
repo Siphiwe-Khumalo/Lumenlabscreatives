@@ -13,7 +13,7 @@
 2. **Integrity & authenticity**: recipients can verify which account (and device) sent a message.
 3. **Forward secrecy (FS)** and **post-compromise security (PCS)** for E2EE conversations.
 4. **Device control**: users can see and revoke devices; the server cannot silently add devices (cross-signing, ADR-014).
-5. **Account security** with username-only identity.
+5. **Account security** with username discovery and a verified but **private** phone number (ADR-023).
 6. **Honest disclosure** of what is *not* protected (metadata, public spaces).
 
 ## 2. Threat model
@@ -27,7 +27,9 @@
 | Lost/stolen locked device | Physical access | Yes | OS encryption + SQLCipher + keystore; optional app lock (biometric) |
 | Stolen unlocked device / malware with root | Full device access | **No** (cannot defend) | Remote revocation limits future exposure |
 | Malicious conversation member | Screenshots, forward, report | Partially | E2EE does not prevent recipients sharing; message franking (OD-06) to prevent forged reports |
-| Abusive users / spammers / bots | Mass registration, spam, harassment | Yes | Rate limits, message requests, blocks, reports, attestation |
+| Abusive users / spammers / bots | Mass registration, spam, harassment | Yes | Phone OTP + attestation, rate limits, message requests, blocks, reports, risk scoring |
+| SIM-swap / recycled-number attacker | Receives OTPs for a victim's number | Yes | Phone never sufficient alone (password for login; recovery key or 7-day wait + device notices + visible key reset for recovery) |
+| SMS-pumping fraudster | Triggers OTP sends to premium numbers | Yes | Country allow-list, prefix velocity caps, attestation before send, spend alarms (R-27) |
 | Lawful compulsion | Demand data | Yes | Data minimisation; we can only disclose what we hold (metadata table §9) |
 | Quantum adversary (harvest-now-decrypt-later) | Future decryption of recorded traffic | **Partially / open** | MLS PQ ciphersuite when standardised (OD-01) — **current residual risk** |
 
@@ -38,6 +40,14 @@
 - Opaque access (15 min) and rotating refresh tokens (reuse ⇒ revoke family). Tokens hashed at rest.
 - Sensitive actions (change password, add recovery email, delete account, export ASK during linking) require re-authentication within 5 minutes.
 - Optional app lock (biometric/PIN) on device — local only.
+
+### 3.1 Phone verification and phone privacy (ADR-023)
+
+- Phone numbers are normalised to E.164 and stored as `HMAC-SHA256(k_phone, number)` for uniqueness/lookup plus a KMS-envelope-encrypted copy for sending OTPs and security notices. `k_phone` lives in the secrets manager and is rotatable (re-HMAC job).
+- No endpoint returns another account's number; the owner sees it masked. Numbers never appear in logs, analytics or error reports (log-leak canary test extended to phone numbers).
+- OTPs: 6 digits from a CSPRNG, stored hashed, 5-minute TTL, ≤ 5 attempts, bound to the requesting device/attestation; resend limits per number, prefix, IP, ASN and device.
+- Registration risk score (attestation verdict, IP/ASN reputation, number type, velocity) decides: allow, add proof-of-work, delay, or block. New-account limits apply regardless of score.
+- Security notices (new device, phone change, recovery started) go to all signed-in devices and the old number.
 
 ## 4. Device identity and key management
 
@@ -90,7 +100,9 @@ SQLCipher DB, encrypted media cache, keys in Keychain/Keystore. iOS accessibilit
 |---|---|
 | Lost one device, still have another | Revoke lost device; no data loss |
 | Lost all devices, have recovery key | Recover account, decrypt ASK backup → contacts see no trust reset for ASK; **message history lost** (unless OD-03 backup) |
-| Lost all devices, no recovery key, recovery email set (if OD-02 accepted) | Username recovered after delay (7 days, notifications to the email), **new ASK** ⇒ contacts warned of identity change |
+| Lost all devices, no recovery key, still has the phone number | Phone OTP + **7-day waiting period** (cancellable from any signed-in device; notices to all devices) → account and username recovered with a **new ASK** ⇒ contacts warned of identity change; **no message history** |
+| Phone number changed by the user | Password re-check + OTP to the new number + notice to the old number and all devices; old number held 30 days |
+| Phone number recycled to a new person | New owner can register it; the old account loses the binding (must verify a new number at next sign-in) but nothing is transferred |
 | Lost everything | Account unrecoverable |
 
 **Backups (OD-03):** none at beta. Preferred design for later: backup encrypted under a key derived from the recovery key (no server-side guessable secret). PIN-based backup requires HSM/secure-enclave guess limiting (à la Signal SVR) — complex, only with audit.
@@ -102,6 +114,9 @@ What the server **can see** (be explicit in the privacy policy):
 | Data | Visible to server | Notes |
 |---|---|---|
 | Username, display name, avatar, bio | Yes | Profile is public-ish by design |
+| Phone number | Yes (to the service only) | HMAC + encrypted at rest; never shown to other users; shared with the SMS provider when sending OTPs |
+| Chat wallpapers and themes | **No** after Phase 5 sync (encrypted); device-only before | ADR-025 |
+| Media variant count and sizes | Yes | Reveals e.g. "this attachment is a video with 2 renditions" (ADR-024) |
 | Device list, platforms, IPs, connection times | Yes | IP logs retained ≤ 30 days |
 | Who is in which conversation (account level) | **Yes** | Needed for authorisation/routing. Sealed-sender-style hiding is *not* in scope (documented limitation) |
 | Sender device of each message, timestamp, size (padded) | Yes | |
@@ -116,7 +131,7 @@ What the server **can see** (be explicit in the privacy policy):
 
 - **Message requests** for unknown senders; media blurred and not auto-downloaded.
 - **Rate limits** (Redis token buckets): registrations per IP/ASN, username lookups, new conversations per day (lower for new accounts), messages per second, invites.
-- **Registration friction:** Play Integrity / App Attest attestation + proof-of-work fallback; no phone number means bots are cheaper — **this is a top risk (R-05)**.
+- **Registration friction:** verified phone number (ADR-023) + Play Integrity / App Attest attestation + proof-of-work fallback + risk scoring. A phone number raises the cost of bots but SMS farms and virtual numbers exist, so OTP is **not** treated as bot protection on its own (R-05, R-27).
 - **Reports** include reporter-decrypted content; future **message franking** (OD-06) to prove authenticity.
 - **Metadata signals** (fan-out rate, block/report ratios) feed account restrictions — no content scanning of E2EE content.
 - **Public spaces:** server-side moderation, hash matching of known CSAM for *public* media (e.g. industry hash lists — legal/vendor decision), keyword tools for community moderators.
@@ -132,4 +147,4 @@ See [TESTING_STRATEGY § 7](TESTING_STRATEGY.md#7-security-testing): threat-mode
 
 ## 13. Unresolved security decisions
 
-OD-01 (protocol confirmation, PQ), OD-02 (recovery email), OD-03 (backups), OD-06 (franking), OD-07 (key transparency), metadata-hiding (sealed sender) — deferred, documented limitation; iOS lock-state accessibility trade-off — accepted pending review; registration abuse without phone numbers (R-05).
+OD-01 (protocol confirmation, PQ), OD-02 (recovery channels), OD-19/OD-20 (OTP provider, contact discovery), OD-03 (backups), OD-06 (franking), OD-07 (key transparency), metadata-hiding (sealed sender) — deferred, documented limitation; iOS lock-state accessibility trade-off — accepted pending review; registration abuse without phone numbers (R-05).

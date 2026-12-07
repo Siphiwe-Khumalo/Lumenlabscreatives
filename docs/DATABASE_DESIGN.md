@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Phase 0 baseline — v0.1. Schema validated by loading into PostgreSQL 16 (see §5). |
+| Status | v0.2 — target schema, updated with the Phase 4/5 brief (phone verification, media variants, status mutes, recovery requests). Validated by loading into PostgreSQL 16 (see §5). The interim schema actually running is in `server/migrations/` (ADR-021/022). |
 | Engine | PostgreSQL 16+ (server). SQLCipher/SQLite (client, §6). |
 
 **Golden rule:** no server table may hold plaintext of private (E2EE) content. E2EE payloads are `bytea` columns named `ciphertext`/`*_ct`. Server-readable public content lives only in tables prefixed `public_` (ADR-012).
@@ -79,6 +79,50 @@ CREATE TABLE password_credentials (
     pepper_ver  smallint NOT NULL,
     updated_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- ============ Phone verification (ADR-023) ============
+CREATE TABLE phone_bindings (                               -- one verified number per account; private
+    account_id   uuid PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    phone_lookup bytea NOT NULL,                            -- HMAC-SHA256(k_phone, E.164); never the raw number
+    phone_ct     bytea NOT NULL,                            -- E.164 under KMS envelope encryption (OTP/notices only)
+    country      text NOT NULL CHECK (country ~ '^[A-Z]{2}$'),
+    key_version  smallint NOT NULL,                         -- k_phone / KMS key version for rotation
+    verified_at  timestamptz NOT NULL,
+    CHECK (octet_length(phone_lookup) = 32)
+);
+CREATE UNIQUE INDEX phone_bindings_lookup ON phone_bindings(phone_lookup);
+
+CREATE TABLE phone_holds (                                  -- released numbers held after change/deletion
+    phone_lookup bytea PRIMARY KEY,
+    account_id   uuid REFERENCES accounts(id) ON DELETE SET NULL,
+    held_until   timestamptz NOT NULL
+);
+
+CREATE TABLE otp_challenges (
+    id            uuid PRIMARY KEY,
+    phone_lookup  bytea NOT NULL,
+    purpose       text NOT NULL CHECK (purpose IN ('register','login_step_up','phone_change','recovery')),
+    code_hash     bytea NOT NULL,                           -- hash of the 6-digit code; code never stored
+    device_fingerprint bytea NOT NULL,                      -- binds the code to the requesting install
+    attempts      smallint NOT NULL DEFAULT 0 CHECK (attempts BETWEEN 0 AND 5),
+    channel       text NOT NULL CHECK (channel IN ('sms','voice')),
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    expires_at    timestamptz NOT NULL,
+    consumed_at   timestamptz,
+    CHECK (expires_at <= created_at + interval '10 minutes')
+);
+CREATE INDEX otp_challenges_by_phone ON otp_challenges(phone_lookup, created_at);
+
+CREATE TABLE recovery_requests (                            -- phone-based recovery with waiting period
+    id            uuid PRIMARY KEY,
+    account_id    uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    method        text NOT NULL CHECK (method IN ('recovery_key','phone_wait')),
+    state         text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','cancelled','completed','expired')),
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    eligible_at   timestamptz NOT NULL,                     -- created_at + 7 days for phone_wait
+    CHECK (method <> 'phone_wait' OR eligible_at >= created_at + interval '7 days')
+);
+CREATE UNIQUE INDEX recovery_one_pending ON recovery_requests(account_id) WHERE state = 'pending';
 
 -- ============ Devices & sessions ============
 CREATE TABLE devices (
@@ -221,6 +265,18 @@ CREATE TABLE media_objects (
 );
 CREATE INDEX media_objects_expiry ON media_objects(expires_at) WHERE state <> 'deleted';
 
+CREATE TABLE media_variants (                               -- ADR-024: original vs delivery copies
+    media_id    uuid NOT NULL REFERENCES media_objects(id) ON DELETE CASCADE,
+    variant     text NOT NULL CHECK (variant IN ('original','delivery_hd','delivery_low','thumbnail','hls_master')),
+    object_key  text NOT NULL,                              -- storage key (encrypted object for private media)
+    size_bytes  bigint NOT NULL CHECK (size_bytes > 0),
+    upload_state text NOT NULL DEFAULT 'pending' CHECK (upload_state IN ('pending','uploading','uploaded','failed')),
+    parts_done  integer NOT NULL DEFAULT 0,                 -- resumable multipart progress
+    -- For public media only (server-readable, ADR-012); NULL for E2EE media where this lives in ciphertext:
+    width int, height int, duration_ms int, bitrate_kbps int, codec text,
+    PRIMARY KEY (media_id, variant)
+);
+
 -- ============ Stories ============
 CREATE TABLE stories (
     id            uuid PRIMARY KEY,
@@ -257,6 +313,16 @@ CREATE TABLE story_views (
     PRIMARY KEY (story_id, viewer_id)
 );
 -- Story reactions & replies are E2EE 1:1 messages (FR-STO-04): no table.
+-- Audience mapping to the product brief (OD-21): connections = "my contacts", close_list = "only share with",
+-- connections_except = "my contacts except", public = public.
+
+CREATE TABLE status_mutes (                                 -- FR-STO-12: hide someone's updates (private to muter)
+    account_id  uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    muted_id    uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (account_id, muted_id),
+    CHECK (account_id <> muted_id)
+);
 
 -- ============ Communities ============
 CREATE TABLE communities (
@@ -421,11 +487,12 @@ Job-queue tables are created by River's own migrations and are not listed.
 - **messages**: PK `(conversation_id, seq)` gives catch-up queries as index range scans: `WHERE conversation_id=$1 AND seq > $2 ORDER BY seq LIMIT 500`. `UNIQUE (sender_device_id, client_msg_id)` makes submit idempotent. `messages_one_commit_per_epoch` enforces MLS commit linearisation at the DB level.
 - **device_cursors** replaces per-recipient-per-message rows: O(devices × conversations) instead of O(devices × messages). Delivery receipts are derived (`delivered_seq ≥ seq`).
 - **direct conversations**: `direct_key` makes "one 1:1 conversation per pair" a DB constraint.
+- **phone_bindings**: uniqueness via the HMAC (`phone_bindings_lookup`); the raw number exists only encrypted, so a database dump alone does not reveal numbers without the KMS key.
 - **Public vs private content**: `channels.encryption` CHECK ensures an MLS channel always has a conversation and a public one never does. `media_objects` CHECK forbids unencrypted media for private purposes.
 
 ## 5. Validation performed
 
-The DDL in §3 was extracted and applied to a fresh PostgreSQL 16 instance in Phase 0 (script: `tools/validate_schema.sh`), and constraint smoke tests were run (duplicate username, second commit in same epoch, unencrypted message media, 25-hour story). See [README § Phase 0 validation](../README.md#phase-0-validation).
+The DDL in §3 was extracted and applied to a fresh PostgreSQL 16 instance in Phase 0 (script: `tools/validate_schema.sh`), and constraint smoke tests were run (duplicate username, second commit in same epoch, unencrypted message media, 25-hour story; and since v0.2 duplicate phone number, raw phone value, OTP attempt/TTL limits, phone recovery without the 7-day wait, self-mute) — 17 checks, all rejected for the intended reason. See [README § Phase 0 validation](../README.md#phase-0-validation).
 
 ## 6. Client database (SQLCipher, owned by Rust core)
 
@@ -443,6 +510,9 @@ Core tables (Phase 2 detail design): `conversations`, `members`, `messages(local
 | Sessions | 30 days after expiry/revocation | Sweep |
 | Reports / moderation_actions | 2 years (legal input needed) | Sweep |
 | Deleted accounts | Profile/keys purged within 30 days; username held per policy | Account deletion job |
+| OTP challenges | 24 hours (aggregate abuse counters kept 90 days without numbers) | Sweep |
+| Phone holds | 30 days after change/deletion | Sweep |
+| Media originals and delivery copies | Same window as their message/story (OD-10, OD-22) | S3 lifecycle + sweep |
 | Backups (PITR) | 14 days — deletion is therefore complete only after backup expiry; disclose in privacy policy | |
 
 ## 8. Scaling path

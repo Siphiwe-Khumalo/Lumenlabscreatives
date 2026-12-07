@@ -40,7 +40,9 @@ async function waitForSnapshot(page, re, timeout = T) {
 function step(msg) { console.log(`• ${msg}`); }
 
 async function newUser(browser, colorScheme) {
-  const ctx = await browser.newContext({ viewport: { width: 420, height: 860 }, deviceScaleFactor: 2, colorScheme });
+  // E2E_VIDEO=<dir> records each user's session as a .webm (for demos).
+  const video = process.env.E2E_VIDEO ? { recordVideo: { dir: process.env.E2E_VIDEO, size: { width: 420, height: 860 } } } : {};
+  const ctx = await browser.newContext({ viewport: { width: 420, height: 860 }, deviceScaleFactor: 2, colorScheme, ...video });
   await ctx.grantPermissions(['microphone'], { origin: APP });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`  [pageerror] ${e.message}`));
@@ -124,7 +126,7 @@ function pngFile() {
 }
 
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+  const browser = await chromium.launch({ slowMo: Number(process.env.E2E_SLOWMO || 0), args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   let failed = false;
   const [a, b, c] = [await newUser(browser, 'light'), await newUser(browser, 'dark'), await newUser(browser, 'light')];
   try {
@@ -314,6 +316,7 @@ function pngFile() {
     await b.screenshot({ path: path.join(OUT, 'fail-bob.png') }).catch(() => {});
     await c.screenshot({ path: path.join(OUT, 'fail-carol.png') }).catch(() => {});
   } finally {
+    for (const p of [a, b, c]) await p.context().close().catch(() => {}); // flushes videos
     await browser.close();
   }
   process.exit(failed ? 1 : 0);

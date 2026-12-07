@@ -116,6 +116,13 @@ Breakpoints (Material window classes): compact < 600 dp (phones), medium 600–8
 
 Rules: motion explains state change (message sent, sheet appears) — never decoration; no looping animations except recording/typing indicators; animate opacity/transform only (no animated blur radius on low-end devices).
 
+## 12. Chat personalisation (Phase 5, ADR-025)
+
+- **Layers:** global appearance (system/light/dark) → optional per-conversation theme (light + dark variants) → wallpaper. Each layer is independent; removing a conversation theme falls back to the global one.
+- **Wallpapers:** generated solids, subtle gradients (two adjacent hues, ≤ 15 % lightness difference) and minimal patterns (≤ 8 % opacity); curated photos (nature, abstract) in light and dark sets; custom photo with pan/zoom crop preview. No neon, no saturated multi-stop gradients.
+- **Readability guard:** wallpapers always get a scrim (dim in dark mode, light veil in light mode, adjustable 0–60 %, default chosen to reach contrast); date chips and system rows sit on glass chips; bubble text colour computed for ≥ 4.5:1; custom colours restricted to the vetted palette or rejected with an explanation. Reduce-transparency/high-contrast settings disable decorative wallpaper effects.
+- **Status/stories surfaces** use the same glass bars and motion tokens; the viewer uses full-bleed media with a top scrim for controls; "Not end-to-end encrypted" badges on public statuses and public channels follow `EncryptionBadge`.
+
 ## 11. Not in Phase 0
 
 No screens, mock-ups or widgets are produced in Phase 0 by design. Phase 1 delivers: tokens as code, theme switching, `GlassBar`/`GlassSheet` prototypes measured in Spike S-3, onboarding screens.
