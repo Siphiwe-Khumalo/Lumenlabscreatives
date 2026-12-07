@@ -31,18 +31,53 @@ const accentOptions = [
 
 AccentOption accentById(String? id) => accentOptions.firstWhere((a) => a.id == id, orElse: () => accentOptions.first);
 
+/// Chat theme presets: my bubble colour + a matching soft chat background. Five dark bubbles
+/// (white text) and five bright ones (dark text); all ≥ 4.5:1 (tools/check_contrast.py).
+@immutable
+class ChatThemePreset {
+  const ChatThemePreset(this.id, this.name, this.bubble, this.onBubble, {required this.dark});
+
+  final String id, name;
+  final Color bubble, onBubble;
+  final bool dark;
+
+  /// Chat background tinted with the theme colour.
+  Color background(Color canvas, Brightness b) => Color.alphaBlend(bubble.withValues(alpha: b == Brightness.dark ? 0.10 : 0.08), canvas);
+}
+
+const chatThemePresets = [
+  ChatThemePreset('midnight', 'Midnight', Color(0xFF1F2A44), Colors.white, dark: true),
+  ChatThemePreset('forest', 'Forest', Color(0xFF2E5A43), Colors.white, dark: true),
+  ChatThemePreset('burgundy', 'Burgundy', Color(0xFF7A2E3A), Colors.white, dark: true),
+  ChatThemePreset('ocean', 'Ocean', Color(0xFF1F5F8B), Colors.white, dark: true),
+  ChatThemePreset('charcoal', 'Charcoal', Color(0xFF36393F), Colors.white, dark: true),
+  ChatThemePreset('coral', 'Coral', Color(0xFFF7A48B), Color(0xFF1B1C1E), dark: false),
+  ChatThemePreset('lavender', 'Lavender', Color(0xFFCDBEF2), Color(0xFF1B1C1E), dark: false),
+  ChatThemePreset('sunshine', 'Sunshine', Color(0xFFF6D365), Color(0xFF1B1C1E), dark: false),
+  ChatThemePreset('mint', 'Mint', Color(0xFFA8E0C6), Color(0xFF1B1C1E), dark: false),
+  ChatThemePreset('sky', 'Sky', Color(0xFFA9D4F5), Color(0xFF1B1C1E), dark: false),
+];
+
+ChatThemePreset? chatThemeById(String? id) {
+  for (final t in chatThemePresets) {
+    if (t.id == id) return t;
+  }
+  return null;
+}
+
 /// Chat wallpapers: drawn in neutral, low-contrast tones (never compete with bubbles).
 const wallpaperOptions = ['none', 'dots', 'grid', 'lines', 'sand', 'mist', 'meadow', 'blush'];
 
 /// Per-conversation look; null fields fall back to the global choice.
 @immutable
 class ChatLook {
-  const ChatLook({this.accent, this.wallpaper});
+  const ChatLook({this.accent, this.wallpaper, this.theme});
 
-  final String? accent, wallpaper;
+  final String? accent, wallpaper, theme;
 
-  Map<String, dynamic> toJson() => {'accent': ?accent, 'wallpaper': ?wallpaper};
-  factory ChatLook.fromJson(Map<String, dynamic> j) => ChatLook(accent: j['accent'] as String?, wallpaper: j['wallpaper'] as String?);
+  Map<String, dynamic> toJson() => {'accent': ?accent, 'wallpaper': ?wallpaper, 'theme': ?theme};
+  factory ChatLook.fromJson(Map<String, dynamic> j) =>
+      ChatLook(accent: j['accent'] as String?, wallpaper: j['wallpaper'] as String?, theme: j['theme'] as String?);
 }
 
 /// The user's appearance choices. Stored on this device (encrypted storage); cross-device sync
@@ -59,7 +94,13 @@ class AppearanceController extends ChangeNotifier {
   /// Bubble colour for my messages: "accent" (follows the accent) or another accent id.
   String bubble = 'accent';
   String wallpaper = 'dots';
+
+  /// Global chat theme preset (null = bubbles follow the bubble colour setting).
+  String? chatTheme;
   final Map<String, ChatLook> chats = {};
+
+  /// The theme preset for a chat: its own, else the global one.
+  ChatThemePreset? themeFor(String conversationId) => chatThemeById(chats[conversationId]?.theme ?? chatTheme);
 
   AccentOption get accentOption => accentById(accent);
   AccentOption get bubbleOption => bubble == 'accent' ? accentOption : accentById(bubble);
@@ -81,6 +122,7 @@ class AppearanceController extends ChangeNotifier {
       accent = (j['accent'] as String?) ?? accent;
       bubble = (j['bubble'] as String?) ?? bubble;
       wallpaper = (j['wallpaper'] as String?) ?? wallpaper;
+      chatTheme = j['chat_theme'] as String?;
       chats
         ..clear()
         ..addAll({for (final e in ((j['chats'] as Map?) ?? {}).entries) e.key as String: ChatLook.fromJson(e.value as Map<String, dynamic>)});
@@ -98,6 +140,7 @@ class AppearanceController extends ChangeNotifier {
             'accent': accent,
             'bubble': bubble,
             'wallpaper': wallpaper,
+            'chat_theme': ?chatTheme,
             'chats': {for (final e in chats.entries) e.key: e.value.toJson()},
           }));
     } catch (_) {}
@@ -107,8 +150,9 @@ class AppearanceController extends ChangeNotifier {
   void setAccent(String id) => (accent = id, _save());
   void setBubble(String id) => (bubble = id, _save());
   void setWallpaper(String id) => (wallpaper = id, _save());
+  void setChatTheme(String? id) => (chatTheme = id, _save());
   void setChatLook(String conversationId, ChatLook? look) {
-    if (look == null || (look.accent == null && look.wallpaper == null)) {
+    if (look == null || (look.accent == null && look.wallpaper == null && look.theme == null)) {
       chats.remove(conversationId);
     } else {
       chats[conversationId] = look;
@@ -121,6 +165,7 @@ class AppearanceController extends ChangeNotifier {
     accent = accentOptions.first.id;
     bubble = 'accent';
     wallpaper = 'dots';
+    chatTheme = null;
     chats.clear();
     _save();
   }
@@ -206,5 +251,86 @@ class AccentSwatch extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+
+/// Live preview of a chat theme: two bubbles on the themed background.
+class ChatThemePreview extends StatelessWidget {
+  const ChatThemePreview({super.key, required this.preset});
+
+  final ChatThemePreset? preset;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final cs = t.colorScheme;
+    final canvas = t.brightness == Brightness.dark ? const Color(0xFF111214) : const Color(0xFFF4F4F2);
+    final mine = preset?.bubble ?? cs.primary;
+    final onMine = preset?.onBubble ?? cs.onPrimary;
+    final bg = preset?.background(canvas, t.brightness) ?? canvas;
+    final inBubble = t.brightness == Brightness.dark ? const Color(0xFF25282C) : Colors.white;
+    Widget bubble(String text, bool me) => Align(
+          alignment: me ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+            decoration: BoxDecoration(
+              color: me ? mine : inBubble,
+              borderRadius: BorderRadius.circular(18),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 6, offset: const Offset(0, 2))],
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+              Text(text, style: TextStyle(color: me ? onMine : cs.onSurface, fontSize: 14)),
+              Text(me ? '09:41 ✓✓' : '09:40', style: TextStyle(color: (me ? onMine : cs.onSurface).withValues(alpha: 0.7), fontSize: 10)),
+            ]),
+          ),
+        );
+    return Semantics(
+      label: 'Preview of ${preset?.name ?? 'default'} chat theme',
+      child: Container(
+        height: 132,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18), border: Border.all(color: cs.outlineVariant)),
+        child: ExcludeSemantics(
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            bubble('Are we still on for Saturday?', false),
+            bubble('Yes! I’ll bring snacks 🎉', true),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ten theme swatches (dark row, bright row) with a "none" option.
+class ChatThemePicker extends StatelessWidget {
+  const ChatThemePicker({super.key, required this.selected, required this.onPick});
+
+  final String? selected;
+  final ValueChanged<String?> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    Widget row(bool dark) => Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final p in chatThemePresets.where((p) => p.dark == dark))
+            Column(mainAxisSize: MainAxisSize.min, children: [
+              AccentSwatch(color: p.bubble, size: 44, label: 'Chat theme ${p.name}', selected: selected == p.id, onTap: () => onPick(p.id)),
+              Text(p.name, style: tt.bodySmall),
+            ]),
+        ]);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      ChatThemePreview(preset: chatThemeById(selected)),
+      const SizedBox(height: 12),
+      Text('Dark', style: tt.labelMedium),
+      const SizedBox(height: 6),
+      row(true),
+      const SizedBox(height: 10),
+      Text('Bright', style: tt.labelMedium),
+      const SizedBox(height: 6),
+      row(false),
+      TextButton(onPressed: selected == null ? null : () => onPick(null), child: const Text('No theme (use bubble colour)')),
+    ]);
   }
 }

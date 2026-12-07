@@ -33,7 +33,14 @@ class _ChatLookSheet extends StatelessWidget {
               const SizedBox(height: 2),
               Text('Only you see these colours.', style: tt.bodySmall),
               const SizedBox(height: Space.l),
-              Text('Colour', style: tt.labelLarge),
+              Text('Theme', style: tt.labelLarge),
+              const SizedBox(height: Space.s),
+              ChatThemePicker(
+                selected: look.theme,
+                onPick: (t) => a.setChatLook(conversationId, ChatLook(accent: look.accent, wallpaper: look.wallpaper, theme: t)),
+              ),
+              const SizedBox(height: Space.l),
+              Text('Accent colour', style: tt.labelLarge),
               const SizedBox(height: Space.s),
               Wrap(spacing: Space.s, runSpacing: Space.s, children: [
                 for (final o in accentOptions)
@@ -41,7 +48,7 @@ class _ChatLookSheet extends StatelessWidget {
                     color: o.light,
                     label: o.name,
                     selected: look.accent == o.id,
-                    onTap: () => a.setChatLook(conversationId, ChatLook(accent: o.id, wallpaper: look.wallpaper)),
+                    onTap: () => a.setChatLook(conversationId, ChatLook(accent: o.id, wallpaper: look.wallpaper, theme: look.theme)),
                   ),
               ]),
               const SizedBox(height: Space.l),
@@ -49,7 +56,7 @@ class _ChatLookSheet extends StatelessWidget {
               const SizedBox(height: Space.s),
               WallpaperPicker(
                 selected: look.wallpaper,
-                onPick: (w) => a.setChatLook(conversationId, ChatLook(accent: look.accent, wallpaper: w)),
+                onPick: (w) => a.setChatLook(conversationId, ChatLook(accent: look.accent, wallpaper: w, theme: look.theme)),
               ),
               const SizedBox(height: Space.l),
               TextButton.icon(

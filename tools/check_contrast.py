@@ -61,6 +61,16 @@ PAIRS=[
  ("status background A8476B white text","#FFFFFF","#A8476B",4.5),
  ("status background 0B7470 white text","#FFFFFF","#0B7470",4.5),
  ("status background 3A3A3C white text","#FFFFFF","#3A3A3C",4.5),
+ ("theme Midnight","#FFFFFF","#1F2A44",4.5),
+ ("theme Forest","#FFFFFF","#2E5A43",4.5),
+ ("theme Burgundy","#FFFFFF","#7A2E3A",4.5),
+ ("theme Ocean","#FFFFFF","#1F5F8B",4.5),
+ ("theme Charcoal","#FFFFFF","#36393F",4.5),
+ ("theme Coral","#1B1C1E","#F7A48B",4.5),
+ ("theme Lavender","#1B1C1E","#CDBEF2",4.5),
+ ("theme Sunshine","#1B1C1E","#F6D365",4.5),
+ ("theme Mint","#1B1C1E","#A8E0C6",4.5),
+ ("theme Sky","#1B1C1E","#A9D4F5",4.5),
 ]
 fail=0
 for label,fg,bg,m in PAIRS:

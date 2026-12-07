@@ -122,11 +122,26 @@ class ApiClient {
     return (j as Map)['available'] == true;
   }
 
-  Future<void> register({required String username, required String password, required String displayName}) async {
+  /// Creates a pending account; returns the masked email the code was sent to.
+  Future<String> register({required String email, required String username, required String password, required String displayName}) async {
     final j = await _send('POST', '/v1/accounts',
-        body: {'username': username, 'password': password, 'display_name': displayName, 'platform': platform}, auth: false);
+        body: {'email': email, 'username': username, 'password': password, 'display_name': displayName, 'platform': platform}, auth: false);
+    return (j as Map)['email'] as String;
+  }
+
+  Future<void> verifyEmail(String email, String code) async {
+    final j = await _send('POST', '/v1/email/verify', body: {'email': email, 'code': code, 'platform': platform}, auth: false);
     await _setSession(Session.fromJson(j as Map<String, dynamic>));
   }
+
+  Future<void> resendVerification(String email) => _send('POST', '/v1/email/resend', body: {'email': email}, auth: false);
+  Future<void> forgotPassword(String email) => _send('POST', '/v1/password/forgot', body: {'email': email}, auth: false);
+  Future<void> resetPassword(String email, String code, String newPassword) =>
+      _send('POST', '/v1/password/reset', body: {'email': email, 'code': code, 'new_password': newPassword}, auth: false);
+  Future<void> changePassword(String current, String next) =>
+      _send('POST', '/v1/me/password', body: {'current_password': current, 'new_password': next});
+  Future<void> requestEmailChange(String email, String password) => _send('POST', '/v1/me/email', body: {'email': email, 'password': password});
+  Future<void> confirmEmailChange(String email, String code) => _send('POST', '/v1/me/email/confirm', body: {'email': email, 'code': code});
 
   Future<void> login({required String username, required String password}) async {
     final j = await _send('POST', '/v1/sessions',

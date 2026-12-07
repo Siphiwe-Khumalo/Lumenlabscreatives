@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pingo/app.dart';
@@ -11,7 +13,13 @@ void main() {
   testWidgets('signed-out users see the welcome screen; registration leads to an empty chat list', (tester) async {
     final fake = FakeBackend()
       ..on('GET /v1/usernames/thandi_z/availability', (_) => FakeBackend.json({'available': true}))
-      ..on('POST /v1/accounts', (_) => FakeBackend.json(FakeBackend.session(), 201))
+      ..on('POST /v1/accounts', (_) => FakeBackend.json({'account_id': 'acc-me', 'status': 'pending_verification', 'email': 't•••@example.test'}, 201))
+      ..on('POST /v1/email/verify', (r) {
+        final b = jsonDecode(r.body) as Map;
+        return b['code'] == '123456' && b['email'] == 'thandi@example.test'
+            ? FakeBackend.json(FakeBackend.session(), 200)
+            : FakeBackend.json({'code': 'invalid_code', 'detail': 'That code is incorrect or has expired'}, 422);
+      })
       ..on('GET /v1/me', (_) => FakeBackend.json({'id': 'acc-me', 'username': 'thandi_z', 'display_name': 'Thandi', 'bio': ''}))
       ..on('GET /v1/conversations', (_) => FakeBackend.json({'conversations': []}));
     final api = ApiClient(baseUrl: 'http://api.test', store: MemorySessionStore(), httpClient: fake.client);
@@ -23,11 +31,23 @@ void main() {
 
     await tester.tap(find.text('Create account'));
     await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('register.email')), 'thandi@example.test');
     await tester.enterText(find.byKey(const Key('register.username')), 'thandi_z');
     await tester.pump(const Duration(milliseconds: 500));
     await tester.enterText(find.byKey(const Key('register.displayName')), 'Thandi');
     await tester.enterText(find.byKey(const Key('register.password')), 'a good password');
     await tester.tap(find.byKey(const Key('register.submit')));
+    await tester.pumpAndSettle();
+
+    // Pending until the emailed code is entered; a wrong code is rejected.
+    expect(find.text('Check your email'), findsOneWidget);
+    expect(find.textContaining('t•••@example.test'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('verify.code')), '000000');
+    await tester.tap(find.byKey(const Key('verify.submit')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('incorrect or has expired'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('verify.code')), '123456');
+    await tester.tap(find.byKey(const Key('verify.submit')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('home.filter')), findsOneWidget);

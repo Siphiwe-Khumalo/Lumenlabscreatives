@@ -86,7 +86,7 @@ void main() {
     test('maps problem documents and network failures', () async {
       fake.on('POST /v1/accounts', (_) => FakeBackend.json({'code': 'username_taken', 'detail': 'That username is already taken'}, 409));
       await expectLater(
-        api.register(username: 'x', password: 'password1', displayName: 'X'),
+        api.register(email: 'x@example.test', username: 'x', password: 'password1', displayName: 'X'),
         throwsA(isA<ApiException>().having((e) => e.code, 'code', 'username_taken')),
       );
       final offline = ApiClient(baseUrl: 'http://api.test', store: store,

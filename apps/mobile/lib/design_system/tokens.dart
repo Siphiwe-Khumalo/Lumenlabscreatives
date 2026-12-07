@@ -59,8 +59,8 @@ class PingoColors extends ThemeExtension<PingoColors> {
   );
 
   @override
-  PingoColors copyWith({Color? accent, Color? onAccent, Color? bubbleOut, Color? onBubbleOut}) => PingoColors(
-        canvas: canvas,
+  PingoColors copyWith({Color? accent, Color? onAccent, Color? bubbleOut, Color? onBubbleOut, Color? canvas}) => PingoColors(
+        canvas: canvas ?? this.canvas,
         surface: surface,
         glassFill: glassFill,
         glassStroke: glassStroke,

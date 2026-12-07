@@ -325,11 +325,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final look = _s.appearance;
     final brightness = Theme.of(context).brightness;
     final chatAccentId = look.lookFor(widget.conversation.id).accent;
-    return Theme(
-      data: buildTheme(brightness,
-          accent: chatAccentId == null ? look.accentOption : accentById(chatAccentId), bubble: look.chatAccent(widget.conversation.id)),
-      child: Builder(builder: (context) => _build(context)),
-    );
+    var data = buildTheme(brightness,
+        accent: chatAccentId == null ? look.accentOption : accentById(chatAccentId), bubble: look.chatAccent(widget.conversation.id));
+    final preset = look.themeFor(widget.conversation.id);
+    if (preset != null) {
+      final pc = data.extension<PingoColors>()!;
+      data = data.copyWith(extensions: [
+        pc.copyWith(bubbleOut: preset.bubble, onBubbleOut: preset.onBubble, canvas: preset.background(pc.canvas, brightness)),
+      ]);
+    }
+    return Theme(data: data, child: Builder(builder: (context) => _build(context)));
   }
 
   Widget _build(BuildContext context) {

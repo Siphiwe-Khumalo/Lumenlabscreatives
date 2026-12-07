@@ -67,12 +67,14 @@ async function type(page, label, value) {
 
 async function register(page, u) {
   await page.getByRole('button', { name: 'Create account' }).click();
+  await type(page, 'Email', `${u.username}@example.test`);
   await type(page, 'Username', u.username);
   await type(page, 'Display name', u.name);
   await type(page, 'Password', u.password);
   // Wait for the debounced availability check before submitting.
   await waitForSnapshot(page, /find you Available/);
   await page.getByRole('button', { name: 'Create account' }).click();
+  await verifyEmail(page, `${u.username}@example.test`);
   await page.getByText('Connected').waitFor({ timeout: T });
 }
 
@@ -122,6 +124,22 @@ function pngFile() {
   const file = path.join(FIXTURES, 'photo.png');
   fs.writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
   return file;
+}
+
+
+// Reads the sign-up code from the local server's in-memory mailbox (dev-only endpoint) and enters it.
+async function verifyEmail(page, email) {
+  await page.getByText('Check your email').first().waitFor({ timeout: 20000 });
+  let code = '';
+  for (let i = 0; i < 20 && !code; i++) {
+    const r = await fetch('http://localhost:8080/v1/dev/mail?to=' + encodeURIComponent(email));
+    if (r.ok) code = ((await r.json()).text.match(/\b\d{6}\b/) || [''])[0];
+    if (!code) await new Promise((res) => setTimeout(res, 250));
+  }
+  if (!code) throw new Error('no verification email for ' + email);
+  const box = page.locator('flt-semantics-host').getByRole('textbox', { name: 'Verification code' }).first();
+  for (let i = 0; i < 5; i++) { await box.click(); await page.waitForTimeout(150); await box.fill(code); await page.waitForTimeout(150); if ((await box.inputValue().catch(() => '')) === code) break; }
+  await page.getByRole('button', { name: 'Verify and continue' }).click();
 }
 
 (async () => {

@@ -37,8 +37,13 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> register(String username, String password, String displayName) async {
-    await api.register(username: username, password: password, displayName: displayName);
+  /// Step 1: creates a pending account and sends a code. Returns the masked email.
+  Future<String> register(String email, String username, String password, String displayName) =>
+      api.register(email: email, username: username, password: password, displayName: displayName);
+
+  /// Step 2: the emailed code activates the account and signs this device in.
+  Future<void> verifyEmail(String email, String code) async {
+    await api.verifyEmail(email, code);
     profile = await api.me();
     status = AuthStatus.signedIn;
     notifyListeners();

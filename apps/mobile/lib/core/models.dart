@@ -20,10 +20,20 @@ class Session {
 }
 
 class Profile {
-  Profile({required this.id, required this.username, required this.displayName, required this.bio, this.showOnline = true});
+  Profile(
+      {required this.id,
+      required this.username,
+      required this.displayName,
+      required this.bio,
+      this.showOnline = true,
+      this.email,
+      this.emailVerified = false,
+      this.verification = 'verified',
+      this.phone});
 
-  final String id, username, displayName, bio;
-  final bool showOnline;
+  final String id, username, displayName, bio, verification;
+  final String? email, phone; // owner-only
+  final bool showOnline, emailVerified;
 
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
         id: j['id'] as String,
@@ -31,6 +41,10 @@ class Profile {
         displayName: j['display_name'] as String,
         bio: (j['bio'] as String?) ?? '',
         showOnline: (j['show_online'] as bool?) ?? true,
+        email: (j['email'] as String?)?.isEmpty ?? true ? null : j['email'] as String,
+        emailVerified: j['email_verified'] == true,
+        verification: (j['verification'] as String?) ?? 'verified',
+        phone: j['phone'] as String?,
       );
 }
 

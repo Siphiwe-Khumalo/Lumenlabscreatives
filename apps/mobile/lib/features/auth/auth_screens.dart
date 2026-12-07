@@ -31,6 +31,7 @@ enum _Availability { unknown, checking, available, taken }
 
 class _RegisterScreenState extends State<RegisterScreen> {
   final _form = GlobalKey<FormState>();
+  final _email = TextEditingController();
   final _username = TextEditingController();
   final _displayName = TextEditingController();
   final _password = TextEditingController();
@@ -65,8 +66,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _error = null;
     });
     try {
-      await AppScope.of(context).auth.register(_username.text.trim(), _password.text, _displayName.text.trim());
-      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+      final email = _email.text.trim();
+      final masked = await AppScope.of(context).auth.register(email, _username.text.trim(), _password.text, _displayName.text.trim());
+      if (mounted) {
+        Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => VerifyEmailScreen(email: email, masked: masked)));
+      }
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } finally {
@@ -98,6 +102,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
       child: Form(
         key: _form,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          TextFormField(
+            key: const Key('register.email'),
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+            autofillHints: const [AutofillHints.email],
+            autocorrect: false,
+            decoration: const InputDecoration(labelText: 'Email', helperText: 'Private: used to verify and recover your account'),
+            validator: (v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch((v ?? '').trim()) ? null : 'Enter a valid email address',
+          ),
+          const SizedBox(height: Space.l),
           TextFormField(
             key: const Key('register.username'),
             controller: _username,
@@ -139,7 +153,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
           const SizedBox(height: Space.l),
           Text(
-            'Account recovery keys are not available yet in this development build. Keep your password safe.',
+            'We’ll email you a 6-digit code to confirm it’s you. People find you by username only; your email stays private.',
             style: Theme.of(context).textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),
@@ -173,7 +187,15 @@ class _LoginScreenState extends State<LoginScreen> {
       await AppScope.of(context).auth.login(_username.text.trim(), _password.text);
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (e.code == 'email_unverified' && _username.text.contains('@') && mounted) {
+        final email = _username.text.trim();
+        await AppScope.of(context).api.resendVerification(email).catchError((_) {});
+        if (mounted) {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VerifyEmailScreen(email: email, masked: email)));
+        }
+        return;
+      }
+      setState(() => _error = e.code == 'email_unverified' ? '${e.message}. Log in with your email address to get a new code.' : e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -199,8 +221,8 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: _username,
               autocorrect: false,
               autofillHints: const [AutofillHints.username],
-              decoration: const InputDecoration(labelText: 'Username', prefixText: '@'),
-              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your username' : null,
+              decoration: const InputDecoration(labelText: 'Username or email'),
+              validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your username or email' : null,
             ),
             const SizedBox(height: Space.l),
             TextFormField(
@@ -218,6 +240,12 @@ class _LoginScreenState extends State<LoginScreen> {
               key: const Key('login.submit'),
               onPressed: _busy ? null : _submit,
               child: _busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Log in'),
+            ),
+            const SizedBox(height: Space.m),
+            TextButton(
+              key: const Key('login.forgot'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ForgotPasswordScreen())),
+              child: const Text('Forgot password?'),
             ),
           ]),
         ),
@@ -252,6 +280,174 @@ class _AuthScaffold extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+/// Enter the 6-digit code emailed at sign-up.
+class VerifyEmailScreen extends StatefulWidget {
+  const VerifyEmailScreen({super.key, required this.email, required this.masked});
+
+  final String email, masked;
+
+  @override
+  State<VerifyEmailScreen> createState() => _VerifyEmailScreenState();
+}
+
+class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
+  final _code = TextEditingController();
+  bool _busy = false;
+  String? _error, _info;
+  int _cooldown = 60;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick();
+  }
+
+  void _tick() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (_cooldown <= 0) return t.cancel();
+      if (mounted) setState(() => _cooldown--);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _verify() async {
+    final code = _code.text.replaceAll(RegExp(r'\s'), '');
+    if (code.length != 6) return setState(() => _error = 'Enter the 6-digit code');
+    setState(() => (_busy = true, _error = null));
+    try {
+      await AppScope.of(context).auth.verifyEmail(widget.email, code);
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resend() async {
+    try {
+      await AppScope.of(context).api.resendVerification(widget.email);
+      setState(() => (_info = 'A new code is on its way', _cooldown = 60, _error = null));
+      _tick();
+    } on ApiException catch (e) {
+      setState(() => _error = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    final c = context.colors;
+    return _AuthScaffold(
+      title: 'Check your email',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Icon(Icons.mark_email_unread_outlined, size: 48, color: c.accent),
+        const SizedBox(height: Space.m),
+        Text('We sent a 6-digit code to ${widget.masked}. It expires in 15 minutes.', style: tt.bodyMedium, textAlign: TextAlign.center),
+        const SizedBox(height: Space.xl),
+        TextField(
+          key: const Key('verify.code'),
+          controller: _code,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 28, letterSpacing: 12, fontWeight: FontWeight.w700),
+          decoration: const InputDecoration(labelText: 'Verification code', counterText: ''),
+          onSubmitted: (_) => _verify(),
+        ),
+        if (_error != null) NoticeBanner(icon: Icons.error_outline, text: _error!, color: c.danger),
+        if (_info != null && _error == null) NoticeBanner(icon: Icons.check_circle_outline, text: _info!, color: c.success),
+        const SizedBox(height: Space.l),
+        FilledButton(
+          key: const Key('verify.submit'),
+          onPressed: _busy ? null : _verify,
+          child: _busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Verify and continue'),
+        ),
+        TextButton(onPressed: _cooldown > 0 ? null : _resend, child: Text(_cooldown > 0 ? 'Resend code in ${_cooldown}s' : 'Resend code')),
+        Text('Didn’t get it? Check spam, or make sure the address is right.', style: tt.bodySmall, textAlign: TextAlign.center),
+      ]),
+    );
+  }
+}
+
+/// Reset a forgotten password with an emailed code.
+class ForgotPasswordScreen extends StatefulWidget {
+  const ForgotPasswordScreen({super.key});
+
+  @override
+  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+}
+
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
+  final _email = TextEditingController(), _code = TextEditingController(), _pw = TextEditingController();
+  bool _sent = false, _busy = false;
+  String? _error;
+
+  Future<void> _run(Future<void> Function() f) async {
+    setState(() => (_busy = true, _error = null));
+    try {
+      await f();
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final api = AppScope.of(context).api;
+    final c = context.colors;
+    return _AuthScaffold(
+      title: 'Reset password',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TextField(
+            key: const Key('forgot.email'),
+            controller: _email,
+            enabled: !_sent,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(labelText: 'Your account email')),
+        if (_sent) ...[
+          const SizedBox(height: Space.l),
+          Text('If that email belongs to a Pingo account, a code is on its way.', style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: Space.m),
+          TextField(key: const Key('forgot.code'), controller: _code, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: '6-digit code', counterText: '')),
+          const SizedBox(height: Space.m),
+          TextField(key: const Key('forgot.password'), controller: _pw, obscureText: true, decoration: const InputDecoration(labelText: 'New password', helperText: 'At least 8 characters')),
+        ],
+        if (_error != null) NoticeBanner(icon: Icons.error_outline, text: _error!, color: c.danger),
+        const SizedBox(height: Space.xl),
+        FilledButton(
+          onPressed: _busy
+              ? null
+              : () => _run(() async {
+                    if (!_sent) {
+                      await api.forgotPassword(_email.text.trim());
+                      setState(() => _sent = true);
+                    } else {
+                      await api.resetPassword(_email.text.trim(), _code.text.trim(), _pw.text);
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password changed. Log in with your new password.')));
+                      Navigator.of(context).pop();
+                    }
+                  }),
+          child: Text(_sent ? 'Set new password' : 'Send code'),
+        ),
+      ]),
     );
   }
 }
