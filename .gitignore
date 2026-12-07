@@ -45,3 +45,8 @@ apps/mobile/android/build/
 downloads/
 KEEP-SAFE-signing/
 pingo-*.apk
+deploy/.env.production
+deploy/public/
+deploy/backups/
+pingo-deploy.tar.gz
+pingo-source.zip

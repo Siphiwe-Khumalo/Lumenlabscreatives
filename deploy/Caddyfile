@@ -1,0 +1,11 @@
+{$PINGO_DOMAIN} {
+	encode zstd gzip
+	# WebSockets (/v1/ws) are proxied automatically; long-lived connections allowed.
+	reverse_proxy pingod:8080 {
+		flush_interval -1
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
