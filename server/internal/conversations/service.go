@@ -42,6 +42,7 @@ type UserLookup interface {
 type Service struct {
 	ffmpeg          *transcode.FFmpeg // optional: video posters and low renditions
 	statusAccess    StatusAccess      // decides who may download status media (stories module)
+	communityAccess CommunityAccess   // community images (communities module)
 	bg              sync.WaitGroup    // background renditions (waited for in tests)
 	pool            *pgxpool.Pool
 	users           UserLookup
@@ -139,8 +140,8 @@ type Conversation struct {
 	Kind               string     `json:"kind"` // direct | group
 	Title              *string    `json:"title,omitempty"`
 	AvatarAttachmentID *uuid.UUID `json:"avatar_attachment_id,omitempty"`
-	MyState            string     `json:"my_state"` // active | requested
-	PostPolicy         string     `json:"post_policy"`  // everyone | admins (announcement channels)
+	MyState            string     `json:"my_state"`    // active | requested
+	PostPolicy         string     `json:"post_policy"` // everyone | admins (announcement channels)
 	MyRole             string     `json:"my_role"`
 	MyJoinedSeq        int64      `json:"my_joined_seq"`
 	MyReadSeq          int64      `json:"my_read_seq"`

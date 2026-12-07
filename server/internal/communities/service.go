@@ -84,7 +84,7 @@ type Community struct {
 	Visibility  string     `json:"visibility"` // public | private
 	JoinMode    string     `json:"join_mode"`  // open | request | invite
 	AvatarID    *uuid.UUID `json:"avatar_attachment_id,omitempty"`
-	MemberCount int        `json:"member_count"`     // a plain number (FR-COM-09), never a ranking
+	MemberCount int        `json:"member_count"`      // a plain number (FR-COM-09), never a ranking
 	MyRole      string     `json:"my_role,omitempty"` // owner | admin | moderator | member
 	MyState     string     `json:"my_state,omitempty"`
 	Channels    []Channel  `json:"channels,omitempty"`
@@ -780,13 +780,13 @@ func (s *Service) Reports(ctx context.Context, p auth.Principal, id uuid.UUID) (
 		return nil, err
 	}
 	type row struct {
-		ID         uuid.UUID
-		Kind       string
-		Target     *uuid.UUID
-		Conv       *uuid.UUID
-		Seq        *int64
-		Reason     string
-		CreatedAt  time.Time
+		ID        uuid.UUID
+		Kind      string
+		Target    *uuid.UUID
+		Conv      *uuid.UUID
+		Seq       *int64
+		Reason    string
+		CreatedAt time.Time
 	}
 	rs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
 	if err != nil {
