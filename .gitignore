@@ -43,3 +43,5 @@ tools/e2e/out/
 apps/mobile/android/.kotlin/
 apps/mobile/android/build/
 downloads/
+KEEP-SAFE-signing/
+pingo-*.apk
