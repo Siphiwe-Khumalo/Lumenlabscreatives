@@ -383,3 +383,51 @@ func (s *Service) SetRole(ctx context.Context, p auth.Principal, convID, target 
 	s.afterGroupChange(ctx, p, convID, seq)
 	return s.Get(ctx, p, convID)
 }
+
+// CallPeers returns the other active members of a 1:1 conversation the caller may call.
+// Group calls are not enabled yet (the calls schema supports them).
+func (s *Service) CallPeers(ctx context.Context, convID, account uuid.UUID) ([]uuid.UUID, error) {
+	mem, err := requireMember(ctx, s.pool, convID, account, false)
+	if err != nil {
+		return nil, err
+	}
+	if mem.State != "active" {
+		return nil, apperr.Forbidden("not_accepted", "Accept this chat before calling")
+	}
+	if mem.Kind != "direct" {
+		return nil, apperr.Invalid("group_calls_unavailable", "Group calls aren't available yet")
+	}
+	rows, err := s.pool.Query(ctx, `SELECT account_id, state FROM conversation_members WHERE conversation_id = $1 AND account_id <> $2`, convID, account)
+	if err != nil {
+		return nil, err
+	}
+	var peers []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		var st string
+		if err := rows.Scan(&id, &st); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if st != "active" {
+			rows.Close()
+			return nil, apperr.Forbidden("not_accepted", "They haven't accepted your message request yet")
+		}
+		peers = append(peers, id)
+	}
+	rows.Close()
+	return peers, rows.Err()
+}
+
+// RecordCall adds a call entry (missed/declined/completed…) to the conversation history.
+func (s *Service) RecordCall(ctx context.Context, p auth.Principal, convID uuid.UUID, fields map[string]any) {
+	var seq int64
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		seq, err = insertSystem(ctx, tx, p, convID, "call", fields)
+		return err
+	})
+	if err == nil {
+		s.afterGroupChange(ctx, p, convID, seq)
+	}
+}

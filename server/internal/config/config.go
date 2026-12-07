@@ -35,6 +35,9 @@ type Config struct {
 	ResendAPIKey    string // secret: environment only, never logged
 	MailFrom        string // e.g. "Pingo <onboarding@resend.dev>"
 	GiphyAPIKey     string // secret, optional: enables GIF search (GIPHY); empty = local GIFs only
+	STUNURLs        string // comma-separated stun: URLs handed to call clients
+	TURNURLs        string // comma-separated turn:/turns: URLs (coturn)
+	TURNSecret      string // secret: coturn static-auth-secret for short-lived TURN credentials
 }
 
 // Load reads configuration using getenv (os.Getenv in production; a map in tests).
@@ -82,6 +85,9 @@ func Load(getenv func(string) string) (Config, error) {
 		ResendAPIKey:    get("PINGO_RESEND_API_KEY", ""),
 		MailFrom:        get("PINGO_MAIL_FROM", ""),
 		GiphyAPIKey:     get("PINGO_GIPHY_API_KEY", ""),
+		STUNURLs:        get("PINGO_STUN_URLS", ""),
+		TURNURLs:        get("PINGO_TURN_URLS", ""),
+		TURNSecret:      get("PINGO_TURN_SECRET", ""),
 	}
 	if c.MediaDir == "" {
 		if c.Env == "local" || c.Env == "test" {
