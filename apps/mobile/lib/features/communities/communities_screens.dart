@@ -523,7 +523,7 @@ class _CommunityMembersScreenState extends State<CommunityMembersScreen> {
       showDragHandle: true,
       builder: (sh) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: Avatar(name: m.user.displayName, seed: m.user.id), title: Text(m.user.displayName), subtitle: Text('@${m.user.username}')),
+          ListTile(leading: Avatar(name: m.user.displayName, seed: m.user.id, image: m.user.avatar), title: Text(m.user.displayName), subtitle: Text('@${m.user.username}')),
           for (final (a, label, icon) in actions)
             ListTile(
               leading: Icon(icon, color: a == 'ban' || a == 'remove' ? context.colors.danger : null),
@@ -547,7 +547,7 @@ class _CommunityMembersScreenState extends State<CommunityMembersScreen> {
     final waiting = ms?.where((m) => m.state == 'requested').toList() ?? [];
     final active = ms?.where((m) => m.state == 'active').toList() ?? [];
     Widget row(CommunityMember m) => ListTile(
-          leading: Avatar(name: m.user.displayName, seed: m.user.id, size: 42),
+          leading: Avatar(name: m.user.displayName, seed: m.user.id, size: 42, image: m.user.avatar),
           title: Text(m.user.id == AppScope.of(context).auth.accountId ? '${m.user.displayName} (you)' : m.user.displayName),
           subtitle: Text('@${m.user.username}'),
           trailing: m.role == 'member'

@@ -8,6 +8,7 @@ import 'core/models.dart';
 import 'core/presence_controller.dart';
 import 'core/realtime_client.dart';
 import 'design_system/theme.dart';
+import 'design_system/widgets.dart';
 import 'features/auth/welcome_screen.dart';
 import 'features/conversations/conversations_controller.dart';
 import 'features/home/home_shell.dart';
@@ -73,6 +74,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     s.auth.addListener(_onAuth);
+    Avatar.loadPhoto = (id) => s.cache.get(id, preview: true);
     s.appearance.load();
     s.auth.init();
   }

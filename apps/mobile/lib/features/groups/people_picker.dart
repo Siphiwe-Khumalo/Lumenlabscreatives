@@ -73,7 +73,7 @@ class _PeoplePickerState extends State<PeoplePicker> {
           child: Wrap(spacing: Space.s, runSpacing: Space.xs, children: [
             for (final p in widget.selected)
               InputChip(
-                avatar: Avatar(name: p.displayName, seed: p.id, size: 24),
+                avatar: Avatar(name: p.displayName, seed: p.id, size: 24, image: p.avatar),
                 label: Text(p.displayName),
                 onDeleted: () => _toggle(p),
                 deleteButtonTooltipMessage: 'Remove ${p.displayName}',
@@ -95,7 +95,7 @@ class _PeoplePickerState extends State<PeoplePicker> {
         CheckboxListTile(
           value: widget.selected.any((x) => x.id == p.id),
           onChanged: (_) => _toggle(p),
-          secondary: Avatar(name: p.displayName, seed: p.id, size: 40),
+          secondary: Avatar(name: p.displayName, seed: p.id, size: 40, image: p.avatar),
           title: Text(p.displayName),
           subtitle: Text('@${p.username}'),
         ),

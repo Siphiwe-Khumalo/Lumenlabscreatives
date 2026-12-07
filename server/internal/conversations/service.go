@@ -43,6 +43,7 @@ type Service struct {
 	ffmpeg          *transcode.FFmpeg // optional: video posters and low renditions
 	statusAccess    StatusAccess      // decides who may download status media (stories module)
 	communityAccess CommunityAccess   // community images (communities module)
+	profileAccess   ProfileAccess     // profile photos (identity module)
 	bg              sync.WaitGroup    // background renditions (waited for in tests)
 	pool            *pgxpool.Pool
 	users           UserLookup
@@ -71,6 +72,7 @@ type Member struct {
 	AccountID    uuid.UUID `json:"account_id"`
 	Username     string    `json:"username"`
 	DisplayName  string    `json:"display_name"`
+	Avatar       *string   `json:"avatar,omitempty"`
 	Role         string    `json:"role"`  // owner | admin | member
 	State        string    `json:"state"` // active | requested (invited / message request)
 	DeliveredSeq int64     `json:"delivered_seq"`
@@ -441,7 +443,7 @@ func (s *Service) load(ctx context.Context, p auth.Principal, only *uuid.UUID) (
 		idx[c.ID] = i
 	}
 
-	mrows, err := s.pool.Query(ctx, `SELECT m.conversation_id, m.account_id, COALESCE(u.display_form, ''), a.display_name, m.role, m.state, m.read_seq,
+	mrows, err := s.pool.Query(ctx, `SELECT m.conversation_id, m.account_id, COALESCE(u.display_form, ''), a.display_name, a.avatar, m.role, m.state, m.read_seq,
 		COALESCE((SELECT max(dc.delivered_seq) FROM device_cursors dc JOIN devices d ON d.id = dc.device_id
 		          WHERE dc.conversation_id = m.conversation_id AND d.account_id = m.account_id), 0)
 		FROM conversation_members m JOIN accounts a ON a.id = m.account_id
@@ -454,7 +456,7 @@ func (s *Service) load(ctx context.Context, p auth.Principal, only *uuid.UUID) (
 	for mrows.Next() {
 		var cid uuid.UUID
 		var m Member
-		if err := mrows.Scan(&cid, &m.AccountID, &m.Username, &m.DisplayName, &m.Role, &m.State, &m.ReadSeq, &m.DeliveredSeq); err != nil {
+		if err := mrows.Scan(&cid, &m.AccountID, &m.Username, &m.DisplayName, &m.Avatar, &m.Role, &m.State, &m.ReadSeq, &m.DeliveredSeq); err != nil {
 			mrows.Close()
 			return nil, err
 		}

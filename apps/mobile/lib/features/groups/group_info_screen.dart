@@ -240,7 +240,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
             ),
           for (final m in members)
             ListTile(
-              leading: Avatar(name: m.displayName, seed: m.accountId, size: 40),
+              leading: Avatar(name: m.displayName, seed: m.accountId, size: 40, image: m.avatar),
               title: Text(m.accountId == me ? '${m.displayName} (you)' : m.displayName),
               subtitle: Text('@${m.username}${m.state == 'requested' ? ' · Invited' : ''}'),
               trailing: m.role == 'member'

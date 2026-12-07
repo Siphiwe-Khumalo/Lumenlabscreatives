@@ -133,7 +133,6 @@ class PillNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final s = AppScope.of(context);
     return SafeArea(
       top: false,

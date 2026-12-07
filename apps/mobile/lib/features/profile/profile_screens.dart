@@ -8,6 +8,7 @@ import '../../core/models.dart';
 import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
+import 'avatar_picker.dart';
 import '../../design_system/appearance.dart';
 import '../../design_system/layout.dart';
 import '../chat/chat_look_sheet.dart';
@@ -86,7 +87,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
           for (final u in _results)
             ListTile(
               key: Key('search.result.${u.username}'),
-              leading: Avatar(name: u.displayName, seed: u.id),
+              leading: Avatar(name: u.displayName, seed: u.id, image: u.avatar),
               title: Text(u.displayName),
               subtitle: Text('@${u.username}'),
               onTap: () => openPage<void>(context, (_) => UserProfileScreen(user: u)),
@@ -138,7 +139,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           child: ListView(
             padding: EdgeInsets.fromLTRB(Space.xxl, MediaQuery.paddingOf(context).top + 60 + Space.xxxl, Space.xxl, Space.xxl),
             children: [
-              Center(child: Avatar(name: u.displayName, seed: u.id, size: 96)),
+              Center(child: Avatar(name: u.displayName, seed: u.id, size: 96, image: u.avatar)),
               const SizedBox(height: Space.l),
               Text(u.displayName, style: tt.headlineSmall, textAlign: TextAlign.center),
               Text('@${u.username}', style: tt.bodyMedium?.copyWith(color: context.colors.textSecondary), textAlign: TextAlign.center),
@@ -225,7 +226,35 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
             child: ListView(
               padding: EdgeInsets.fromLTRB(Space.xxl, MediaQuery.paddingOf(context).top + 60 + Space.xxl, Space.xxl, 140),
               children: [
-                Center(child: Avatar(name: p?.displayName ?? '?', seed: p?.id ?? '', size: 88)),
+                Center(
+                  child: ListenableBuilder(
+                    listenable: s.auth,
+                    builder: (context, _) {
+                      final p = s.auth.profile;
+                      return Semantics(
+                        button: true,
+                        label: 'Change profile picture',
+                        child: InkWell(
+                          key: const Key('me.avatar'),
+                          customBorder: const CircleBorder(),
+                          onTap: () => showAvatarPicker(context),
+                          child: Stack(clipBehavior: Clip.none, children: [
+                            Avatar(name: p?.displayName ?? '?', seed: p?.id ?? '', size: 96, image: p?.avatar),
+                            Positioned(
+                              right: -2,
+                              bottom: -2,
+                              child: Container(
+                                padding: const EdgeInsets.all(7),
+                                decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle, border: Border.all(color: c.canvas, width: 3)),
+                                child: Icon(Icons.photo_camera_rounded, size: 16, color: c.onAccent),
+                              ),
+                            ),
+                          ]),
+                        ),
+                      );
+                    },
+                  ),
+                ),
                 const SizedBox(height: Space.m),
                 Text('@${p?.username ?? ''}', style: tt.titleMedium, textAlign: TextAlign.center),
                 const SizedBox(height: Space.xxl),
@@ -318,8 +347,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                     value: s.auth.profile?.showOnline ?? true,
                     onChanged: (v) async {
                       try {
-                        s.auth.profile = await s.api.setShowOnline(v);
-                        s.auth.notifyListeners();
+                        s.auth.setProfile(await s.api.setShowOnline(v));
                         s.presence.load();
                       } on ApiException catch (e) {
                         if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));

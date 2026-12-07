@@ -15,7 +15,6 @@ import '../groups/group_info_screen.dart';
 import 'chat_controller.dart';
 import 'chat_search_screen.dart';
 import 'composer.dart';
-import 'chat_look_sheet.dart';
 import 'message_bubble.dart';
 
 const quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -221,7 +220,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
             for (final (m, st) in receipts)
               ListTile(
-                leading: Avatar(name: m.displayName, seed: m.accountId, size: 36),
+                leading: Avatar(name: m.displayName, seed: m.accountId, size: 36, image: m.avatar),
                 title: Text(m.displayName),
                 subtitle: Text(switch (st) {
                   DeliveryState.read => 'Read',
@@ -250,7 +249,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
             for (final id in r.accountIds)
               ListTile(
-                leading: Avatar(name: ctrl.conversation.fullName(id), seed: id, size: 36),
+                leading: Avatar(name: ctrl.conversation.fullName(id), seed: id, size: 36, image: ctrl.conversation.member(id)?.avatar),
                 title: Text(id == ctrl.me ? 'You' : ctrl.conversation.fullName(id)),
               ),
           ],

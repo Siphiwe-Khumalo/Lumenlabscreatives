@@ -60,6 +60,7 @@ type Profile struct {
 	EmailVerified bool    `json:"email_verified"`
 	Verification  string  `json:"verification"`    // legacy | verified
 	Phone         *string `json:"phone,omitempty"` // optional, unverified, never shown to others
+	Avatar        *string `json:"avatar,omitempty"`
 }
 
 // PublicUser is what other users may see.
@@ -68,6 +69,7 @@ type PublicUser struct {
 	Username    string    `json:"username"`
 	DisplayName string    `json:"display_name"`
 	Bio         string    `json:"bio"`
+	Avatar      *string   `json:"avatar,omitempty"` // "preset:<id>" | "att:<attachment id>"; absent = initials
 }
 
 // RegisterInput is the registration request.
@@ -288,10 +290,10 @@ func (s *Service) Logout(ctx context.Context, p auth.Principal) error {
 func (s *Service) Me(ctx context.Context, p auth.Principal) (Profile, error) {
 	var pr Profile
 	err := s.pool.QueryRow(ctx, `SELECT a.id, u.display_form, a.display_name, a.bio, a.created_at,
-		COALESCE((a.privacy->>'show_online')::boolean, true), COALESCE(e.normalized, ''), e.verified_at IS NOT NULL, a.verification, a.phone
+		COALESCE((a.privacy->>'show_online')::boolean, true), COALESCE(e.normalized, ''), e.verified_at IS NOT NULL, a.verification, a.phone, a.avatar
 		FROM accounts a JOIN usernames u ON u.account_id = a.id AND u.state = 'active'
 		LEFT JOIN account_emails e ON e.account_id = a.id WHERE a.id = $1`, p.AccountID).
-		Scan(&pr.ID, &pr.Username, &pr.DisplayName, &pr.Bio, &pr.CreatedAt, &pr.ShowOnline, &pr.Email, &pr.EmailVerified, &pr.Verification, &pr.Phone)
+		Scan(&pr.ID, &pr.Username, &pr.DisplayName, &pr.Bio, &pr.CreatedAt, &pr.ShowOnline, &pr.Email, &pr.EmailVerified, &pr.Verification, &pr.Phone, &pr.Avatar)
 	return pr, err
 }
 
@@ -300,7 +302,8 @@ type ProfileUpdate struct {
 	DisplayName *string `json:"display_name"`
 	Bio         *string `json:"bio"`
 	ShowOnline  *bool   `json:"show_online"`
-	Phone       *string `json:"phone"` // "" removes it
+	Phone       *string `json:"phone"`  // "" removes it
+	Avatar      *string `json:"avatar"` // "preset:<id>", "att:<id>" or "" (initials)
 }
 
 // UpdateProfile applies changes and returns the new profile.
@@ -318,6 +321,28 @@ func (s *Service) UpdateProfile(ctx context.Context, p auth.Principal, u Profile
 			return Profile{}, &apperr.Error{Status: 422, Code: "invalid_bio", Detail: "Bios are at most 160 characters."}
 		}
 		u.Bio = &b
+	}
+	if u.Avatar != nil {
+		av := strings.TrimSpace(*u.Avatar)
+		switch {
+		case av == "":
+		case presetRe.MatchString(av):
+		case strings.HasPrefix(av, "att:"):
+			id, err := uuid.Parse(strings.TrimPrefix(av, "att:"))
+			var ok bool
+			if err == nil {
+				err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE id = $1 AND uploader_account_id = $2
+					AND purpose = 'profile' AND kind = 'image' AND deleted_at IS NULL)`, id, p.AccountID).Scan(&ok)
+			}
+			if err != nil || !ok {
+				return Profile{}, apperr.Invalid("invalid_avatar", "Upload the photo first")
+			}
+		default:
+			return Profile{}, apperr.Invalid("invalid_avatar", "Unknown avatar")
+		}
+		if _, err := s.pool.Exec(ctx, `UPDATE accounts SET avatar = NULLIF($2, '') WHERE id = $1`, p.AccountID, av); err != nil {
+			return Profile{}, err
+		}
 	}
 	if u.Phone != nil {
 		ph := strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(*u.Phone), " ", ""), "-", "")
@@ -339,9 +364,9 @@ func (s *Service) UpdateProfile(ctx context.Context, p auth.Principal, u Profile
 // UserByUsername returns a public profile.
 func (s *Service) UserByUsername(ctx context.Context, raw string) (PublicUser, error) {
 	var u PublicUser
-	err := s.pool.QueryRow(ctx, `SELECT a.id, u.display_form, a.display_name, a.bio FROM usernames u
+	err := s.pool.QueryRow(ctx, `SELECT a.id, u.display_form, a.display_name, a.bio, a.avatar FROM usernames u
 		JOIN accounts a ON a.id = u.account_id AND a.status = 'active'
-		WHERE u.normalized = $1 AND u.state = 'active'`, NormalizeUsername(raw)).Scan(&u.ID, &u.Username, &u.DisplayName, &u.Bio)
+		WHERE u.normalized = $1 AND u.state = 'active'`, NormalizeUsername(raw)).Scan(&u.ID, &u.Username, &u.DisplayName, &u.Bio, &u.Avatar)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, apperr.NotFound("No user with that username")
 	}
@@ -360,7 +385,7 @@ func (s *Service) SearchUsers(ctx context.Context, p auth.Principal, q string, l
 		}
 	}
 	pattern := strings.ReplaceAll(q, "_", `\_`) + "%"
-	rows, err := s.pool.Query(ctx, `SELECT a.id, u.display_form, a.display_name, a.bio FROM usernames u
+	rows, err := s.pool.Query(ctx, `SELECT a.id, u.display_form, a.display_name, a.bio, a.avatar FROM usernames u
 		JOIN accounts a ON a.id = u.account_id AND a.status = 'active'
 		WHERE u.state = 'active' AND u.normalized LIKE $1 ESCAPE '\' AND a.id <> $2
 		ORDER BY length(u.normalized), u.normalized LIMIT $3`, pattern, p.AccountID, limit)
@@ -376,7 +401,7 @@ func (s *Service) UsersByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := s.pool.Query(ctx, `SELECT a.id, COALESCE(u.display_form, ''), a.display_name, a.bio FROM accounts a
+	rows, err := s.pool.Query(ctx, `SELECT a.id, COALESCE(u.display_form, ''), a.display_name, a.bio, a.avatar FROM accounts a
 		LEFT JOIN usernames u ON u.account_id = a.id AND u.state = 'active'
 		WHERE a.id = ANY($1) AND a.status = 'active'`, ids)
 	if err != nil {
@@ -406,4 +431,14 @@ func (s *Service) OnlineHidden(ctx context.Context, ids []uuid.UUID) (map[uuid.U
 	return out, err
 }
 
+var presetRe = regexp.MustCompile(`^preset:(sketch|portraits|peeps|playful)-[1-8]$`)
+
 var phoneRe = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
+
+// CanViewProfilePhoto: profile photos are visible to signed-in users while they are someone's
+// current avatar (profile visibility follows the public profile).
+func (s *Service) CanViewProfilePhoto(ctx context.Context, viewer, attachmentID uuid.UUID) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE avatar = 'att:' || $1::text AND status = 'active')`, attachmentID).Scan(&ok)
+	return ok, err
+}

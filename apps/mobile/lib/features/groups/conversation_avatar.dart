@@ -19,7 +19,7 @@ class ConversationAvatar extends StatelessWidget {
     final c = conversation;
     final fallback = c.isGroup
         ? Avatar(name: c.title ?? 'Group', seed: c.id, size: size, square: true)
-        : Avatar(name: c.peer(me)?.displayName ?? '?', seed: c.peer(me)?.accountId ?? c.id, size: size);
+        : Avatar(name: c.peer(me)?.displayName ?? '?', seed: c.peer(me)?.accountId ?? c.id, size: size, image: c.peer(me)?.avatar);
     final photo = c.avatarAttachmentId;
     if (photo == null) return fallback;
     return ExcludeSemantics(

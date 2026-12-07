@@ -1,14 +1,23 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'tokens.dart';
 
 /// Initials avatar. Colour is derived deterministically from the user id (no images yet).
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, required this.name, required this.seed, this.size = 44, this.square = false});
+  const Avatar({super.key, required this.name, required this.seed, this.size = 44, this.square = false, this.image});
 
   final String name;
   final String seed;
   final double size;
+
+  /// `preset:<id>` (bundled gallery avatar) or `att:<attachment id>` (uploaded photo).
+  /// Null = automatic initials avatar.
+  final String? image;
+
+  /// Loads uploaded photos with the user's credentials (set once by the app).
+  static Future<Uint8List> Function(String attachmentId)? loadPhoto;
 
   /// Rounded-square ("squircle") shape, used for groups so they read differently from people.
   final bool square;
@@ -25,6 +34,33 @@ class Avatar extends StatelessWidget {
     final initials = trimmed.isEmpty
         ? '?'
         : trimmed.split(RegExp(r'\s+')).take(2).map((w) => w.characters.first.toUpperCase()).join();
+    final radius = square ? BorderRadius.circular(size * 0.32) : BorderRadius.circular(size / 2);
+    final img = image;
+    if (img != null && img.startsWith('preset:')) {
+      return ExcludeSemantics(
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Image.asset('assets/avatars/${img.substring(7)}.png', width: size, height: size, fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Avatar(name: name, seed: seed, size: size, square: square)),
+        ),
+      );
+    }
+    if (img != null && img.startsWith('att:') && loadPhoto != null) {
+      return ExcludeSemantics(
+        child: ClipRRect(
+          borderRadius: radius,
+          child: SizedBox.square(
+            dimension: size,
+            child: FutureBuilder<Uint8List>(
+              future: loadPhoto!(img.substring(4)),
+              builder: (_, snap) => snap.hasData
+                  ? Image.memory(snap.data!, fit: BoxFit.cover, gaplessPlayback: true)
+                  : Avatar(name: name, seed: seed, size: size, square: square),
+            ),
+          ),
+        ),
+      );
+    }
     return ExcludeSemantics(
       child: Container(
         width: size,

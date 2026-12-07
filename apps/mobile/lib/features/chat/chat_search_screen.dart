@@ -113,7 +113,7 @@ class _ChatSearchScreenState extends State<ChatSearchScreen> {
             ),
           for (final m in results ?? const <Message>[])
             ListTile(
-              leading: Avatar(name: conv.fullName(m.senderId), seed: m.senderId, size: 36),
+              leading: Avatar(name: conv.fullName(m.senderId), seed: m.senderId, size: 36, image: conv.member(m.senderId)?.avatar),
               title: Text(conv.shortName(m.senderId, ctrl.me), style: tt.labelLarge),
               subtitle: RichText(
                 maxLines: 2,

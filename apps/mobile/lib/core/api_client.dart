@@ -160,8 +160,15 @@ class ApiClient {
 
   Future<Profile> me() async => Profile.fromJson(await _send('GET', '/v1/me') as Map<String, dynamic>);
 
-  Future<Profile> updateProfile({String? displayName, String? bio}) async => Profile.fromJson(await _send('PATCH', '/v1/me',
-      body: {'display_name': ?displayName, 'bio': ?bio}) as Map<String, dynamic>);
+  /// [avatar]: `preset:<id>`, `att:<id>`, or '' to go back to the initials avatar.
+  Future<Profile> updateProfile({String? displayName, String? bio, String? avatar}) async => Profile.fromJson(await _send('PATCH', '/v1/me',
+      body: {'display_name': ?displayName, 'bio': ?bio, 'avatar': ?avatar}) as Map<String, dynamic>);
+
+  /// Uploads a profile photo (metadata stripped by the server). Set it with updateProfile(avatar: `att:ID`).
+  Future<AttachmentInfo> uploadProfilePhoto(Uint8List bytes) async {
+    final res = await _raw('POST', '/v1/attachments?kind=image&purpose=profile', bytes: bytes);
+    return AttachmentInfo.fromJson(jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
+  }
 
   Future<Profile> user(String username) async =>
       Profile.fromJson(await _send('GET', '/v1/users/${Uri.encodeComponent(username)}') as Map<String, dynamic>);

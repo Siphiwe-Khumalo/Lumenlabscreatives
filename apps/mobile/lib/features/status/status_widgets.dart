@@ -17,7 +17,9 @@ import '../chat/video_widgets.dart';
 /// Avatar with a status ring: a colourful sweep ring when there are unseen updates, a thin
 /// muted ring when all are seen, and an optional "+" badge for adding your own.
 class StoryAvatar extends StatelessWidget {
-  const StoryAvatar({super.key, required this.name, required this.seed, this.size = 64, this.unseen = false, this.hasStatus = true, this.showAdd = false});
+  const StoryAvatar({super.key, required this.name, required this.seed, this.size = 64, this.unseen = false, this.hasStatus = true, this.showAdd = false, this.image});
+
+  final String? image;
 
   final String name, seed;
   final double size;
@@ -26,7 +28,7 @@ class StoryAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final inner = Avatar(name: name, seed: seed, size: size - 10);
+    final inner = Avatar(name: name, seed: seed, size: size - 10, image: image);
     return SizedBox(
       width: size,
       height: size,
@@ -97,7 +99,7 @@ class StoriesStrip extends StatelessWidget {
                 label: mine == null ? 'Add story' : 'Your story',
                 labelColor: labelColor,
                 semantics: mine == null ? 'Add a status update' : 'Your status, ${mine.statuses.length} updates',
-                avatar: StoryAvatar(name: me?.displayName ?? '?', seed: s.auth.accountId ?? '', hasStatus: mine != null, unseen: false, showAdd: true),
+                avatar: StoryAvatar(name: me?.displayName ?? '?', seed: s.auth.accountId ?? '', image: me?.avatar, hasStatus: mine != null, unseen: false, showAdd: true),
                 onTap: () => mine == null ? openStatusComposer(context) : openStatusViewer(context, [mine], 0),
                 onLongPress: () => openStatusComposer(context),
               ),
@@ -106,7 +108,7 @@ class StoriesStrip extends StatelessWidget {
                   label: others[i].author.displayName.split(' ').first,
                   labelColor: labelColor,
                   semantics: '${others[i].author.displayName}, ${others[i].allViewed ? 'viewed' : 'new'} status',
-                  avatar: StoryAvatar(name: others[i].author.displayName, seed: others[i].author.id, unseen: !others[i].allViewed),
+                  avatar: StoryAvatar(name: others[i].author.displayName, seed: others[i].author.id, image: others[i].author.avatar, unseen: !others[i].allViewed),
                   onTap: () => openStatusViewer(context, others, i),
                 ),
             ],
@@ -298,7 +300,7 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
           if (vs.isEmpty) const Padding(padding: EdgeInsets.all(Space.xl), child: Text('No views yet', textAlign: TextAlign.center)),
           for (final v in vs)
             ListTile(
-              leading: Avatar(name: v.user.displayName, seed: v.user.id, size: 40),
+              leading: Avatar(name: v.user.displayName, seed: v.user.id, size: 40, image: v.user.avatar),
               title: Text(v.user.displayName),
               subtitle: Text(formatShortTime(v.viewedAt)),
               trailing: v.reaction == null ? null : Text(v.reaction!, style: const TextStyle(fontSize: 22)),
@@ -432,7 +434,7 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
                     ]),
                     const SizedBox(height: Space.m),
                     Row(children: [
-                      Avatar(name: group.author.displayName, seed: group.author.id, size: 36),
+                      Avatar(name: group.author.displayName, seed: group.author.id, size: 36, image: group.author.avatar),
                       const SizedBox(width: Space.s),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -729,7 +731,7 @@ class StatusTab extends StatelessWidget {
         final muted = ctrl.others.where((g) => g.muted).toList();
         Widget row(StatusGroup g, List<StatusGroup> list, {bool isMine = false}) => ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: 2),
-              leading: StoryAvatar(name: g.author.displayName, seed: g.author.id, size: 54, unseen: !isMine && !g.allViewed),
+              leading: StoryAvatar(name: g.author.displayName, seed: g.author.id, image: g.author.avatar, size: 54, unseen: !isMine && !g.allViewed),
               title: Text(isMine ? 'My status' : g.author.displayName, style: tt.titleMedium),
               subtitle: Text('${g.statuses.length} update${g.statuses.length == 1 ? '' : 's'} · ${formatShortTime(g.statuses.last.createdAt)}',
                   style: tt.bodySmall),
@@ -760,7 +762,7 @@ class StatusTab extends StatelessWidget {
           child: ListView(padding: const EdgeInsets.only(bottom: 120), children: [
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s),
-              leading: StoryAvatar(name: s.auth.profile?.displayName ?? '?', seed: s.auth.accountId ?? '', size: 54, hasStatus: mine != null, showAdd: true),
+              leading: StoryAvatar(name: s.auth.profile?.displayName ?? '?', seed: s.auth.accountId ?? '', image: s.auth.profile?.avatar, size: 54, hasStatus: mine != null, showAdd: true),
               title: Text('My status', style: tt.titleMedium),
               subtitle: Text(mine == null ? 'Tap to share a moment with your contacts' : '${mine.statuses.length} update${mine.statuses.length == 1 ? '' : 's'} · tap to view',
                   style: tt.bodySmall),

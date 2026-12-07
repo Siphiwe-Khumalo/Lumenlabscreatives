@@ -62,6 +62,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	convs.SetStatusAccess(sts)
 	comms := communities.NewService(pool, convs, ids, hub)
 	convs.SetCommunityAccess(comms)
+	convs.SetProfileAccess(ids)
 	pres := presence.New(convs, ids, hub)
 	hub.OnPresence(pres.Changed)
 

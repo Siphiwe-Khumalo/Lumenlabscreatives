@@ -19,6 +19,14 @@ class AuthController extends ChangeNotifier {
   AuthStatus status = AuthStatus.loading;
   Profile? profile;
 
+  /// Replaces the signed-in profile (after a settings change) and notifies listeners.
+  void setProfile(Profile p) {
+    profile = p;
+    notifyListeners();
+  }
+
+  Future<void> setAvatar(String avatar) async => setProfile(await api.updateProfile(avatar: avatar));
+
   String? get accountId => api.session?.accountId;
 
   Future<void> init() async {

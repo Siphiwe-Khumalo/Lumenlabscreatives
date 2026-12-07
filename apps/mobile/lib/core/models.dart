@@ -29,10 +29,12 @@ class Profile {
       this.email,
       this.emailVerified = false,
       this.verification = 'verified',
-      this.phone});
+      this.phone,
+      this.avatar});
 
   final String id, username, displayName, bio, verification;
   final String? email, phone; // owner-only
+  final String? avatar; // "preset:<id>" | "att:<id>" | null = initials
   final bool showOnline, emailVerified;
 
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
@@ -45,6 +47,7 @@ class Profile {
         emailVerified: j['email_verified'] == true,
         verification: (j['verification'] as String?) ?? 'verified',
         phone: j['phone'] as String?,
+        avatar: j['avatar'] as String?,
       );
 }
 
@@ -60,7 +63,10 @@ class Member {
     required this.deliveredSeq,
     this.role = 'member',
     this.readSeq = 0,
+    this.avatar,
   });
+
+  final String? avatar;
 
   final String accountId, username, displayName, state, role;
   int deliveredSeq, readSeq;
@@ -75,6 +81,7 @@ class Member {
         role: (j['role'] as String?) ?? 'member',
         deliveredSeq: _int(j['delivered_seq']),
         readSeq: _int(j['read_seq']),
+        avatar: j['avatar'] as String?,
       );
 }
 

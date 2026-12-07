@@ -221,6 +221,19 @@ func TestStatusViewsReactionsMuteDelete(t *testing.T) {
 	}
 }
 
+// statusUploadPurpose uploads conversation-less media (status, profile, community).
+func statusUploadPurpose(t *testing.T, u user, purpose string, data []byte) (int, map[string]any) {
+	t.Helper()
+	req, _ := http.NewRequest("POST", server.URL+"/v1/attachments?kind=image&purpose="+purpose, bytes.NewReader(data))
+	req.Header.Set("Authorization", "Bearer "+u.token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	return res.StatusCode, decodeJSON(res)
+}
+
 // statusUpload uploads status media in one request.
 func statusUpload(t *testing.T, u user, query string, data []byte) (int, map[string]any) {
 	t.Helper()

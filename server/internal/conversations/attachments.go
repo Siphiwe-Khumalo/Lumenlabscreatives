@@ -46,6 +46,14 @@ type CommunityAccess interface {
 	CanViewCommunityImage(ctx context.Context, viewer, attachmentID uuid.UUID) (bool, error)
 }
 
+// ProfileAccess decides who may see profile photos (identity module).
+type ProfileAccess interface {
+	CanViewProfilePhoto(ctx context.Context, viewer, attachmentID uuid.UUID) (bool, error)
+}
+
+// SetProfileAccess wires the identity module in.
+func (s *Service) SetProfileAccess(a ProfileAccess) { s.profileAccess = a }
+
 // SetCommunityAccess wires the communities module in.
 func (s *Service) SetCommunityAccess(a CommunityAccess) { s.communityAccess = a }
 
@@ -115,9 +123,15 @@ func (s *Service) checkUploadTarget(ctx context.Context, p auth.Principal, convI
 	switch in.Purpose {
 	case "", "message":
 		in.Purpose = "message"
-	case "avatar", "status", "community":
+	case "avatar", "status", "community", "profile":
 	default:
 		return apperr.Invalid("invalid_purpose", "Invalid purpose")
+	}
+	if in.Purpose == "profile" {
+		if convID != nil || in.Kind != "image" {
+			return apperr.Invalid("invalid_purpose", "Profile photos are images without a conversation")
+		}
+		return nil
 	}
 	if in.Purpose == "community" {
 		if convID != nil || in.Kind != "image" {
@@ -461,6 +475,18 @@ func (s *Service) OpenAttachment(ctx context.Context, p auth.Principal, id uuid.
 				return d, errAttachmentNotFound
 			}
 		}
+	} else if purpose == "profile" {
+		if !isUploader {
+			ok := false
+			if s.profileAccess != nil {
+				if ok, err = s.profileAccess.CanViewProfilePhoto(ctx, p.AccountID, id); err != nil {
+					return d, err
+				}
+			}
+			if !ok {
+				return d, errAttachmentNotFound
+			}
+		}
 	} else if purpose == "community" {
 		if !isUploader {
 			ok := false
@@ -599,6 +625,7 @@ func (s *Service) CleanupOrphans(ctx context.Context) (int, error) {
 	rows, err := s.pool.Query(ctx, `SELECT a.id FROM attachments a WHERE a.deleted_at IS NULL AND a.created_at < $1 AND (
 		(a.purpose = 'message' AND a.message_seq IS NULL) OR
 		(a.purpose = 'status' AND a.status_id IS NULL) OR
+		(a.purpose = 'profile' AND NOT EXISTS (SELECT 1 FROM accounts x WHERE x.avatar = 'att:' || a.id::text)) OR
 		(a.purpose = 'community' AND NOT EXISTS (SELECT 1 FROM communities c WHERE c.avatar_attachment_id = a.id)) OR
 		(a.purpose = 'avatar' AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.avatar_attachment_id = a.id)))
 		LIMIT 1000`, s.now().Add(-orphanRetention))

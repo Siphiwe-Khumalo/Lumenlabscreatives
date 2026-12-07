@@ -121,7 +121,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
       await c.initialize();
       if (pos != null) await c.seekTo(pos);
       await c.play();
-      if (!mounted) return c.dispose();
+      if (!mounted) return await c.dispose();
       c.addListener(() {
         if (mounted) setState(() {});
       });
@@ -150,7 +150,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                   ? Padding(padding: const EdgeInsets.all(Space.xxl), child: Text(_error!, style: const TextStyle(color: Colors.white70)))
                   : const CircularProgressIndicator(color: Colors.white))
               : GestureDetector(
-                  onTap: () => v!.isPlaying ? c.pause() : c.play(),
+                  onTap: () => v.isPlaying ? c.pause() : c.play(),
                   child: AspectRatio(aspectRatio: v!.aspectRatio, child: VideoPlayer(c)),
                 ),
         ),

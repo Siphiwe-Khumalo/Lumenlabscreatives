@@ -29,4 +29,6 @@ dev_dependencies:
   fake_async: ^1.3.3
 
 flutter:
+  assets:
+    - assets/avatars/
   uses-material-design: true
