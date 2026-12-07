@@ -40,12 +40,18 @@ type Users interface {
 }
 
 // Notifier delivers real-time events.
+// FeatureFlags is the remote kill switch (appconfig); nil = everything on.
+type FeatureFlags interface {
+	FeatureGuard(ctx context.Context, account uuid.UUID, key string) error
+}
+
 type Notifier interface {
 	Notify(accountIDs []uuid.UUID, event any)
 }
 
 // Service is the communities module.
 type Service struct {
+	Flags    FeatureFlags
 	pool     *pgxpool.Pool
 	channels Channels
 	users    Users
@@ -151,6 +157,11 @@ type CreateInput struct {
 
 // Create makes a community with #general and #announcements; the creator is the owner.
 func (s *Service) Create(ctx context.Context, p auth.Principal, in CreateInput) (Community, error) {
+	if s.Flags != nil {
+		if err := s.Flags.FeatureGuard(ctx, p.AccountID, "communities"); err != nil {
+			return Community{}, err
+		}
+	}
 	in.Handle = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(in.Handle), "@"))
 	in.Name = strings.TrimSpace(in.Name)
 	in.Description = strings.TrimSpace(in.Description)

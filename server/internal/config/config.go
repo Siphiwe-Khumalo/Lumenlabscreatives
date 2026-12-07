@@ -38,6 +38,7 @@ type Config struct {
 	STUNURLs        string // comma-separated stun: URLs handed to call clients
 	TURNURLs        string // comma-separated turn:/turns: URLs (coturn)
 	TURNSecret      string // secret: coturn static-auth-secret for short-lived TURN credentials
+	AdminToken      string // secret: release/flag management API (>= 32 chars); empty disables it
 }
 
 // Load reads configuration using getenv (os.Getenv in production; a map in tests).
@@ -88,6 +89,7 @@ func Load(getenv func(string) string) (Config, error) {
 		STUNURLs:        get("PINGO_STUN_URLS", ""),
 		TURNURLs:        get("PINGO_TURN_URLS", ""),
 		TURNSecret:      get("PINGO_TURN_SECRET", ""),
+		AdminToken:      get("PINGO_ADMIN_TOKEN", ""),
 	}
 	if c.MediaDir == "" {
 		if c.Env == "local" || c.Env == "test" {
@@ -132,6 +134,9 @@ func Load(getenv func(string) string) (Config, error) {
 			}
 			c.AllowedOrigins = append(c.AllowedOrigins, o)
 		}
+	}
+	if c.AdminToken != "" && len(c.AdminToken) < 32 {
+		errs = append(errs, errors.New("PINGO_ADMIN_TOKEN: must be at least 32 characters"))
 	}
 	return c, errors.Join(errs...)
 }

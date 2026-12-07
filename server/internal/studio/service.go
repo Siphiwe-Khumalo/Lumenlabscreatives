@@ -30,6 +30,7 @@ type Media interface {
 }
 
 type Service struct {
+	Flags FeatureFlags
 	pool  *pgxpool.Pool
 	media Media
 	gifs  GIFProvider
@@ -40,6 +41,11 @@ func NewService(pool *pgxpool.Pool, m Media, gifs GIFProvider) *Service {
 }
 
 var errNF = apperr.NotFound("Not found")
+
+// FeatureFlags is the remote kill switch (appconfig); nil = everything on.
+type FeatureFlags interface {
+	FeatureGuard(ctx context.Context, account uuid.UUID, key string) error
+}
 
 // Item is a creation in a user's library.
 type Item struct {
@@ -168,6 +174,9 @@ func isHex(s string) bool {
 }
 
 func (s *Service) Create(ctx context.Context, p auth.Principal, in CreateInput) (Item, error) {
+	if err := s.guard(ctx, p, in.Kind); err != nil {
+		return Item{}, err
+	}
 	in.Name = strings.TrimSpace(in.Name)
 	if len([]rune(in.Name)) > 64 {
 		return Item{}, apperr.Invalid("invalid_name", "Name is too long")
@@ -235,6 +244,9 @@ type ClipRequest struct {
 }
 
 func (s *Service) Clip(ctx context.Context, p auth.Principal, in ClipRequest) (Item, error) {
+	if err := s.guard(ctx, p, in.Format); err != nil {
+		return Item{}, err
+	}
 	vol := 1.0
 	if in.Volume != nil {
 		vol = *in.Volume
@@ -622,4 +634,23 @@ func (s *Service) ImportGIF(ctx context.Context, p auth.Principal, id string) (I
 	}
 	raw, _ := json.Marshal(map[string]any{"animated": true, "source": s.gifs.Name()})
 	return s.insert(ctx, p.AccountID, "gif", "", &att.ID, raw)
+}
+
+// guard applies the Studio kill switches: studio overall, then sticker/GIF creation.
+func (s *Service) guard(ctx context.Context, p auth.Principal, kind string) error {
+	if s.Flags == nil {
+		return nil
+	}
+	if err := s.Flags.FeatureGuard(ctx, p.AccountID, "studio"); err != nil {
+		return err
+	}
+	switch kind {
+	case "sticker":
+		return s.Flags.FeatureGuard(ctx, p.AccountID, "sticker_creation")
+	case "gif":
+		return s.Flags.FeatureGuard(ctx, p.AccountID, "gif_creation")
+	case "theme", "wallpaper":
+		return s.Flags.FeatureGuard(ctx, p.AccountID, "customisation")
+	}
+	return nil
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"pingo/server/internal/appconfig"
 	"pingo/server/internal/blobstore"
 	"pingo/server/internal/calls"
 	"pingo/server/internal/communities"
@@ -33,6 +34,7 @@ type App struct {
 	Identity *identity.Service
 	Convs    *conversations.Service
 	Calls    *calls.Service
+	Config   *appconfig.Service
 	Stories  *stories.Service
 	Mail     mail.Sender
 	Hub      *realtime.Hub
@@ -72,6 +74,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	}
 	std := studio.NewService(pool, convs, gifs)
 	convs.SetStudioAccess(std)
+	cfgSvc := appconfig.NewService(pool, cfg.AdminToken)
 	cls := calls.NewService(pool, convs, hub, calls.ParseICE(cfg.STUNURLs, cfg.TURNURLs, cfg.TURNSecret))
 	pres := presence.New(convs, ids, hub)
 	hub.OnPresence(pres.Changed)
@@ -96,6 +99,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	comms.Routes(mux, ids, cfg.RateLimits)
 	std.Routes(mux, ids, cfg.RateLimits)
 	cls.Routes(mux, ids, cfg.RateLimits)
+	cfgSvc.Routes(mux, ids)
+	cls.Flags, std.Flags, comms.Flags = cfgSvc, cfgSvc, cfgSvc
 	mux.HandleFunc("GET /v1/ws", hub.Handler(ids, cfg.AllowedOrigins))
 	// Local development only: read the in-memory outbox so you can register without an email
 	// provider. Never registered outside local/test or with a real provider.
@@ -112,7 +117,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 
 	h := httpx.CORS(mux, cfg.AllowedOrigins)
 	h = httpx.Middleware(h, logger)
-	return &App{Handler: h, Identity: ids, Convs: convs, Calls: cls, Stories: sts, Mail: mailer, Hub: hub, logger: logger}, nil
+	return &App{Handler: h, Identity: ids, Convs: convs, Calls: cls, Config: cfgSvc, Stories: sts, Mail: mailer, Hub: hub, logger: logger}, nil
 }
 
 // RunMaintenance performs periodic housekeeping until ctx ends: expired statuses are purged

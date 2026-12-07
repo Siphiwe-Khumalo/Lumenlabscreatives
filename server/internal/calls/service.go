@@ -34,6 +34,11 @@ type Conversations interface {
 	RecordCall(ctx context.Context, p auth.Principal, convID uuid.UUID, fields map[string]any)
 }
 
+// FeatureFlags is the remote kill switch (appconfig); nil = everything on.
+type FeatureFlags interface {
+	FeatureGuard(ctx context.Context, account uuid.UUID, key string) error
+}
+
 type Notifier interface {
 	Notify(accountIDs []uuid.UUID, event any)
 }
@@ -46,6 +51,7 @@ type ICEConfig struct {
 }
 
 type Service struct {
+	Flags  FeatureFlags
 	pool   *pgxpool.Pool
 	convs  Conversations
 	hub    Notifier
@@ -164,6 +170,11 @@ func (s *Service) busy(ctx context.Context, account uuid.UUID) (bool, error) {
 // Start rings the other member of a 1:1 conversation. Only an explicit request from the
 // caller's device starts a call; the callee must accept before any media is exchanged.
 func (s *Service) Start(ctx context.Context, p auth.Principal, convID uuid.UUID, video bool) (Call, error) {
+	if s.Flags != nil {
+		if err := s.Flags.FeatureGuard(ctx, p.AccountID, "calls"); err != nil {
+			return Call{}, err
+		}
+	}
 	peers, err := s.convs.CallPeers(ctx, convID, p.AccountID)
 	if err != nil {
 		return Call{}, err

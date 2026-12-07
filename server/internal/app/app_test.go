@@ -84,7 +84,7 @@ func TestMain(m *testing.M) {
 	}
 	cfg, err := config.Load(func(k string) string {
 		return map[string]string{
-			"PINGO_ENV": "test", "PINGO_DATABASE_URL": dsn,
+			"PINGO_ENV": "test", "PINGO_DATABASE_URL": dsn, "PINGO_ADMIN_TOKEN": testAdminToken,
 			"PINGO_PASSWORD_PEPPER":   "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
 			"PINGO_ARGON2_MEMORY_KIB": "1024", "PINGO_ARGON2_ITERATIONS": "1",
 			"PINGO_ALLOWED_ORIGINS": "http://localhost:5000", "PINGO_MAX_MESSAGE_BYTES": "1024",
