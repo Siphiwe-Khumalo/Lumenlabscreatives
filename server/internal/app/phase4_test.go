@@ -498,7 +498,9 @@ func TestPresence(t *testing.T) {
 		return m
 	}
 	wsB := dialWS(t, b.token)
-	wsA.waitFor(3*time.Second, func(e map[string]any) bool { return e["type"] == "presence" && e["account_id"] == b.id && e["online"] == true })
+	wsA.waitFor(3*time.Second, func(e map[string]any) bool {
+		return e["type"] == "presence" && e["account_id"] == b.id && e["online"] == true
+	})
 	if !online(a)[b.id] {
 		t.Fatal("contact not shown online")
 	}
@@ -519,5 +521,7 @@ func TestPresence(t *testing.T) {
 	}
 	b.do("PATCH", "/v1/me", map[string]any{"show_online": true})
 	wsB.conn.CloseNow()
-	wsA.waitFor(3*time.Second, func(e map[string]any) bool { return e["type"] == "presence" && e["account_id"] == b.id && e["online"] == false })
+	wsA.waitFor(3*time.Second, func(e map[string]any) bool {
+		return e["type"] == "presence" && e["account_id"] == b.id && e["online"] == false
+	})
 }

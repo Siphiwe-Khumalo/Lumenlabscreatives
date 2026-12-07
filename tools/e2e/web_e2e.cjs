@@ -258,7 +258,7 @@ function pngFile() {
     if (/wrong chat/.test(await b.locator('flt-semantics-host').ariaSnapshot())) throw new Error('deleted text still visible to Bob');
 
     step('photo: Alice sends an image; the server validates and re-encodes it; Bob sees it');
-    await choose(a, 'Photo', pngFile());
+    await choose(a, 'Photo HD', pngFile());
     await bubble(a, 'You', '📷 Photo', '(Sent|Delivered|Read)');
     await bubble(b, 'Alice', '📷 Photo');
     await b.getByRole('button', { name: 'Photo' }).first().waitFor({ timeout: T });
