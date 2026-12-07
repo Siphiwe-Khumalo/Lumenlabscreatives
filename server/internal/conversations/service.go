@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -24,6 +25,7 @@ import (
 	"pingo/server/internal/blobstore"
 	"pingo/server/internal/db"
 	"pingo/server/internal/identity"
+	"pingo/server/internal/transcode"
 )
 
 // Notifier delivers real-time events to all live connections of the given accounts.
@@ -38,6 +40,9 @@ type UserLookup interface {
 
 // Service implements conversation and messaging use cases.
 type Service struct {
+	ffmpeg          *transcode.FFmpeg // optional: video posters and low renditions
+	statusAccess    StatusAccess      // decides who may download status media (stories module)
+	bg              sync.WaitGroup    // background renditions (waited for in tests)
 	pool            *pgxpool.Pool
 	users           UserLookup
 	notify          Notifier
@@ -81,7 +86,7 @@ type Reaction struct {
 // through GET /v1/attachments/{id} (membership-checked).
 type AttachmentInfo struct {
 	ID         uuid.UUID `json:"id"`
-	Kind       string    `json:"kind"` // image | file | voice
+	Kind       string    `json:"kind"` // image | file | voice | video
 	Mime       string    `json:"mime"`
 	Filename   string    `json:"filename,omitempty"`
 	SizeBytes  int64     `json:"size_bytes"`
@@ -89,6 +94,14 @@ type AttachmentInfo struct {
 	Height     *int      `json:"height,omitempty"`
 	DurationMs *int      `json:"duration_ms,omitempty"`
 	HasPreview bool      `json:"has_preview"`
+	// Media quality (ADR-024): "hd" or "original". With "original", GET …/original returns the
+	// sender's file (location metadata removed, pixels/frames untouched).
+	Quality      string `json:"quality,omitempty"`
+	HasOriginal  bool   `json:"has_original,omitempty"`
+	OriginalMime string `json:"original_mime,omitempty"`
+	OriginalSize *int64 `json:"original_size_bytes,omitempty"`
+	HasLow       bool   `json:"has_low,omitempty"` // ≤ 480p rendition for slow networks (video)
+	Codec        string `json:"codec,omitempty"`
 }
 
 // ReplyRef is the quoted original of a reply.
@@ -193,7 +206,8 @@ func requireActive(ctx context.Context, q querier, convID, accountID uuid.UUID, 
 const msgCols = `m.conversation_id, m.seq, m.rev, m.client_msg_id, m.sender_account_id, m.msg_type, m.envelope, m.payload, m.created_at,
 	m.edited_at, m.deleted_at, m.deleted_by, m.reply_to_seq,
 	(r.seq IS NOT NULL), r.sender_account_id, r.payload, (r.deleted_at IS NOT NULL), ra.kind,
-	a.id, a.kind, a.mime, a.filename, a.size_bytes, a.width, a.height, a.duration_ms, (a.preview_key IS NOT NULL)`
+	a.id, a.kind, a.mime, a.filename, a.size_bytes, a.width, a.height, a.duration_ms, (a.preview_key IS NOT NULL),
+	a.quality, a.original_mime, COALESCE(a.original_size, a.size_bytes), (a.low_key IS NOT NULL), a.codec`
 
 // msgFrom joins the viewer's membership ($1 = viewer account id) so history before the
 // viewer joined is never returned, including inside reply previews. Callers must check
@@ -207,6 +221,23 @@ func msgFrom(where string) string {
 	WHERE m.seq >= me.joined_seq AND ` + where
 }
 
+// fillQuality sets the media-quality fields of an attachment read from the database.
+func fillQuality(a *AttachmentInfo, quality, origMime *string, origSize *int64, low bool, codec *string) {
+	if quality != nil {
+		a.Quality = *quality
+	}
+	if a.Quality == "original" {
+		a.HasOriginal, a.OriginalMime, a.OriginalSize = true, a.Mime, origSize
+		if origMime != nil {
+			a.OriginalMime = *origMime
+		}
+	}
+	a.HasLow = low
+	if codec != nil {
+		a.Codec = *codec
+	}
+}
+
 func scanMessage(row pgx.CollectableRow) (Message, error) {
 	var m Message
 	var sender, deletedBy, rSender, aID *uuid.UUID
@@ -216,10 +247,13 @@ func scanMessage(row pgx.CollectableRow) (Message, error) {
 	var raKind, aKind, aMime, aFilename *string
 	var aSize *int64
 	var aW, aH, aDur *int
-	var aPreview bool
+	var aPreview, aLow bool
+	var aQuality, aOrigMime, aCodec *string
+	var aOrigSize *int64
 	err := row.Scan(&m.ConversationID, &m.Seq, &m.Rev, &m.ClientMsgID, &sender, &m.Type, &m.Envelope, &m.Payload, &m.CreatedAt,
 		&m.EditedAt, &m.DeletedAt, &deletedBy, &replySeq, &rFound, &rSender, &rPayload, &rDeleted, &raKind,
-		&aID, &aKind, &aMime, &aFilename, &aSize, &aW, &aH, &aDur, &aPreview)
+		&aID, &aKind, &aMime, &aFilename, &aSize, &aW, &aH, &aDur, &aPreview,
+		&aQuality, &aOrigMime, &aOrigSize, &aLow, &aCodec)
 	if err != nil {
 		return m, err
 	}
@@ -247,6 +281,7 @@ func scanMessage(row pgx.CollectableRow) (Message, error) {
 		if aFilename != nil {
 			m.Attachment.Filename = *aFilename
 		}
+		fillQuality(m.Attachment, aQuality, aOrigMime, aOrigSize, aLow, aCodec)
 	}
 	m.Reactions = []Reaction{}
 	return m, nil
@@ -511,7 +546,7 @@ func parsePlain(payload []byte) (typ, text string, err error) {
 		if utf8.RuneCountInString(text) > maxTextRunes {
 			return "", "", apperr.TooLarge("Message is too long")
 		}
-	case "image", "file", "voice":
+	case "image", "file", "voice", "video":
 		if utf8.RuneCountInString(text) > maxCaptionRunes {
 			return "", "", apperr.TooLarge("Caption is too long")
 		}
@@ -824,6 +859,19 @@ func (s *Service) TypingAudience(ctx context.Context, accountID, convID uuid.UUI
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, `SELECT account_id FROM conversation_members WHERE conversation_id = $1 AND state = 'active' AND account_id <> $2`, convID, accountID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
+// Connections returns the accounts with which accountID has an accepted one-to-one chat
+// (both sides active). These are the user's "contacts" for status audiences (OD-21, ADR-016).
+func (s *Service) Connections(ctx context.Context, accountID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := s.pool.Query(ctx, `SELECT other.account_id FROM conversation_members me
+		JOIN conversations c ON c.id = me.conversation_id AND c.kind = 'direct'
+		JOIN conversation_members other ON other.conversation_id = c.id AND other.account_id <> me.account_id
+		WHERE me.account_id = $1 AND me.state = 'active' AND other.state = 'active'`, accountID)
 	if err != nil {
 		return nil, err
 	}

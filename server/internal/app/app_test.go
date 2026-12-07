@@ -36,6 +36,7 @@ var (
 	testPool *pgxpool.Pool
 	logBuf   = &syncBuffer{}
 	server   *httptest.Server
+	theApp   *app.App
 	testCfg  config.Config
 	mediaDir string
 )
@@ -102,6 +103,7 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	theApp = a
 	server = httptest.NewServer(a.Handler)
 	code := m.Run()
 	server.Close()

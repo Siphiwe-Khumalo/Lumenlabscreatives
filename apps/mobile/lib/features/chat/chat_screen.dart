@@ -8,6 +8,7 @@ import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import '../groups/conversation_avatar.dart';
+import '../../design_system/layout.dart';
 import '../groups/group_info_screen.dart';
 import 'chat_controller.dart';
 import 'chat_search_screen.dart';
@@ -17,9 +18,12 @@ import 'message_bubble.dart';
 const quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.conversation});
+  const ChatScreen({super.key, required this.conversation, this.embedded = false});
 
   final Conversation conversation;
+
+  /// Shown in the right pane of the wide layout (no back navigation; closing clears the pane).
+  final bool embedded;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -99,14 +103,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _openSearch() async {
-    final seq = await Navigator.of(context).push<int>(MaterialPageRoute(builder: (_) => ChatSearchScreen(controller: ctrl)));
+    final seq = await openPage<int>(context, (_) => ChatSearchScreen(controller: ctrl));
     if (seq != null) _jumpTo(seq);
   }
 
   void _openInfo() {
     final c = ctrl.conversation;
     if (!c.isGroup) return;
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => GroupInfoScreen(conversationId: c.id, initial: c)));
+    openPage<void>(context, (_) => GroupInfoScreen(conversationId: c.id, initial: c));
   }
 
   Future<void> _actions(ChatItem item) async {
@@ -332,21 +336,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ListView.builder(
                     controller: _scroll,
                     reverse: true,
-                    padding: EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, top + 64),
+                    padding: EdgeInsets.fromLTRB(widget.embedded ? Space.xxl : Space.m, Space.m, widget.embedded ? Space.xxl : Space.m, top + 52),
                     itemCount: rows.length + (ctrl.loadingOlder ? 1 : 0),
                     itemBuilder: (context, i) => i == rows.length
                         ? const Padding(padding: EdgeInsets.all(Space.l), child: Center(child: CircularProgressIndicator()))
                         : rows[i],
                   ),
                 Positioned(
-                  top: top,
-                  left: 0,
-                  right: 0,
-                  child: NoticeBanner(
-                    icon: Icons.lock_open_outlined,
-                    color: c.warning,
-                    text: 'Development build: messages are not end-to-end encrypted yet.',
-                  ),
+                  top: top + Space.s,
+                  left: Space.l,
+                  right: Space.l,
+                  child: const Center(child: EncryptionPill()),
                 ),
               ]),
             ),
@@ -361,7 +361,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ? () async {
                         await _s.api.leave(conv.id);
                         _s.conversations.remove(conv.id);
-                        if (context.mounted) Navigator.of(context).pop();
+                        if (widget.embedded) {
+                          _s.selectedChat.value = null;
+                        } else if (context.mounted) {
+                          Navigator.of(context).pop();
+                        }
                       }
                     : null,
               ),

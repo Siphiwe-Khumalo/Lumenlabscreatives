@@ -644,7 +644,7 @@ func TestAttachments(t *testing.T) {
 	if _, h, _ := b.download(t, "/v1/attachments/"+doc["id"].(string)); !strings.HasPrefix(h.Get("Content-Disposition"), "attachment;") {
 		t.Fatalf("documents must download as attachments: %q", h.Get("Content-Disposition"))
 	}
-	if st, _ := a.upload(t, id, "kind=image", make([]byte, 16<<20), nil); st != 413 {
+	if st, _ := a.upload(t, id, "kind=image", make([]byte, 50<<20+1), nil); st != 413 { // photos: 50 MiB limit (original quality)
 		t.Fatalf("oversized upload must be 413, got %d", st)
 	}
 	if st, _ := a.sendContent(id, map[string]any{"v": 1, "type": "voice"}, map[string]any{"attachment_id": doc["id"]}); st != 422 {

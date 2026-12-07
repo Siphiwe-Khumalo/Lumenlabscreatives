@@ -319,3 +319,22 @@ func (s *Service) SearchUsers(ctx context.Context, p auth.Principal, q string, l
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[PublicUser])
 }
+
+// UsersByID returns public profiles of active accounts (missing or deleted accounts are omitted).
+func (s *Service) UsersByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]PublicUser, error) {
+	out := map[uuid.UUID]PublicUser{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT a.id, COALESCE(u.display_form, ''), a.display_name, a.bio FROM accounts a
+		LEFT JOIN usernames u ON u.account_id = a.id AND u.state = 'active'
+		WHERE a.id = ANY($1) AND a.status = 'active'`, ids)
+	if err != nil {
+		return nil, err
+	}
+	users, err := pgx.CollectRows(rows, pgx.RowToStructByPos[PublicUser])
+	for _, u := range users {
+		out[u.ID] = u
+	}
+	return out, err
+}

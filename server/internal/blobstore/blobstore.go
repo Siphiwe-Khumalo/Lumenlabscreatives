@@ -20,6 +20,8 @@ import (
 // Store is the blob storage abstraction.
 type Store interface {
 	Put(key string, data []byte) error
+	// PutFile moves a finished local file (e.g. a staged upload) into the store.
+	PutFile(key, srcPath string) error
 	Open(key string) (ReadSeekCloser, error)
 	Delete(key string) error
 }
@@ -33,7 +35,7 @@ type ReadSeekCloser interface {
 // ErrNotFound is returned for missing blobs.
 var ErrNotFound = errors.New("blob not found")
 
-var keyRe = regexp.MustCompile(`^[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{32}(\.preview)?$`)
+var keyRe = regexp.MustCompile(`^[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{32}(\.preview|\.orig|\.low)?$`)
 
 // NewKey returns a random, unguessable storage key.
 func NewKey() string {
@@ -90,6 +92,51 @@ func (f *FS) Put(key string, data []byte) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), p)
+}
+
+// PutFile moves srcPath into the store (rename on the same filesystem, copy otherwise).
+func (f *FS) PutFile(key, srcPath string) error {
+	p, err := f.path(key)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	if err := os.Chmod(srcPath, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(srcPath, p); err == nil {
+		return nil
+	}
+	in, err := os.Open(srcPath)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp, err := os.CreateTemp(filepath.Dir(p), ".upload-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := io.Copy(tmp, in); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), p); err != nil {
+		return err
+	}
+	return os.Remove(srcPath)
+}
+
+// StagingDir is a private directory for uploads in progress (same filesystem as the store,
+// so finished uploads are moved into place without copying).
+func (f *FS) StagingDir() (string, error) {
+	d := filepath.Join(f.Root, "staging")
+	return d, os.MkdirAll(d, 0o700)
 }
 
 // Open opens a blob for reading.

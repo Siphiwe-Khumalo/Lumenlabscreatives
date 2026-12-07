@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 
+import 'brand.dart';
 import 'tokens.dart';
 
 /// Builds the light or dark theme from tokens (type scale: UI_DESIGN_SYSTEM §2).
@@ -34,7 +36,17 @@ ThemeData buildTheme(Brightness brightness) {
     useMaterial3: true,
     brightness: brightness,
     colorScheme: scheme,
-    scaffoldBackgroundColor: c.canvas,
+    // Scaffolds are transparent: every route paints AmbientBackground behind its glass chrome.
+    scaffoldBackgroundColor: Colors.transparent,
+    canvasColor: c.canvas,
+    pageTransitionsTheme: PageTransitionsTheme(builders: {
+      for (final p in TargetPlatform.values)
+        p: AmbientPageTransitions(p == TargetPlatform.iOS || p == TargetPlatform.macOS
+            ? const CupertinoPageTransitionsBuilder()
+            : const FadeForwardsPageTransitionsBuilder()),
+    }),
+    dialogTheme: DialogThemeData(backgroundColor: c.surface),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: c.surface, modalBackgroundColor: c.surface),
     textTheme: text,
     extensions: [c],
     splashFactory: InkSparkle.splashFactory,

@@ -15,6 +15,7 @@ dependencies:
   http: ^1.6.0
   image_picker: ^1.2.4
   material_ui: ^1.1.0
+  cupertino_ui: ^1.1.7 # already in the lockfile via material_ui; used for the iOS swipe-back page transition
   record: ^7.2.0
   uuid: ^4.6.0
   web_socket_channel: ^3.0.3

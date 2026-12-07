@@ -241,7 +241,14 @@ class _AuthScaffold extends StatelessWidget {
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(Space.xxl, 80, Space.xxl, Space.xxl),
-            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: child),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: GlassSurface(
+                borderRadius: BorderRadius.circular(Radii.sheet),
+                border: Border.all(color: context.colors.glassStroke),
+                child: Padding(padding: const EdgeInsets.all(Space.xxl), child: child),
+              ),
+            ),
           ),
         ),
       ),

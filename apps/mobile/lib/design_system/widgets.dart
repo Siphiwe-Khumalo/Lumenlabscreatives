@@ -81,18 +81,72 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final tt = Theme.of(context).textTheme;
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(Space.xxxl),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 48, color: context.colors.accent),
-          const SizedBox(height: Space.l),
-          Text(title, style: tt.titleLarge, textAlign: TextAlign.center),
-          const SizedBox(height: Space.s),
-          Text(body, style: tt.bodyMedium?.copyWith(color: context.colors.textSecondary), textAlign: TextAlign.center),
-          if (action != null) ...[const SizedBox(height: Space.xxl), action!],
-        ]),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: [c.accent.withValues(alpha: 0.22), c.accent.withValues(alpha: 0.06)]),
+                border: Border.all(color: c.accent.withValues(alpha: 0.25)),
+              ),
+              child: Icon(icon, size: 38, color: c.accent),
+            ),
+            const SizedBox(height: Space.xl),
+            Text(title, style: tt.titleLarge, textAlign: TextAlign.center),
+            const SizedBox(height: Space.s),
+            Text(body, style: tt.bodyMedium?.copyWith(color: c.textSecondary), textAlign: TextAlign.center),
+            if (action != null) ...[
+              const SizedBox(height: Space.xxl),
+              ConstrainedBox(constraints: const BoxConstraints(maxWidth: 240), child: action),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// The always-visible honesty notice for the interim build: messages are not end-to-end
+/// encrypted yet (ADR-021). Compact, but never hidden or dismissible.
+class EncryptionPill extends StatelessWidget {
+  const EncryptionPill({super.key});
+
+  static const message = 'Development build: messages are not end-to-end encrypted yet.';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Tooltip(
+      message: 'Pingo is in development. Until end-to-end encryption ships, the server can read messages and media.',
+      child: Semantics(
+        container: true,
+        label: message,
+        excludeSemantics: true,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: 6),
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(c.warning.withValues(alpha: 0.10), c.surface).withValues(alpha: 0.92),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: c.warning.withValues(alpha: 0.35)),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.lock_open_rounded, size: 14, color: c.warning),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text('Development build · not end-to-end encrypted yet',
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.warning, fontWeight: FontWeight.w500)),
+            ),
+          ]),
+        ),
       ),
     );
   }

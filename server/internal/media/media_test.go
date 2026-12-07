@@ -37,7 +37,7 @@ func TestProcessImageRejectsBombsAndFakes(t *testing.T) {
 		t.Fatalf("png: %v", err)
 	}
 	pv, _, _ := image.DecodeConfig(bytes.NewReader(img.Preview))
-	if pv.Width != 640 || pv.Height != 320 {
+	if pv.Width != 960 || pv.Height != 480 {
 		t.Fatalf("preview size %dx%d", pv.Width, pv.Height)
 	}
 }

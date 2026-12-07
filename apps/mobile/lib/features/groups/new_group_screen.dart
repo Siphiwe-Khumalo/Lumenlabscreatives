@@ -5,7 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/models.dart';
 import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
-import '../chat/chat_screen.dart';
+import '../home/navigation.dart';
 import 'people_picker.dart';
 
 class NewGroupScreen extends StatefulWidget {
@@ -31,7 +31,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
       final conv = await s.api.createGroup(_title.text.trim(), [for (final p in _selected) p.username]);
       s.conversations.upsert(conv);
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => ChatScreen(conversation: conv)));
+      openChat(context, conv);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {

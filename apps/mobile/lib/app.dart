@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'core/api_client.dart';
 import 'core/attachment_cache.dart';
 import 'core/auth_controller.dart';
+import 'core/models.dart';
 import 'core/realtime_client.dart';
 import 'design_system/theme.dart';
 import 'features/auth/welcome_screen.dart';
 import 'features/conversations/conversations_controller.dart';
-import 'features/conversations/conversations_screen.dart';
+import 'features/home/home_shell.dart';
 
 /// Dependencies shared by the widget tree (simple constructor injection; no DI framework).
 class AppScope extends InheritedWidget {
@@ -34,6 +35,9 @@ class AppServices {
   late final ConversationsController conversations;
   late final cache = AttachmentCache(api);
   final themeMode = ValueNotifier(ThemeMode.system);
+
+  /// The conversation shown in the right pane on wide screens.
+  final selectedChat = ValueNotifier<Conversation?>(null);
 }
 
 class PingoApp extends StatefulWidget {
@@ -63,6 +67,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
     } else if (s.auth.status == AuthStatus.signedOut) {
       s.realtime.stop();
       s.conversations.items = [];
+      s.selectedChat.value = null;
     }
   }
 
@@ -95,7 +100,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
             builder: (context, _) => switch (s.auth.status) {
               AuthStatus.loading => const Scaffold(body: Center(child: CircularProgressIndicator())),
               AuthStatus.signedOut => const WelcomeScreen(),
-              AuthStatus.signedIn => const ConversationsScreen(),
+              AuthStatus.signedIn => const HomeShell(),
             },
           ),
         ),

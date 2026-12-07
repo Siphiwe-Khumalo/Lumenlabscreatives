@@ -8,7 +8,8 @@ import '../../core/models.dart';
 import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
-import '../chat/chat_screen.dart';
+import '../../design_system/layout.dart';
+import '../home/navigation.dart';
 
 /// Find people by username (discovery is by username only — no suggestions or rankings).
 class NewChatScreen extends StatefulWidget {
@@ -86,7 +87,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
               leading: Avatar(name: u.displayName, seed: u.id),
               title: Text(u.displayName),
               subtitle: Text('@${u.username}'),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => UserProfileScreen(user: u))),
+              onTap: () => openPage<void>(context, (_) => UserProfileScreen(user: u)),
             ),
         ],
       ),
@@ -114,8 +115,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       final conv = await s.api.openDirect(widget.user.username);
       s.conversations.upsert(conv);
       if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute<void>(builder: (_) => ChatScreen(conversation: conv)), (r) => r.isFirst);
+      openChat(context, conv);
     } on ApiException catch (e) {
       setState(() => _error = e.message);
     } finally {

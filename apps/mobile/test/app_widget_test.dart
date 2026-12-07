@@ -30,7 +30,7 @@ void main() {
     await tester.tap(find.byKey(const Key('register.submit')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Chats'), findsOneWidget);
+    expect(find.byKey(const Key('home.filter')), findsOneWidget);
     expect(find.text('No conversations yet'), findsOneWidget);
     await services.realtime.stop();
   });

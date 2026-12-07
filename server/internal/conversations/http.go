@@ -1,7 +1,6 @@
 package conversations
 
 import (
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -36,6 +35,40 @@ func pathUUID(r *http.Request, name string, notFound error) (uuid.UUID, error) {
 		return uuid.Nil, notFound
 	}
 	return id, nil
+}
+
+// uploadParams reads the single-request upload parameters.
+func uploadParams(r *http.Request) (UploadInput, error) {
+	q := r.URL.Query()
+	in := UploadInput{Kind: q.Get("kind"), Purpose: q.Get("purpose"), Quality: q.Get("quality")}
+	var err error
+	if in.Filename, err = url.PathUnescape(r.Header.Get("X-Pingo-Filename")); err != nil {
+		return in, apperr.Invalid("invalid_filename", "Invalid file name")
+	}
+	if d := r.Header.Get("X-Pingo-Duration-Ms"); d != "" {
+		in.DurationMs, _ = strconv.Atoi(d)
+	}
+	return in, nil
+}
+
+func extFor(mime string) string {
+	switch mime {
+	case "image/jpeg":
+		return ".jpg"
+	case "image/png":
+		return ".png"
+	case "image/webp":
+		return ".webp"
+	case "image/gif":
+		return ".gif"
+	case "video/mp4":
+		return ".mp4"
+	case "video/quicktime":
+		return ".mov"
+	case "video/webm":
+		return ".webm"
+	}
+	return ""
 }
 
 func pathSeq(r *http.Request) (int64, error) {
@@ -347,46 +380,103 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator, rateLimits bo
 		return http.StatusOK, map[string]any{"messages": ms}, err
 	}))
 
-	// Upload: raw request body; ?kind=image|file|voice[&purpose=avatar];
-	// X-Pingo-Filename (percent-encoded) for documents; X-Pingo-Duration-Ms for voice notes.
+	// Upload in one request: raw body; ?kind=image|video|file|voice[&purpose=avatar|status][&quality=hd|original];
+	// X-Pingo-Filename (percent-encoded) for documents; X-Pingo-Duration-Ms for voice notes and
+	// WebM videos. Files larger than SingleRequestMax must use resumable sessions (/v1/uploads).
+	single := func(r *http.Request, p auth.Principal, convID *uuid.UUID) (int, any, error) {
+		if err := limited(uploadLimit, p); err != nil {
+			return 0, nil, err
+		}
+		in, err := uploadParams(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		if err := s.checkUploadTarget(r.Context(), p, convID, &in); err != nil {
+			return 0, nil, err
+		}
+		limit := min(s.MaxUploadFor(in.Kind), SingleRequestMax)
+		if r.ContentLength > limit {
+			return 0, nil, apperr.TooLarge("The file is too large for a single request; use a resumable upload")
+		}
+		if in.StagedPath, err = s.StageFrom(r.Body, limit); err != nil {
+			return 0, nil, err
+		}
+		info, err := s.Upload(r.Context(), p, convID, in)
+		return http.StatusCreated, info, err
+	}
 	mux.HandleFunc("POST /v1/conversations/{id}/attachments", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
 		id, err := conv(r)
 		if err != nil {
 			return 0, nil, err
 		}
+		return single(r, p, &id)
+	}))
+	mux.HandleFunc("POST /v1/attachments", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
+		return single(r, p, nil) // purpose=status: media for a status update
+	}))
+
+	// Resumable uploads (ADR-024).
+	sessionID := func(r *http.Request) (uuid.UUID, error) { return pathUUID(r, "id", errSessionNotFound) }
+	mux.HandleFunc("POST /v1/uploads", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
 		if err := limited(uploadLimit, p); err != nil {
 			return 0, nil, err
 		}
-		in := UploadInput{Kind: r.URL.Query().Get("kind"), Purpose: r.URL.Query().Get("purpose")}
-		if in.Filename, err = url.PathUnescape(r.Header.Get("X-Pingo-Filename")); err != nil {
-			return 0, nil, apperr.Invalid("invalid_filename", "Invalid file name")
+		var in struct {
+			ConversationID *uuid.UUID `json:"conversation_id"`
+			Kind           string     `json:"kind"`
+			Purpose        string     `json:"purpose"`
+			Quality        string     `json:"quality"`
+			Filename       string     `json:"filename"`
+			DurationMs     int        `json:"duration_ms"`
+			SizeBytes      int64      `json:"size_bytes"`
 		}
-		if d := r.Header.Get("X-Pingo-Duration-Ms"); d != "" {
-			in.DurationMs, _ = strconv.Atoi(d)
+		if err := httpx.Decode(nil, r, &in); err != nil {
+			return 0, nil, err
 		}
-		limit := int64(s.MaxUploadFor(in.Kind))
-		if r.ContentLength > limit {
-			return 0, nil, apperr.TooLarge("The file is too large")
-		}
-		in.Data, err = io.ReadAll(io.LimitReader(r.Body, limit+1))
+		us, err := s.CreateUploadSession(r.Context(), p, in.ConversationID, UploadInput{Kind: in.Kind, Purpose: in.Purpose,
+			Quality: in.Quality, Filename: in.Filename, DurationMs: in.DurationMs}, in.SizeBytes)
+		return http.StatusCreated, us, err
+	}))
+	mux.HandleFunc("GET /v1/uploads/{id}", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
+		id, err := sessionID(r)
 		if err != nil {
-			return 0, nil, apperr.BadRequest("Upload was interrupted")
+			return 0, nil, err
 		}
-		if int64(len(in.Data)) > limit {
-			return 0, nil, apperr.TooLarge("The file is too large")
+		us, err := s.UploadSessionState(r.Context(), p, id)
+		return http.StatusOK, us, err
+	}))
+	mux.HandleFunc("PUT /v1/uploads/{id}", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
+		id, err := sessionID(r)
+		if err != nil {
+			return 0, nil, err
 		}
-		info, err := s.Upload(r.Context(), p, id, in)
+		offset, err := strconv.ParseInt(r.Header.Get("Upload-Offset"), 10, 64)
+		if err != nil || offset < 0 {
+			return 0, nil, apperr.BadRequest("Upload-Offset header is required")
+		}
+		if r.ContentLength > MaxChunkBytes {
+			return 0, nil, apperr.TooLarge("Chunk too large")
+		}
+		us, err := s.PutUploadChunk(r.Context(), p, id, offset, r.Body)
+		return http.StatusOK, us, err
+	}))
+	mux.HandleFunc("POST /v1/uploads/{id}/complete", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
+		id, err := sessionID(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		info, err := s.CompleteUploadSession(r.Context(), p, id)
 		return http.StatusCreated, info, err
 	}))
 
-	download := func(preview bool) http.HandlerFunc {
+	download := func(v Variant) http.HandlerFunc {
 		return auth.Require(a, func(w http.ResponseWriter, r *http.Request, p auth.Principal) {
 			id, err := pathUUID(r, "id", errAttachmentNotFound)
 			if err != nil {
 				httpx.Error(w, r, err)
 				return
 			}
-			d, err := s.OpenAttachment(r.Context(), p, id, preview)
+			d, err := s.OpenAttachment(r.Context(), p, id, v)
 			if err != nil {
 				httpx.Error(w, r, err)
 				return
@@ -397,14 +487,20 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator, rateLimits bo
 			h.Set("X-Content-Type-Options", "nosniff")
 			h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 			h.Set("Cache-Control", "private, max-age=86400")
-			if d.Kind == "file" && !preview {
-				h.Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(d.Filename))
+			if (d.Kind == "file" && v == VariantDelivery) || v == VariantOriginal {
+				name := d.Filename
+				if name == "" {
+					name = "pingo-" + id.String()[:8] + extFor(d.Mime)
+				}
+				h.Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
 			} else {
 				h.Set("Content-Disposition", "inline")
 			}
-			http.ServeContent(w, r, "", d.CreatedAt, d.Body)
+			http.ServeContent(w, r, "", d.CreatedAt, d.Body) // supports Range (video streaming, resumable downloads)
 		})
 	}
-	mux.HandleFunc("GET /v1/attachments/{id}", download(false))
-	mux.HandleFunc("GET /v1/attachments/{id}/preview", download(true))
+	mux.HandleFunc("GET /v1/attachments/{id}", download(VariantDelivery))
+	mux.HandleFunc("GET /v1/attachments/{id}/preview", download(VariantPreview))
+	mux.HandleFunc("GET /v1/attachments/{id}/original", download(VariantOriginal))
+	mux.HandleFunc("GET /v1/attachments/{id}/low", download(VariantLow))
 }

@@ -29,7 +29,8 @@ type Config struct {
 	TrustProxy      bool   // honour X-Forwarded-For for client IPs (only behind a trusted LB)
 	RateLimits      bool   // per-IP/per-device rate limiting (must be true outside local/test)
 	MediaDir        string // filesystem blob store for attachments (never PostgreSQL)
-	MaxUploadBytes  int    // per-attachment upload limit
+	MaxUploadBytes  int    // per-document upload limit (photos/videos have their own limits)
+	FFmpeg          string // "auto" (find on PATH), "off", or a path: optional video posters/renditions
 }
 
 // Load reads configuration using getenv (os.Getenv in production; a map in tests).
@@ -72,6 +73,7 @@ func Load(getenv func(string) string) (Config, error) {
 		RateLimits:      get("PINGO_RATE_LIMIT_ENABLED", "true") == "true",
 		MediaDir:        get("PINGO_MEDIA_DIR", ""),
 		MaxUploadBytes:  num("PINGO_MAX_UPLOAD_BYTES", 25*1024*1024),
+		FFmpeg:          get("PINGO_FFMPEG", "auto"),
 	}
 	if c.MediaDir == "" {
 		if c.Env == "local" || c.Env == "test" {

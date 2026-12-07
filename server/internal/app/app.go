@@ -15,6 +15,8 @@ import (
 	"pingo/server/internal/httpx"
 	"pingo/server/internal/identity"
 	"pingo/server/internal/realtime"
+	"pingo/server/internal/stories"
+	"pingo/server/internal/transcode"
 )
 
 // Version is set at build time via -ldflags.
@@ -25,6 +27,7 @@ type App struct {
 	Handler  http.Handler
 	Identity *identity.Service
 	Convs    *conversations.Service
+	Stories  *stories.Service
 	Hub      *realtime.Hub
 	logger   *slog.Logger
 }
@@ -41,6 +44,13 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	}, cfg.PepperVersion, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
 	convs := conversations.NewService(pool, ids, hub, blobs, cfg.MaxMessageBytes, cfg.MaxUploadBytes)
 	hub.EnableTyping(convs)
+	ff := transcode.New(cfg.FFmpeg)
+	convs.EnableTranscoding(ff)
+	if ff.Available() {
+		logger.Info("ffmpeg found: video posters and low renditions enabled")
+	}
+	sts := stories.NewService(pool, convs, convs, ids, hub)
+	convs.SetStatusAccess(sts)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -57,22 +67,31 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	})
 	ids.Routes(mux, cfg.TrustProxy, cfg.RateLimits)
 	convs.Routes(mux, ids, cfg.RateLimits)
+	sts.Routes(mux, ids, cfg.RateLimits)
 	mux.HandleFunc("GET /v1/ws", hub.Handler(ids, cfg.AllowedOrigins))
 
 	h := httpx.CORS(mux, cfg.AllowedOrigins)
 	h = httpx.Middleware(h, logger)
-	return &App{Handler: h, Identity: ids, Convs: convs, Hub: hub, logger: logger}, nil
+	return &App{Handler: h, Identity: ids, Convs: convs, Stories: sts, Hub: hub, logger: logger}, nil
 }
 
-// RunMaintenance performs periodic housekeeping (abandoned uploads) until ctx ends.
+// RunMaintenance performs periodic housekeeping until ctx ends: expired statuses are purged
+// within 5 minutes of expiry (FR-STO-02); abandoned uploads hourly.
 func (a *App) RunMaintenance(ctx context.Context) {
-	t := time.NewTicker(time.Hour)
+	t := time.NewTicker(5 * time.Minute)
 	defer t.Stop()
-	for {
-		if n, err := a.Convs.CleanupOrphans(ctx); err != nil {
-			a.logger.Error("maintenance: cleanup attachments", "err", err)
+	for i := 0; ; i++ {
+		if n, err := a.Stories.PurgeExpired(ctx); err != nil {
+			a.logger.Error("maintenance: purge statuses", "err", err)
 		} else if n > 0 {
-			a.logger.Info("maintenance: removed abandoned attachments", "count", n)
+			a.logger.Info("maintenance: purged expired statuses", "count", n)
+		}
+		if i%12 == 0 {
+			if n, err := a.Convs.CleanupOrphans(ctx); err != nil {
+				a.logger.Error("maintenance: cleanup attachments", "err", err)
+			} else if n > 0 {
+				a.logger.Info("maintenance: removed abandoned uploads", "count", n)
+			}
 		}
 		select {
 		case <-ctx.Done():

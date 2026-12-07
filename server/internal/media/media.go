@@ -1,8 +1,9 @@
 // Package media validates uploaded attachments by their content (never by the client's
 // claimed type or file name) and produces image previews.
 //
-// Images are fully decoded and re-encoded, which strips EXIF/GPS and other metadata and
-// rejects files that only look like images. Documents are restricted to an allowlist of
+// Images are fully decoded (rejecting files that only look like images). Metadata such as
+// EXIF/GPS is removed losslessly (strip.go); pixels are re-encoded only when an HD
+// delivery copy must be smaller than the source or needs rotating (ADR-024). Documents are restricted to an allowlist of
 // formats checked by structure. Voice notes are checked by container signature.
 package media
 
@@ -36,23 +37,38 @@ var (
 )
 
 const (
-	maxPixels     = 40_000_000 // decode limit (≈160 MB RGBA) — guards against decompression bombs
+	maxPixels     = 52_000_000 // decode limit (≈208 MB RGBA; 50 MP phone cameras) — guards against decompression bombs
 	maxSide       = 12_000
-	previewSide   = 640
-	jpegQuality   = 88
-	previewQualty = 78
+	HDMaxSide     = 4096 // HD delivery copy: long edge (ADR-024)
+	previewSide   = 960  // in-chat preview: sharp on 3x screens at bubble size
+	jpegQuality   = 92
+	previewQualty = 80
 )
 
-// Image is a validated, metadata-free image plus a JPEG preview.
+// Image is a validated image: the HD delivery copy, an optional original, and a preview.
+// All variants are free of location/device metadata.
 type Image struct {
-	Data          []byte
+	Data          []byte // HD delivery copy
 	Mime, Ext     string
-	Width, Height int
+	Width, Height int  // of the delivery copy, as displayed
+	Lossless      bool // Data is the source pixels unchanged (metadata removed only)
 	Preview       []byte
+	// Original is set in original-quality mode when it differs from Data: the uploaded file
+	// with metadata removed losslessly (pixels identical to what the user picked).
+	Original     []byte
+	OriginalMime string
 }
 
-// ProcessImage validates and re-encodes an image (JPEG, PNG, GIF, WebP).
-func ProcessImage(data []byte) (*Image, error) {
+// ProcessImage validates an image and returns its HD delivery copy and preview.
+func ProcessImage(data []byte) (*Image, error) { return ProcessImageQuality(data, false) }
+
+// ProcessImageQuality validates an image (JPEG, PNG, GIF, WebP) and produces the HD delivery
+// copy and preview; with original=true it also keeps the metadata-stripped original.
+//
+// The delivery copy is the source itself (losslessly stripped) whenever it is already within
+// HD limits and needs no rotation; otherwise it is rotated/downscaled and encoded at high
+// quality. Compression is never applied just to save bytes.
+func ProcessImageQuality(data []byte, original bool) (*Image, error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, ErrUnsupported
@@ -67,45 +83,81 @@ func ProcessImage(data []byte) (*Image, error) {
 	if err != nil {
 		return nil, ErrCorrupt
 	}
-	out := &Image{}
-	var buf bytes.Buffer
+	var stripped []byte
+	var mime, ext string
+	orientation := 1
 	switch format {
 	case "jpeg":
-		img = Orient(toNRGBA(img), exifOrientation(data))
-		if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: jpegQuality}); err != nil {
-			return nil, err
-		}
-		out.Mime, out.Ext = "image/jpeg", ".jpg"
+		orientation = exifOrientation(data)
+		stripped, err = StripJPEG(data)
+		mime, ext = "image/jpeg", ".jpg"
 	case "png":
-		if err := png.Encode(&buf, img); err != nil {
-			return nil, err
-		}
-		out.Mime, out.Ext = "image/png", ".png"
+		stripped, err = StripPNG(data)
+		mime, ext = "image/png", ".png"
+	case "webp":
+		stripped, err = StripWebP(data)
+		mime, ext = "image/webp", ".webp"
 	case "gif":
-		// Keep the original bytes so animation survives; the whole file was decoded above.
+		// Keep the bytes so animation survives; validate every frame decodes.
 		if _, err := gif.DecodeAll(bytes.NewReader(data)); err != nil {
 			return nil, ErrCorrupt
 		}
-		buf.Write(data)
-		out.Mime, out.Ext = "image/gif", ".gif"
-	case "webp":
-		if isOpaque(img) {
-			err = jpeg.Encode(&buf, img, &jpeg.Options{Quality: jpegQuality})
-			out.Mime, out.Ext = "image/jpeg", ".jpg"
-		} else {
-			err = png.Encode(&buf, img)
+		stripped, mime, ext = data, "image/gif", ".gif"
+	default:
+		return nil, ErrUnsupported
+	}
+	if err != nil {
+		return nil, err
+	}
+	if c2, f2, err := image.DecodeConfig(bytes.NewReader(stripped)); err != nil || f2 != format || c2 != cfg {
+		return nil, ErrCorrupt
+	}
+
+	upright := image.Image(img)
+	if orientation > 1 {
+		upright = Orient(toNRGBA(img), orientation)
+	}
+	b := upright.Bounds()
+	out := &Image{}
+	long := max(b.Dx(), b.Dy())
+	if format == "gif" || (long <= HDMaxSide && orientation <= 1) {
+		out.Data, out.Mime, out.Ext, out.Lossless = stripped, mime, ext, true
+		out.Width, out.Height = b.Dx(), b.Dy()
+	} else {
+		hd := upright
+		if long > HDMaxSide {
+			hd = scale(upright, HDMaxSide)
+		}
+		var buf bytes.Buffer
+		if format == "png" && !isOpaque(img) {
+			err = png.Encode(&buf, hd)
 			out.Mime, out.Ext = "image/png", ".png"
+		} else {
+			err = jpeg.Encode(&buf, hd, &jpeg.Options{Quality: jpegQuality})
+			out.Mime, out.Ext = "image/jpeg", ".jpg"
 		}
 		if err != nil {
 			return nil, err
 		}
-	default:
-		return nil, ErrUnsupported
+		hb := hd.Bounds()
+		out.Data, out.Width, out.Height = buf.Bytes(), hb.Dx(), hb.Dy()
 	}
-	b := img.Bounds()
-	out.Data, out.Width, out.Height = buf.Bytes(), b.Dx(), b.Dy()
-	out.Preview, err = Preview(img)
+	if original && !bytes.Equal(stripped, out.Data) {
+		out.Original, out.OriginalMime = stripped, mime
+	}
+	out.Preview, err = Preview(upright)
 	return out, err
+}
+
+// scale resizes img so its long edge is side (high-quality Catmull-Rom).
+func scale(img image.Image, side int) image.Image {
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	f := float64(side) / float64(max(w, h))
+	tw, th := max(1, int(float64(w)*f+0.5)), max(1, int(float64(h)*f+0.5))
+	dst := image.NewNRGBA(image.Rect(0, 0, tw, th))
+	draw.CatmullRom.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
+	return dst
 }
 
 // Preview renders a JPEG no larger than previewSide on its longest side, flattened onto white.

@@ -73,7 +73,6 @@ async function register(page, u) {
   // Wait for the debounced availability check before submitting.
   await waitForSnapshot(page, /find you Available/);
   await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByText('Chats').first().waitFor({ timeout: T });
   await page.getByText('Connected').waitFor({ timeout: T });
 }
 
@@ -168,7 +167,7 @@ function pngFile() {
 
     step('history persists: Bob reloads the page, stays signed in, and sees both messages');
     await b.reload();
-    await b.getByText('Chats').first().waitFor({ timeout: 30000 });
+    await b.getByText('Connected').first().waitFor({ timeout: 30000 });
     await b.getByRole('button', { name: new RegExp(`^${alice.name}\\.`) }).click();
     await bubble(b, 'They', hello);
     await bubble(b, 'You', reply);
