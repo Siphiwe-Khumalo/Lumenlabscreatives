@@ -1,0 +1,5 @@
+# Copy to android/key.properties (git-ignored). Keep the keystore + passwords backed up offline.
+storeFile=../pingo-release.jks
+storePassword=CHANGE_ME
+keyAlias=pingo
+keyPassword=CHANGE_ME
