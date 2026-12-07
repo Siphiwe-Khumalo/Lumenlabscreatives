@@ -8,6 +8,7 @@ import '../../core/models.dart';
 import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import 'chat_controller.dart';
+import '../studio/sticker_panel.dart';
 import 'voice_recorder.dart';
 
 const maxImageBytes = 50 * 1024 * 1024;
@@ -248,6 +249,13 @@ class _ComposerState extends State<Composer> {
             tooltip: 'Attach',
             icon: const Icon(Icons.add_circle_outline),
             onPressed: disabled ? null : _attachMenu,
+          ),
+        if (ctrl.editing == null)
+          IconButton(
+            key: const Key('chat.stickers'),
+            tooltip: 'Stickers and GIFs',
+            icon: const Icon(Icons.emoji_emotions_outlined),
+            onPressed: disabled ? null : () => showStickerPanel(context, ctrl),
           ),
         Expanded(
           child: TextField(

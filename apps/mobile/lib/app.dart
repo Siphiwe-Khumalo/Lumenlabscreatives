@@ -75,6 +75,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     s.auth.addListener(_onAuth);
     Avatar.loadPhoto = (id) => s.cache.get(id, preview: true);
+    ChatWallpaper.loadCustom = (id) => s.cache.get(id);
     s.appearance.load();
     s.auth.init();
   }

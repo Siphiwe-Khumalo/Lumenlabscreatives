@@ -347,6 +347,30 @@ class ChatController extends ChangeNotifier {
 
   /// Retrying reuses the same client_msg_id (and the already-uploaded attachment), so the
   /// server never stores a duplicate.
+  /// Sends a Studio sticker/GIF (copied into this chat server-side).
+  Future<String?> sendStudioItem(String itemId) async {
+    try {
+      final m = await api.sendStudioItem(conversation.id, itemId, _uuid.v7());
+      _merge([m]);
+      _notify();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  /// Shares a sticker pack or a creation (theme/wallpaper/sticker) into this chat.
+  Future<String?> shareStudio({String? packId, String? itemId}) async {
+    try {
+      final m = await api.shareStudio(conversation.id, _uuid.v7(), packId: packId, itemId: itemId);
+      _merge([m]);
+      _notify();
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
   Future<void> retry(ChatItem item) async {
     item.state = item.pending != null && item.pending!.uploaded == null ? DeliveryState.uploading : DeliveryState.sending;
     _notify();

@@ -5,6 +5,8 @@ import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import 'chat_controller.dart';
 import 'media_widgets.dart';
+import '../studio/studio_screen.dart' show SharePreviewScreen;
+import '../studio/studio_widgets.dart' show StickerView;
 import 'video_widgets.dart';
 
 /// Ticks colour for "read" on the outgoing bubble (distinct from delivered, not colour-only:
@@ -141,6 +143,10 @@ class MessageBubble extends StatelessWidget {
           children.add(VideoBubbleContent(attachment: att, localBytes: local?.bytes, progress: local?.progress, maxWidth: maxW - 24));
         case 'file':
           children.add(FileBubbleContent(attachment: att, pendingName: local?.filename, pendingSize: local?.bytes.length, foreground: fg));
+        case 'sticker' || 'gif':
+          if (att != null) children.add(StickerView(attachment: att, sound: content.sound, size: 160));
+        case 'pack' || 'creation':
+          children.add(_SharedCard(content: content, foreground: fg));
         case 'voice':
           children.add(
             VoiceNotePlayer(attachment: att, localBytes: local?.bytes, durationMs: att?.durationMs ?? local?.durationMs ?? 0, foreground: fg),
@@ -154,7 +160,7 @@ class MessageBubble extends StatelessWidget {
             child: Text(text, style: tt.bodyLarge?.copyWith(color: fg)),
           ),
         );
-      } else if (!content.isAttachment) {
+      } else if (!content.isAttachment && content.type != 'pack' && content.type != 'creation') {
         children.add(
           Text(
             content.preview,
@@ -201,7 +207,9 @@ class MessageBubble extends StatelessWidget {
         6,
       ),
       decoration: BoxDecoration(
-        color: highlighted ? Color.alphaBlend(c.accent.withValues(alpha: 0.22), mine ? c.bubbleOut : c.bubbleIn) : (mine ? c.bubbleOut : c.bubbleIn),
+        color: content.isSticker && !deleted && !highlighted
+            ? (mine ? c.bubbleOut : c.bubbleIn).withValues(alpha: 0.0)
+            : highlighted ? Color.alphaBlend(c.accent.withValues(alpha: 0.22), mine ? c.bubbleOut : c.bubbleIn) : (mine ? c.bubbleOut : c.bubbleIn),
         borderRadius: BorderRadius.only(
           topLeft: mine ? r : near,
           topRight: mine ? near : r,
@@ -209,7 +217,7 @@ class MessageBubble extends StatelessWidget {
           bottomRight: mine ? tail : r,
         ),
         border: highlighted ? Border.all(color: c.accent, width: 2) : null,
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: dark ? 0.22 : 0.06), blurRadius: 6, offset: const Offset(0, 2))],
+        boxShadow: content.isSticker && !deleted ? null : [BoxShadow(color: Colors.black.withValues(alpha: dark ? 0.22 : 0.06), blurRadius: 6, offset: const Offset(0, 2))],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: children),
     );
@@ -439,6 +447,39 @@ class DateSeparator extends StatelessWidget {
               style: Theme.of(context).textTheme.labelLarge?.copyWith(color: context.colors.textSecondary, fontWeight: FontWeight.w600)),
         ),
       ),
+    );
+  }
+}
+
+/// A shared Studio pack or creation, with a button to preview and save it.
+class _SharedCard extends StatelessWidget {
+  const _SharedCard({required this.content, required this.foreground});
+
+  final MessageContent content;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    final pack = content.type == 'pack';
+    final ref = content.ref;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 200),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(pack ? Icons.collections_bookmark_outlined : Icons.palette_outlined, color: foreground),
+          const SizedBox(width: 8),
+          Flexible(child: Text(content.text ?? '', style: tt.titleSmall?.copyWith(color: foreground))),
+        ]),
+        Text(pack ? 'Sticker pack' : 'Shared from Pingo Studio', style: tt.bodySmall?.copyWith(color: foreground.withValues(alpha: 0.8))),
+        const SizedBox(height: 6),
+        if (ref != null)
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(foregroundColor: foreground, side: BorderSide(color: foreground.withValues(alpha: 0.5))),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SharePreviewScreen(shareId: ref))),
+            child: const Text('View'),
+          ),
+      ]),
     );
   }
 }

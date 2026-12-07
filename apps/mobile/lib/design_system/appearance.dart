@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -35,15 +36,41 @@ AccentOption accentById(String? id) => accentOptions.firstWhere((a) => a.id == i
 /// (white text) and five bright ones (dark text); all ≥ 4.5:1 (tools/check_contrast.py).
 @immutable
 class ChatThemePreset {
-  const ChatThemePreset(this.id, this.name, this.bubble, this.onBubble, {required this.dark});
+  const ChatThemePreset(this.id, this.name, this.bubble, this.onBubble, {required this.dark, this.canvas});
 
   final String id, name;
   final Color bubble, onBubble;
   final bool dark;
 
+  /// Custom (Studio) themes choose their own chat background.
+  final Color? canvas;
+
   /// Chat background tinted with the theme colour.
-  Color background(Color canvas, Brightness b) => Color.alphaBlend(bubble.withValues(alpha: b == Brightness.dark ? 0.10 : 0.08), canvas);
+  Color background(Color canvas, Brightness b) =>
+      this.canvas ?? Color.alphaBlend(bubble.withValues(alpha: b == Brightness.dark ? 0.10 : 0.08), canvas);
+
+  /// A user-made theme: readable text colour picked from the bubble's luminance.
+  factory ChatThemePreset.custom(String id, String name, Color bubble, Color canvas) {
+    final dark = bubble.computeLuminance() < 0.4;
+    return ChatThemePreset(id, name, bubble, dark ? Colors.white : const Color(0xFF1B1C1E), dark: dark, canvas: canvas);
+  }
 }
+
+/// Studio themes known on this device (persisted with the appearance settings), id `custom:<item id>`.
+final Map<String, ChatThemePreset> customChatThemes = {};
+
+/// Studio wallpapers known on this device (`color:#…` / `custom:<attachment id>`).
+final List<String> customWallpapers = [];
+
+Color? parseHex(String? s) {
+  if (s == null) return null;
+  final h = s.replaceAll('#', '').trim();
+  if (h.length != 6) return null;
+  final v = int.tryParse(h, radix: 16);
+  return v == null ? null : Color(0xFF000000 | v);
+}
+
+String toHex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
 const chatThemePresets = [
   ChatThemePreset('midnight', 'Midnight', Color(0xFF1F2A44), Colors.white, dark: true),
@@ -59,6 +86,7 @@ const chatThemePresets = [
 ];
 
 ChatThemePreset? chatThemeById(String? id) {
+  if (id != null && customChatThemes.containsKey(id)) return customChatThemes[id];
   for (final t in chatThemePresets) {
     if (t.id == id) return t;
   }
@@ -123,6 +151,14 @@ class AppearanceController extends ChangeNotifier {
       bubble = (j['bubble'] as String?) ?? bubble;
       wallpaper = (j['wallpaper'] as String?) ?? wallpaper;
       chatTheme = j['chat_theme'] as String?;
+      customWallpapers
+        ..clear()
+        ..addAll([for (final w in (j['custom_wallpapers'] as List? ?? const [])) if (isCustomWallpaper(w as String)) w]);
+      for (final e in ((j['custom_themes'] as Map?) ?? {}).entries) {
+        final v = e.value as Map;
+        final b = parseHex(v['bubble'] as String?), c = parseHex(v['canvas'] as String?);
+        if (b != null && c != null) customChatThemes[e.key as String] = ChatThemePreset.custom(e.key as String, (v['name'] as String?) ?? 'Custom', b, c);
+      }
       chats
         ..clear()
         ..addAll({for (final e in ((j['chats'] as Map?) ?? {}).entries) e.key as String: ChatLook.fromJson(e.value as Map<String, dynamic>)});
@@ -142,6 +178,10 @@ class AppearanceController extends ChangeNotifier {
             'wallpaper': wallpaper,
             'chat_theme': ?chatTheme,
             'chats': {for (final e in chats.entries) e.key: e.value.toJson()},
+            'custom_wallpapers': customWallpapers,
+            'custom_themes': {
+              for (final t in customChatThemes.values) t.id: {'name': t.name, 'bubble': toHex(t.bubble), 'canvas': toHex(t.canvas!)}
+            },
           }));
     } catch (_) {}
   }
@@ -151,6 +191,19 @@ class AppearanceController extends ChangeNotifier {
   void setBubble(String id) => (bubble = id, _save());
   void setWallpaper(String id) => (wallpaper = id, _save());
   void setChatTheme(String? id) => (chatTheme = id, _save());
+
+  void addCustomWallpaper(String id) {
+    customWallpapers
+      ..remove(id)
+      ..insert(0, id);
+    _save();
+  }
+
+  /// Registers a Studio theme on this device (so it can be selected and survives restarts).
+  void addCustomTheme(String itemId, String name, Color bubble, Color canvas) {
+    customChatThemes['custom:$itemId'] = ChatThemePreset.custom('custom:$itemId', name.isEmpty ? 'Custom' : name, bubble, canvas);
+    _save();
+  }
   void setChatLook(String conversationId, ChatLook? look) {
     if (look == null || (look.accent == null && look.wallpaper == null && look.theme == null)) {
       chats.remove(conversationId);
@@ -186,6 +239,9 @@ List<String> photoWallpapers([String? category]) => [
     ];
 
 bool isPhotoWallpaper(String? id) => id != null && id.startsWith('photo:');
+
+/// Studio wallpapers: `color:#RRGGBB` (solid) or `custom:<attachment id>` (the user's own photo).
+bool isCustomWallpaper(String? id) => id != null && (id.startsWith('color:') || id.startsWith('custom:'));
 String photoWallpaperAsset(String id) => 'assets/wallpapers/${id.substring(6)}.jpg';
 
 /// A chat background: a bundled photo (with a soft scrim so bubbles stay readable) or a pattern.
@@ -196,9 +252,23 @@ class ChatWallpaper extends StatelessWidget {
   final Color base;
   final bool thumbnail;
 
+  /// Loads the user's own wallpaper photos (set once by the app).
+  static Future<Uint8List> Function(String attachmentId)? loadCustom;
+
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    if (id.startsWith('color:')) return ColoredBox(color: parseHex(id.substring(6)) ?? base);
+    if (id.startsWith('custom:')) {
+      final load = loadCustom;
+      if (load == null) return ColoredBox(color: base);
+      return FutureBuilder<Uint8List>(
+        future: load(id.substring(7)),
+        builder: (_, snap) => snap.hasData
+            ? Image.memory(snap.data!, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: thumbnail ? 200 : null)
+            : ColoredBox(color: base),
+      );
+    }
     if (!isPhotoWallpaper(id)) return CustomPaint(painter: WallpaperPainter(id, dark, base));
     final dpr = MediaQuery.devicePixelRatioOf(context);
     return Stack(fit: StackFit.expand, children: [
@@ -371,6 +441,18 @@ class ChatThemePicker extends StatelessWidget {
       Text('Bright', style: tt.labelMedium),
       const SizedBox(height: 6),
       row(false),
+      if (customChatThemes.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        Text('My themes', style: tt.labelMedium),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final p in customChatThemes.values)
+            Column(mainAxisSize: MainAxisSize.min, children: [
+              AccentSwatch(color: p.bubble, size: 44, label: 'Chat theme ${p.name}', selected: selected == p.id, onTap: () => onPick(p.id)),
+              Text(p.name, style: tt.bodySmall),
+            ]),
+        ]),
+      ],
       TextButton(onPressed: selected == null ? null : () => onPick(null), child: const Text('No theme (use bubble colour)')),
     ]);
   }

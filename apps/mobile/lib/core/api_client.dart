@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
+import 'studio_models.dart';
 import 'session_store.dart';
 
 /// An API error (RFC 9457 problem document) or a network failure (status 0).
@@ -420,4 +421,53 @@ class ApiClient {
         url: Uri.parse('$baseUrl/v1/attachments/$attachmentId${variant != null ? '/$variant' : ''}'),
         headers: {'Authorization': 'Bearer ${session?.accessToken ?? ''}'},
       );
+
+  // --- Pingo Studio ---
+
+  Future<StudioLibrary> studio() async => StudioLibrary.fromJson(await _send('GET', '/v1/studio') as Map<String, dynamic>);
+
+  /// Uploads Studio media (image/GIF or video); the server strips metadata. Not yet in the library.
+  Future<AttachmentInfo> uploadStudio(Uint8List bytes, {required String kind}) async {
+    final res = await _raw('POST', '/v1/attachments?kind=$kind&purpose=studio', bytes: bytes);
+    return AttachmentInfo.fromJson(jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
+  }
+
+  Future<StudioItem> createStudioItem({required String kind, String name = '', String? attachmentId, Map<String, dynamic>? data}) async =>
+      StudioItem.fromJson(await _send('POST', '/v1/studio/items', body: {'kind': kind, 'name': name, 'attachment_id': ?attachmentId, 'data': ?data})
+          as Map<String, dynamic>);
+
+  Future<StudioItem> createClip({required String attachmentId, required int startMs, required int endMs, double volume = 1, required String format, String name = ''}) async =>
+      StudioItem.fromJson(await _send('POST', '/v1/studio/clips',
+          body: {'attachment_id': attachmentId, 'start_ms': startMs, 'end_ms': endMs, 'volume': volume, 'format': format, 'name': name}) as Map<String, dynamic>);
+
+  Future<void> updateStudioItem(String id, {String? name, bool? favourite}) =>
+      _send('PATCH', '/v1/studio/items/$id', body: {'name': ?name, 'favourite': ?favourite});
+
+  Future<void> deleteStudioItem(String id) => _send('DELETE', '/v1/studio/items/$id');
+
+  Future<StickerPack> createPack(String name) async => StickerPack.fromJson(await _send('POST', '/v1/studio/packs', body: {'name': name}) as Map<String, dynamic>);
+
+  Future<void> updatePack(String id, {String? name, String? iconItemId}) => _send('PATCH', '/v1/studio/packs/$id', body: {'name': ?name, 'icon_item_id': ?iconItemId});
+
+  Future<void> deletePack(String id) => _send('DELETE', '/v1/studio/packs/$id');
+
+  Future<void> setPackItem(String packId, String itemId, bool add) => _send(add ? 'PUT' : 'DELETE', '/v1/studio/packs/$packId/items/$itemId');
+
+  Future<Message> sendStudioItem(String conversationId, String itemId, String clientMsgId) async => Message.fromJson(
+      await _send('POST', '/v1/studio/send', body: {'conversation_id': conversationId, 'item_id': itemId, 'client_msg_id': clientMsgId}) as Map<String, dynamic>);
+
+  Future<Message> shareStudio(String conversationId, String clientMsgId, {String? packId, String? itemId}) async => Message.fromJson(await _send('POST', '/v1/studio/share',
+      body: {'conversation_id': conversationId, 'client_msg_id': clientMsgId, 'pack_id': ?packId, 'item_id': ?itemId}) as Map<String, dynamic>);
+
+  Future<List<SharePreview>> studioShared() async =>
+      [for (final s in ((await _send('GET', '/v1/studio/shared')) as Map)['shares'] as List) SharePreview.fromJson(s as Map<String, dynamic>)];
+
+  Future<SharePreview> studioShare(String id) async => SharePreview.fromJson(await _send('GET', '/v1/studio/shares/$id') as Map<String, dynamic>);
+
+  Future<SharePreview> saveStudioShare(String id) async => SharePreview.fromJson(await _send('POST', '/v1/studio/shares/$id/save') as Map<String, dynamic>);
+
+  Future<List<ExternalGif>> searchGifs(String q) async =>
+      [for (final g in ((await _send('GET', '/v1/gifs/search?q=${Uri.encodeQueryComponent(q)}')) as Map)['gifs'] as List) ExternalGif.fromJson(g as Map<String, dynamic>)];
+
+  Future<StudioItem> importGif(String id) async => StudioItem.fromJson(await _send('POST', '/v1/gifs/import', body: {'id': id}) as Map<String, dynamic>);
 }

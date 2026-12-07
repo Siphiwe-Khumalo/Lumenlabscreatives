@@ -92,11 +92,18 @@ class Member {
 class MessageContent {
   const MessageContent.text(this.text, {this.statusRef})
       : type = 'text',
-        system = null;
+        system = null,
+        meta = null;
   const MessageContent.attachment(this.type, {this.text})
       : system = null,
-        statusRef = null;
-  const MessageContent._(this.type, this.text, [this.system, this.statusRef]);
+        statusRef = null,
+        meta = null;
+  const MessageContent._(this.type, this.text, [this.system, this.statusRef, this.meta]);
+
+  /// Studio content fields: sticker/gif {sound}, pack/creation {ref (share id), kind}.
+  final Map<String, dynamic>? meta;
+  bool get sound => meta?['sound'] == true;
+  String? get ref => meta?['ref'] as String?;
 
   final String type;
   final String? text;
@@ -108,6 +115,7 @@ class MessageContent {
   final Map<String, dynamic>? system;
 
   static const _known = {'text', 'image', 'file', 'voice', 'video'};
+  static const _studio = {'sticker', 'gif', 'pack', 'creation'};
 
   List<int> encode() => utf8.encode(jsonEncode({'v': 1, 'type': type, 'text': ?text, 'status': ?statusRef}));
 
@@ -119,6 +127,7 @@ class MessageContent {
       if (j['v'] != 1) return MessageContent._(type, null);
       if (type == 'system') return MessageContent._('system', null, j);
       if (type == 'text' && j['text'] is! String) return const MessageContent._('unreadable', null);
+      if (_studio.contains(type)) return MessageContent._(type, j['text'] as String?, null, null, j);
       if (_known.contains(type)) {
         final ref = j['status'];
         return MessageContent._(type, j['text'] as String?, null, ref is Map<String, dynamic> ? ref : null);
@@ -129,7 +138,8 @@ class MessageContent {
     }
   }
 
-  bool get isAttachment => type == 'image' || type == 'file' || type == 'voice' || type == 'video';
+  bool get isAttachment => type == 'image' || type == 'file' || type == 'voice' || type == 'video' || type == 'sticker' || type == 'gif';
+  bool get isSticker => type == 'sticker' || type == 'gif';
 
   /// One-line preview for lists and reply quotes.
   String get preview => switch (type) {
@@ -138,6 +148,10 @@ class MessageContent {
         'file' => (text?.isNotEmpty ?? false) ? '📄 $text' : '📄 Document',
         'voice' => '🎤 Voice message',
         'video' => (text?.isNotEmpty ?? false) ? '🎬 $text' : '🎬 Video',
+        'sticker' => sound ? '🔊 Sticker with sound' : '🙂 Sticker',
+        'gif' => 'GIF',
+        'pack' => '🗂 Sticker pack: ${text ?? ''}',
+        'creation' => '🎨 ${text ?? 'Creation'}',
         'deleted' => 'Message deleted',
         'system' => 'Group update',
         'unreadable' => 'Message could not be read',

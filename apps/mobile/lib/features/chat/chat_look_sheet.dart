@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/studio_models.dart';
 import '../../design_system/appearance.dart';
+import '../studio/studio_screen.dart';
+import '../studio/studio_widgets.dart';
 import '../../design_system/tokens.dart';
 
 /// Per-conversation colour and wallpaper (visible only to you).
@@ -59,6 +62,12 @@ class _ChatLookSheet extends StatelessWidget {
                 onPick: (w) => a.setChatLook(conversationId, ChatLook(accent: look.accent, wallpaper: w, theme: look.theme)),
               ),
               const SizedBox(height: Space.l),
+              OutlinedButton.icon(
+                key: const Key('look.studio'),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => CreationsPickerForChat(conversationId: conversationId))),
+                icon: const Icon(Icons.auto_awesome_rounded),
+                label: const Text('My themes & wallpapers from Studio'),
+              ),
               TextButton.icon(
                 onPressed: () => a.setChatLook(conversationId, null),
                 icon: const Icon(Icons.restart_alt_rounded),
@@ -145,6 +154,17 @@ class _WallpaperPickerState extends State<WallpaperPicker> {
           for (final w in wallpaperOptions) _tile(context, w, w == 'none' ? 'Plain' : '${w[0].toUpperCase()}${w.substring(1)}'),
         ]),
       ),
+      if (customWallpapers.isNotEmpty) ...[
+        const SizedBox(height: Space.s),
+        Text('My wallpapers', style: tt.bodySmall),
+        const SizedBox(height: Space.xs),
+        SizedBox(
+          height: 120,
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final (i, w) in customWallpapers.indexed) _tile(context, w, 'Mine ${i + 1}'),
+          ]),
+        ),
+      ],
       const SizedBox(height: Space.s),
       Text('Photos', style: tt.bodySmall),
       const SizedBox(height: Space.xs),
@@ -162,5 +182,41 @@ class _WallpaperPickerState extends State<WallpaperPicker> {
       ),
       Text('Photos from Unsplash (Unsplash License).', style: tt.bodySmall),
     ]);
+  }
+}
+
+/// Studio shortcut from a chat: apply one of my themes/wallpapers here, or create a new one.
+class CreationsPickerForChat extends StatelessWidget {
+  const CreationsPickerForChat({super.key, required this.conversationId});
+
+  final String conversationId;
+
+  @override
+  Widget build(BuildContext context) {
+    final studio = StudioController.of(context);
+    studio.ensure();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Studio designs'), actions: [
+        TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StudioScreen())), child: const Text('Open Studio')),
+      ]),
+      body: ListenableBuilder(
+        listenable: studio,
+        builder: (context, _) {
+          final items = (studio.library?.items ?? const <StudioItem>[]).where((i) => i.kind == 'theme' || i.kind == 'wallpaper').toList();
+          return ListView(padding: const EdgeInsets.all(Space.xl), children: [
+            Row(children: [
+              Expanded(child: OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ThemeCreatorScreen())), child: const Text('New theme'))),
+              const SizedBox(width: Space.m),
+              Expanded(child: OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WallpaperCreatorScreen())), child: const Text('New wallpaper'))),
+            ]),
+            const SizedBox(height: Space.l),
+            if (items.isEmpty) const Text('You haven’t made any themes or wallpapers yet.'),
+            Wrap(spacing: Space.m, runSpacing: Space.m, children: [
+              for (final i in items) StudioItemTile(item: i, onTap: () => showItemActions(context, i, conversationId: conversationId)),
+            ]),
+          ]);
+        },
+      ),
+    );
   }
 }

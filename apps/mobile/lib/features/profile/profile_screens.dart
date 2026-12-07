@@ -9,6 +9,7 @@ import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import 'avatar_picker.dart';
+import '../studio/studio_screen.dart';
 import '../../design_system/appearance.dart';
 import '../../design_system/layout.dart';
 import '../chat/chat_look_sheet.dart';
@@ -281,6 +282,17 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                 const SizedBox(height: Space.l),
                 FilledButton(key: const Key('me.save'), onPressed: _busy ? null : _save, child: const Text('Save profile')),
                 const SizedBox(height: Space.xxxl),
+                Card(
+                  child: ListTile(
+                    key: const Key('me.studio'),
+                    leading: Icon(Icons.auto_awesome_rounded, color: c.accent),
+                    title: const Text('Pingo Studio'),
+                    subtitle: const Text('Stickers, GIFs, themes and wallpapers'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StudioScreen())),
+                  ),
+                ),
+                const SizedBox(height: Space.xl),
                 Text('Appearance', style: tt.titleMedium),
                 const SizedBox(height: Space.s),
                 ListenableBuilder(
