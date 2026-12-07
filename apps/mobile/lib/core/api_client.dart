@@ -470,4 +470,16 @@ class ApiClient {
       [for (final g in ((await _send('GET', '/v1/gifs/search?q=${Uri.encodeQueryComponent(q)}')) as Map)['gifs'] as List) ExternalGif.fromJson(g as Map<String, dynamic>)];
 
   Future<StudioItem> importGif(String id) async => StudioItem.fromJson(await _send('POST', '/v1/gifs/import', body: {'id': id}) as Map<String, dynamic>);
+
+  // --- Calls (signalling only; media is WebRTC) ---
+
+  Future<Map<String, dynamic>> startCall(String conversationId, {required bool video}) async =>
+      await _send('POST', '/v1/calls', body: {'conversation_id': conversationId, 'video': video}) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> acceptCall(String id) async => await _send('POST', '/v1/calls/$id/accept') as Map<String, dynamic>;
+  Future<Map<String, dynamic>> declineCall(String id) async => await _send('POST', '/v1/calls/$id/decline') as Map<String, dynamic>;
+  Future<Map<String, dynamic>> endCall(String id, {String? reason}) async =>
+      await _send('POST', '/v1/calls/$id/end${reason == null ? '' : '?reason=$reason'}') as Map<String, dynamic>;
+  Future<void> callSignal(String id, String kind, Map<String, dynamic> data) => _send('POST', '/v1/calls/$id/signal', body: {'kind': kind, 'data': data});
+  Future<Map<String, dynamic>> callIceServers() async => await _send('GET', '/v1/calls/ice-servers') as Map<String, dynamic>;
+  Future<Map<String, dynamic>> activeCall() async => await _send('GET', '/v1/calls/active') as Map<String, dynamic>;
 }

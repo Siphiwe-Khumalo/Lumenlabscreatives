@@ -9,6 +9,8 @@ import 'core/presence_controller.dart';
 import 'core/realtime_client.dart';
 import 'design_system/theme.dart';
 import 'design_system/widgets.dart';
+import 'features/calls/call_controller.dart';
+import 'features/calls/call_screen.dart';
 import 'features/auth/welcome_screen.dart';
 import 'features/conversations/conversations_controller.dart';
 import 'features/home/home_shell.dart';
@@ -33,6 +35,17 @@ class AppServices {
     conversations = ConversationsController(api, this.realtime);
     status = StatusController(api, this.realtime);
     presence = PresenceController(api, this.realtime);
+    calls = CallController(
+      signalling: ApiCallSignalling(api),
+      events: this.realtime.events,
+      myAccount: () => api.session?.accountId ?? '',
+      myDevice: () => api.session?.deviceId ?? '',
+    )..peerNameFor = (conv, account) {
+        for (final c in conversations.items) {
+          if (c.id == conv) return c.member(account)?.displayName;
+        }
+        return null;
+      };
     var contacts = 0;
     conversations.addListener(() {
       final n = conversations.items.where((c) => !c.isGroup && c.members.every((m) => m.state == 'active')).length;
@@ -49,6 +62,7 @@ class AppServices {
   late final ConversationsController conversations;
   late final StatusController status;
   late final PresenceController presence;
+  late final CallController calls;
   late final cache = AttachmentCache(api);
   /// Theme mode, accent, bubble colour, wallpaper and per-chat looks (user's choice).
   final appearance = AppearanceController();
@@ -95,7 +109,10 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) s.realtime.nudge();
+    if (state == AppLifecycleState.resumed) {
+      s.realtime.nudge();
+      s.calls.nudge();
+    }
   }
 
   @override
@@ -117,6 +134,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
           theme: buildTheme(Brightness.light, accent: s.appearance.accentOption, bubble: s.appearance.bubbleOption),
           darkTheme: buildTheme(Brightness.dark, accent: s.appearance.accentOption, bubble: s.appearance.bubbleOption),
           themeMode: s.appearance.mode,
+          builder: (context, child) => Stack(children: [?child, Positioned.fill(child: CallOverlay(ctrl: s.calls))]),
           home: ListenableBuilder(
             listenable: s.auth,
             builder: (context, _) => switch (s.auth.status) {

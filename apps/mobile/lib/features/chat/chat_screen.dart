@@ -427,6 +427,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     icon: Icon(Icons.search_rounded, color: c.textPrimary),
                     onPressed: _openSearch,
                   ),
+                  if (!conv.isGroup && conv.myState == 'active') ...[
+                    IconButton(
+                      key: const Key('chat.voiceCall'),
+                      tooltip: 'Voice call',
+                      icon: Icon(Icons.call_outlined, color: c.textPrimary),
+                      onPressed: () => _s.calls.start(conv.id, conv.displayTitle(ctrl.me), video: false),
+                    ),
+                    IconButton(
+                      key: const Key('chat.videoCall'),
+                      tooltip: 'Video call',
+                      icon: Icon(Icons.videocam_outlined, color: c.textPrimary),
+                      onPressed: () => _s.calls.start(conv.id, conv.displayTitle(ctrl.me), video: true),
+                    ),
+                  ],
                   IconButton(
                     key: const Key('chat.look'),
                     tooltip: 'Chat theme and wallpaper',

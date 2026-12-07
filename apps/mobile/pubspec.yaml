@@ -21,6 +21,7 @@ dependencies:
   web_socket_channel: ^3.0.3
   video_player: ^2.14.1
   web: ^1.1.0 # already in the lockfile; used to play authenticated videos via blob URLs in the web build
+  flutter_webrtc: ^1.7.0
 
 dev_dependencies:
   flutter_test:

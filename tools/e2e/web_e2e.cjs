@@ -46,6 +46,7 @@ async function newUser(browser, colorScheme) {
   await ctx.grantPermissions(['microphone'], { origin: APP });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log(`  [pageerror] ${e.message}`));
+  page.on('console', (m) => { if (/call /.test(m.text())) console.log('  [console] ' + m.text()); });
   await page.goto(APP);
   await page.getByRole('button', { name: 'Create account' }).waitFor({ timeout: 30000 });
   return page;
