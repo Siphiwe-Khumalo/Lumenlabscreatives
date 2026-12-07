@@ -5,6 +5,8 @@ services:
     name: pingo
     runtime: docker
     plan: free
+    region: frankfurt
+    branch: pingo
     dockerfilePath: deploy/render/Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
