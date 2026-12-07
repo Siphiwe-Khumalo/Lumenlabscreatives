@@ -8,7 +8,9 @@ import '../../core/models.dart';
 import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
+import '../../design_system/appearance.dart';
 import '../../design_system/layout.dart';
+import '../chat/chat_look_sheet.dart';
 import '../home/navigation.dart';
 
 /// Find people by username (discovery is by username only — no suggestions or rankings).
@@ -252,17 +254,43 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                 const SizedBox(height: Space.xxxl),
                 Text('Appearance', style: tt.titleMedium),
                 const SizedBox(height: Space.s),
-                ValueListenableBuilder<ThemeMode>(
-                  valueListenable: s.themeMode,
-                  builder: (_, mode, _) => SegmentedButton<ThemeMode>(
-                    segments: const [
-                      ButtonSegment(value: ThemeMode.system, label: Text('System')),
-                      ButtonSegment(value: ThemeMode.light, label: Text('Light')),
-                      ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
-                    ],
-                    selected: {mode},
-                    onSelectionChanged: (v) => s.themeMode.value = v.first,
-                  ),
+                ListenableBuilder(
+                  listenable: s.appearance,
+                  builder: (context, _) {
+                    final ap = s.appearance;
+                    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      SegmentedButton<ThemeMode>(
+                        segments: const [
+                          ButtonSegment(value: ThemeMode.system, label: Text('System')),
+                          ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+                          ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                        ],
+                        selected: {ap.mode},
+                        onSelectionChanged: (v) => ap.setMode(v.first),
+                      ),
+                      const SizedBox(height: Space.l),
+                      Text('Accent colour', style: tt.labelLarge),
+                      const SizedBox(height: Space.s),
+                      Wrap(spacing: Space.s, runSpacing: Space.s, children: [
+                        for (final o in accentOptions)
+                          AccentSwatch(color: o.light, label: 'Accent ${o.name}', selected: ap.accent == o.id, onTap: () => ap.setAccent(o.id)),
+                      ]),
+                      const SizedBox(height: Space.l),
+                      Text('My message bubbles', style: tt.labelLarge),
+                      const SizedBox(height: Space.s),
+                      Wrap(spacing: Space.s, runSpacing: Space.s, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                        ChoiceChip(label: const Text('Match accent'), selected: ap.bubble == 'accent', onSelected: (_) => ap.setBubble('accent')),
+                        for (final o in accentOptions)
+                          AccentSwatch(color: o.light, size: 36, label: 'Bubbles ${o.name}', selected: ap.bubble == o.id, onTap: () => ap.setBubble(o.id)),
+                      ]),
+                      const SizedBox(height: Space.l),
+                      Text('Chat wallpaper', style: tt.labelLarge),
+                      const SizedBox(height: Space.s),
+                      WallpaperPicker(selected: ap.wallpaper, onPick: ap.setWallpaper),
+                      Text('Change a single chat’s colour from the palette button in that chat.', style: tt.bodySmall),
+                      TextButton.icon(onPressed: ap.reset, icon: const Icon(Icons.restart_alt_rounded), label: const Text('Reset appearance')),
+                    ]);
+                  },
                 ),
                 ValueListenableBuilder<bool>(
                   valueListenable: GlassSurface.reduceTransparency,

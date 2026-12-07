@@ -422,11 +422,5 @@ class StatusViewer {
 }
 
 /// Backgrounds for text statuses (index sent to the server, 0–15).
-const statusBackgrounds = [
-  [0xFF6E4FFA, 0xFF3A24A8],
-  [0xFFFF6FAE, 0xFFB5338A],
-  [0xFFFFB45E, 0xFFE0567A],
-  [0xFF2FB5A9, 0xFF1D6E8C],
-  [0xFF3C8DD9, 0xFF2A1C7A],
-  [0xFF1F1B2E, 0xFF3A3352],
-];
+/// Solid, muted backgrounds for text statuses (white text ≥ 4.5:1 on each).
+const statusBackgrounds = [0xFF2F6690, 0xFF3F6E5B, 0xFFA5523A, 0xFF7A4E8C, 0xFF44546A, 0xFFA8476B, 0xFF0B7470, 0xFF3A3A3C];

@@ -1,0 +1,210 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// A refined accent colour with light- and dark-theme tones (contrast-checked by
+/// tools/check_contrast.py: on-colour text ≥ 4.5:1 on both).
+@immutable
+class AccentOption {
+  const AccentOption(this.id, this.name, this.light, this.dark, this.onDark);
+
+  final String id, name;
+  final Color light, dark; // the accent in each theme
+  final Color onDark; // text/icons on the dark-theme accent (white on the light one)
+
+  Color tone(Brightness b) => b == Brightness.dark ? dark : light;
+  Color onTone(Brightness b) => b == Brightness.dark ? onDark : Colors.white;
+}
+
+/// Tasteful defaults; users pick any of them for the app, their bubbles or a single chat.
+const accentOptions = [
+  AccentOption('ocean', 'Ocean', Color(0xFF2F6690), Color(0xFF9CC4E4), Color(0xFF0B1E2C)),
+  AccentOption('sage', 'Sage', Color(0xFF3F6E5B), Color(0xFF9CCBB5), Color(0xFF0F2119)),
+  AccentOption('terracotta', 'Terracotta', Color(0xFFA5523A), Color(0xFFF0A98F), Color(0xFF2B120A)),
+  AccentOption('plum', 'Plum', Color(0xFF7A4E8C), Color(0xFFCDB0DA), Color(0xFF24132C)),
+  AccentOption('slate', 'Slate', Color(0xFF44546A), Color(0xFFB4C0D0), Color(0xFF141A22)),
+  AccentOption('rose', 'Rose', Color(0xFFA8476B), Color(0xFFF0A8C2), Color(0xFF2C0F1B)),
+  AccentOption('teal', 'Teal', Color(0xFF0B7470), Color(0xFF5CC8BE), Color(0xFF06201E)),
+  AccentOption('graphite', 'Graphite', Color(0xFF3A3A3C), Color(0xFFD1D1D6), Color(0xFF1C1C1E)),
+];
+
+AccentOption accentById(String? id) => accentOptions.firstWhere((a) => a.id == id, orElse: () => accentOptions.first);
+
+/// Chat wallpapers: drawn in neutral, low-contrast tones (never compete with bubbles).
+const wallpaperOptions = ['none', 'dots', 'grid', 'lines', 'sand', 'mist', 'meadow', 'blush'];
+
+/// Per-conversation look; null fields fall back to the global choice.
+@immutable
+class ChatLook {
+  const ChatLook({this.accent, this.wallpaper});
+
+  final String? accent, wallpaper;
+
+  Map<String, dynamic> toJson() => {'accent': ?accent, 'wallpaper': ?wallpaper};
+  factory ChatLook.fromJson(Map<String, dynamic> j) => ChatLook(accent: j['accent'] as String?, wallpaper: j['wallpaper'] as String?);
+}
+
+/// The user's appearance choices. Stored on this device (encrypted storage); cross-device sync
+/// arrives with encrypted settings sync in Phase 5 (ADR-025).
+class AppearanceController extends ChangeNotifier {
+  AppearanceController({FlutterSecureStorage? storage}) : _store = storage ?? const FlutterSecureStorage();
+
+  final FlutterSecureStorage _store;
+  static const _key = 'pingo.appearance.v1';
+
+  ThemeMode mode = ThemeMode.system;
+  String accent = accentOptions.first.id;
+
+  /// Bubble colour for my messages: "accent" (follows the accent) or another accent id.
+  String bubble = 'accent';
+  String wallpaper = 'dots';
+  final Map<String, ChatLook> chats = {};
+
+  AccentOption get accentOption => accentById(accent);
+  AccentOption get bubbleOption => bubble == 'accent' ? accentOption : accentById(bubble);
+
+  ChatLook lookFor(String conversationId) => chats[conversationId] ?? const ChatLook();
+  AccentOption chatAccent(String conversationId) {
+    final id = chats[conversationId]?.accent;
+    return id == null ? bubbleOption : accentById(id);
+  }
+
+  String chatWallpaper(String conversationId) => chats[conversationId]?.wallpaper ?? wallpaper;
+
+  Future<void> load() async {
+    try {
+      final raw = await _store.read(key: _key);
+      if (raw == null) return;
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      mode = ThemeMode.values.firstWhere((m) => m.name == j['mode'], orElse: () => ThemeMode.system);
+      accent = (j['accent'] as String?) ?? accent;
+      bubble = (j['bubble'] as String?) ?? bubble;
+      wallpaper = (j['wallpaper'] as String?) ?? wallpaper;
+      chats
+        ..clear()
+        ..addAll({for (final e in ((j['chats'] as Map?) ?? {}).entries) e.key as String: ChatLook.fromJson(e.value as Map<String, dynamic>)});
+      notifyListeners();
+    } catch (_) {/* unreadable settings: keep defaults */}
+  }
+
+  Future<void> _save() async {
+    notifyListeners();
+    try {
+      await _store.write(
+          key: _key,
+          value: jsonEncode({
+            'mode': mode.name,
+            'accent': accent,
+            'bubble': bubble,
+            'wallpaper': wallpaper,
+            'chats': {for (final e in chats.entries) e.key: e.value.toJson()},
+          }));
+    } catch (_) {}
+  }
+
+  void setMode(ThemeMode m) => (mode = m, _save());
+  void setAccent(String id) => (accent = id, _save());
+  void setBubble(String id) => (bubble = id, _save());
+  void setWallpaper(String id) => (wallpaper = id, _save());
+  void setChatLook(String conversationId, ChatLook? look) {
+    if (look == null || (look.accent == null && look.wallpaper == null)) {
+      chats.remove(conversationId);
+    } else {
+      chats[conversationId] = look;
+    }
+    _save();
+  }
+
+  void reset() {
+    mode = ThemeMode.system;
+    accent = accentOptions.first.id;
+    bubble = 'accent';
+    wallpaper = 'dots';
+    chats.clear();
+    _save();
+  }
+}
+
+/// Paints a chat wallpaper: neutral tones, low contrast, no gradients.
+class WallpaperPainter extends CustomPainter {
+  WallpaperPainter(this.kind, this.dark, this.base);
+
+  final String kind;
+  final bool dark;
+  final Color base;
+
+  static Color tint(String kind, bool dark, Color base) => switch (kind) {
+        'sand' => dark ? const Color(0xFF1C1A17) : const Color(0xFFF4EFE6),
+        'mist' => dark ? const Color(0xFF15191D) : const Color(0xFFEEF2F5),
+        'meadow' => dark ? const Color(0xFF151A17) : const Color(0xFFEEF3EE),
+        'blush' => dark ? const Color(0xFF1C1719) : const Color(0xFFF6EFF0),
+        _ => base,
+      };
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = tint(kind, dark, base));
+    final ink = Paint()
+      ..color = (dark ? Colors.white : Colors.black).withValues(alpha: dark ? 0.045 : 0.05)
+      ..strokeWidth = 1;
+    switch (kind) {
+      case 'dots':
+        for (double y = 12; y < size.height; y += 22) {
+          for (double x = (y ~/ 22).isEven ? 12 : 23; x < size.width; x += 22) {
+            canvas.drawCircle(Offset(x, y), 1.4, ink);
+          }
+        }
+      case 'grid':
+        for (double x = 0; x < size.width; x += 28) {
+          canvas.drawLine(Offset(x, 0), Offset(x, size.height), ink);
+        }
+        for (double y = 0; y < size.height; y += 28) {
+          canvas.drawLine(Offset(0, y), Offset(size.width, y), ink);
+        }
+      case 'lines':
+        for (double d = -size.height; d < size.width; d += 26) {
+          canvas.drawLine(Offset(d, size.height), Offset(d + size.height, 0), ink);
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(WallpaperPainter old) => old.kind != kind || old.dark != dark || old.base != base;
+}
+
+/// Swatch used in pickers.
+class AccentSwatch extends StatelessWidget {
+  const AccentSwatch({super.key, required this.color, required this.selected, required this.onTap, required this.label, this.size = 44});
+
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+  final String label;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final ring = Theme.of(context).colorScheme.onSurface;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: size,
+          height: size,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: selected ? ring : Colors.transparent, width: 2)),
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            child: selected ? Icon(Icons.check_rounded, size: size * 0.42, color: Colors.white) : null,
+          ),
+        ),
+      ),
+    );
+  }
+}

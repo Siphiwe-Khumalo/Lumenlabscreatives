@@ -41,7 +41,7 @@ class VideoBubbleContent extends StatelessWidget {
               if (a != null && a.hasPreview)
                 AttachmentImage(attachment: a)
               else
-                const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF2A1C7A), Color(0xFF5B3FE6)]))),
+                const ColoredBox(color: Color(0xFF2A2C30)),
               Center(
                 child: progress != null && a == null
                     ? ValueListenableBuilder<double>(
@@ -186,7 +186,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     onPressed: () => v.isPlaying ? c.pause() : c.play(),
                     icon: Icon(v.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 32),
                   ),
-                  Expanded(child: VideoProgressIndicator(c, allowScrubbing: true, colors: const VideoProgressColors(playedColor: Brand.violetLight))),
+                  Expanded(child: VideoProgressIndicator(c, allowScrubbing: true, colors: VideoProgressColors(playedColor: context.colors.accent))),
                   const SizedBox(width: Space.m),
                   Text('${formatDuration(v.position)} / ${formatDuration(v.duration)}', style: const TextStyle(color: Colors.white, fontSize: 12)),
                 ]),

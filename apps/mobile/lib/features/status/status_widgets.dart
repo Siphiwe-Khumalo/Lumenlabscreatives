@@ -35,8 +35,9 @@ class StoryAvatar extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: hasStatus && unseen ? Brand.storyRing : null,
-              border: hasStatus && !unseen ? Border.all(color: c.textSecondary.withValues(alpha: 0.45), width: 2) : null,
+              border: hasStatus
+                  ? Border.all(color: unseen ? c.accent : c.textSecondary.withValues(alpha: 0.35), width: unseen ? 2.5 : 1.5)
+                  : null,
             ),
           ),
         ),
@@ -56,10 +57,10 @@ class StoryAvatar extends StatelessWidget {
               height: size * 0.34,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: Brand.bubbleOut,
+                color: c.accent,
                 border: Border.all(color: Theme.of(context).colorScheme.surface, width: 2.5),
               ),
-              child: Icon(Icons.add_rounded, size: size * 0.24, color: Colors.white),
+              child: Icon(Icons.add_rounded, size: size * 0.24, color: c.onAccent),
             ),
           ),
       ]),
@@ -333,7 +334,7 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
   @override
   Widget build(BuildContext context) {
     final st = item;
-    final bg = statusBackgrounds[(st.background ?? 0) % statusBackgrounds.length];
+    final bg = Color(statusBackgrounds[(st.background ?? 0) % statusBackgrounds.length]);
     return Scaffold(
       backgroundColor: Colors.black,
       body: GestureDetector(
@@ -349,9 +350,7 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
               key: ValueKey(st.id),
               child: st.kind == 'text'
                   ? Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(bg[0]), Color(bg[1])]),
-                      ),
+                      color: bg,
                       alignment: Alignment.center,
                       padding: const EdgeInsets.all(40),
                       child: Text(st.body ?? '',
@@ -581,18 +580,13 @@ class _StatusComposerState extends State<StatusComposer> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
-    final bg = statusBackgrounds[_bg];
+    final bg = Color(statusBackgrounds[_bg]);
     return ListenableBuilder(
       listenable: s.status,
       builder: (context, _) => Scaffold(
         backgroundColor: Colors.black,
         body: Stack(fit: StackFit.expand, children: [
-          AnimatedContainer(
-            duration: Motion.slow,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(bg[0]), Color(bg[1])]),
-            ),
-          ),
+          AnimatedContainer(duration: Motion.slow, color: bg),
           if (_photo != null && !_video) Positioned.fill(child: Image.memory(_photo!, fit: BoxFit.contain)),
           if (_photo != null && _video)
             Center(
@@ -697,7 +691,7 @@ class _StatusComposerState extends State<StatusComposer> {
                       tooltip: 'Post status',
                       onPressed: s.status.posting || (_photo == null && _text.text.trim().isEmpty) ? null : _post,
                       backgroundColor: Colors.white,
-                      foregroundColor: Brand.violet,
+                      foregroundColor: bg,
                       shape: const CircleBorder(),
                       child: s.status.posting
                           ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))

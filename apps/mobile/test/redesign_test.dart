@@ -60,7 +60,7 @@ void main() {
     await services.presence.load();
     await tester.pumpAndSettle();
 
-    expect(find.text('Hey, Rethabile 👋'), findsOneWidget);
+    expect(find.text('Hey, Rethabile'), findsOneWidget);
     expect(find.text('Add story'), findsOneWidget);
     expect(find.text('Thandi'), findsWidgets); // story label + chat row
     expect(find.bySemanticsLabel(RegExp(r'^Thandi, new status')), findsOneWidget);

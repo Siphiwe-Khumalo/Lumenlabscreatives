@@ -1,12 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 
+import 'appearance.dart';
 import 'brand.dart';
 import 'tokens.dart';
 
 /// Builds the light or dark theme from tokens (type scale: UI_DESIGN_SYSTEM §2).
-ThemeData buildTheme(Brightness brightness) {
-  final c = brightness == Brightness.light ? PingoColors.light : PingoColors.dark;
+ThemeData buildTheme(Brightness brightness, {AccentOption? accent, AccentOption? bubble}) {
+  final a = accent ?? accentOptions.first;
+  final bb = bubble ?? a;
+  // My bubbles use the light-theme tone in both themes (white text, ≥ 4.5:1), so a chosen
+  // bubble colour looks the same in light and dark.
+  final c = (brightness == Brightness.light ? PingoColors.light : PingoColors.dark)
+      .copyWith(accent: a.tone(brightness), onAccent: a.onTone(brightness), bubbleOut: bb.light, onBubbleOut: Colors.white);
   final scheme = ColorScheme.fromSeed(
     seedColor: c.accent,
     brightness: brightness,

@@ -13,15 +13,14 @@ class Avatar extends StatelessWidget {
   /// Rounded-square ("squircle") shape, used for groups so they read differently from people.
   final bool square;
 
-  static const _hues = [252.0, 330.0, 24.0, 168.0, 205.0, 280.0, 350.0, 42.0, 140.0];
+  static const _hues = [210.0, 150.0, 25.0, 280.0, 190.0, 340.0, 45.0, 120.0, 230.0];
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final hue = _hues[seed.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) & 0x7fffffff) % _hues.length];
-    final a = HSLColor.fromAHSL(1, hue, 0.70, dark ? 0.32 : 0.88).toColor();
-    final b = HSLColor.fromAHSL(1, (hue + 28) % 360, 0.65, dark ? 0.24 : 0.78).toColor();
-    final fg = HSLColor.fromAHSL(1, hue, 0.55, dark ? 0.86 : 0.30).toColor();
+    final bg = HSLColor.fromAHSL(1, hue, dark ? 0.22 : 0.32, dark ? 0.27 : 0.88).toColor();
+    final fg = HSLColor.fromAHSL(1, hue, 0.40, dark ? 0.84 : 0.30).toColor();
     final trimmed = name.trim();
     final initials = trimmed.isEmpty
         ? '?'
@@ -32,7 +31,7 @@ class Avatar extends StatelessWidget {
         height: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [a, b]),
+          color: bg,
           shape: square ? BoxShape.rectangle : BoxShape.circle,
           borderRadius: square ? BorderRadius.circular(size * 0.32) : null,
         ),
@@ -101,8 +100,7 @@ class EmptyState extends StatelessWidget {
               height: 88,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: RadialGradient(colors: [c.accent.withValues(alpha: 0.22), c.accent.withValues(alpha: 0.06)]),
-                border: Border.all(color: c.accent.withValues(alpha: 0.25)),
+                color: c.accent.withValues(alpha: 0.10),
               ),
               child: Icon(icon, size: 38, color: c.accent),
             ),

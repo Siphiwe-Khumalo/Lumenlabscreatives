@@ -175,6 +175,11 @@ function pngFile() {
     step('Bob logs out and logs back in with his password');
     await b.goBack().catch(() => {});
     await b.getByRole('button', { name: 'My profile' }).click();
+    for (let i = 0; i < 6 && !(await b.getByRole('button', { name: 'Log out' }).count()); i++) {
+      await b.mouse.move(200, 500);
+      await b.mouse.wheel(0, 800); // the button is further down the (lazily built) profile page
+      await b.waitForTimeout(300);
+    }
     await b.getByRole('button', { name: 'Log out' }).click();
     await b.getByRole('button', { name: 'I already have an account' }).click();
     await type(b, 'Username', bob.username);

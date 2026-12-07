@@ -7,11 +7,15 @@ import '../../core/models.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import '../groups/conversation_avatar.dart';
+import '../../design_system/appearance.dart';
+import '../../design_system/glass.dart';
+import '../../design_system/theme.dart';
 import '../../design_system/layout.dart';
 import '../groups/group_info_screen.dart';
 import 'chat_controller.dart';
 import 'chat_search_screen.dart';
 import 'composer.dart';
+import 'chat_look_sheet.dart';
 import 'message_bubble.dart';
 
 const quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -317,9 +321,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    // Per-conversation colours: the chat's own accent/bubble colour if the user picked one.
+    final look = _s.appearance;
+    final brightness = Theme.of(context).brightness;
+    final chatAccentId = look.lookFor(widget.conversation.id).accent;
+    return Theme(
+      data: buildTheme(brightness,
+          accent: chatAccentId == null ? look.accentOption : accentById(chatAccentId), bubble: look.chatAccent(widget.conversation.id)),
+      child: Builder(builder: (context) => _build(context)),
+    );
+  }
+
+  Widget _build(BuildContext context) {
     final c = context.colors;
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl, _s.presence]),
+      listenable: Listenable.merge([ctrl, _s.presence, _s.appearance]),
       builder: (context, _) {
         final conv = ctrl.conversation;
         final me = ctrl.me;
@@ -331,24 +347,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             typing ??
             (peerOnline ? 'Online' : null) ??
             (conv.isGroup ? '$activeCount member${activeCount == 1 ? '' : 's'}' : (conv.peer(me) == null ? null : '@${conv.peer(me)!.username}'));
-        const top = 0.0; // the header is not overlaid any more
         final rows = _rows();
         final canPop = Navigator.of(context).canPop();
         final dark = Theme.of(context).brightness == Brightness.dark;
-        final header = Container(
-          decoration: BoxDecoration(gradient: Brand.hero(context)),
+        final header = GlassSurface(
+          border: Border(bottom: BorderSide(color: c.glassStroke)),
           child: SafeArea(
             bottom: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(Space.xs, Space.s, Space.xs, Space.l),
+              padding: const EdgeInsets.fromLTRB(Space.xs, Space.s, Space.xs, Space.s),
               child: Row(
                 children: [
                   if (canPop)
                     IconButton(
                       tooltip: 'Back',
-                      style: IconButton.styleFrom(backgroundColor: Colors.white.withValues(alpha: 0.14)),
+                      style: IconButton.styleFrom(backgroundColor: c.textPrimary.withValues(alpha: 0.06)),
                       onPressed: () => Navigator.of(context).maybePop(),
-                      icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                      icon: Icon(Icons.arrow_back_rounded, color: c.textPrimary),
                     )
                   else
                     const SizedBox(width: Space.m),
@@ -365,7 +380,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               decoration: BoxDecoration(
                                 shape: conv.isGroup ? BoxShape.rectangle : BoxShape.circle,
                                 borderRadius: conv.isGroup ? BorderRadius.circular(14) : null,
-                                color: Colors.white.withValues(alpha: 0.25),
+                                color: c.surface,
                               ),
                               child: ConversationAvatar(conversation: conv, me: me, size: 40),
                             ),
@@ -379,7 +394,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                     title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.2),
+                                    style: TextStyle(color: c.textPrimary, fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.2),
                                   ),
                                   if (subtitle != null)
                                     AnimatedSwitcher(
@@ -389,7 +404,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                         key: ValueKey(subtitle),
                                         maxLines: 1,
                                         style: TextStyle(
-                                          color: typing != null ? Brand.apricot : (peerOnline ? const Color(0xFF7CF0B6) : Colors.white.withValues(alpha: 0.72)),
+                                          color: typing != null ? c.accent : (peerOnline ? Brand.online : c.textSecondary),
                                           fontSize: 12.5,
                                           fontWeight: typing != null ? FontWeight.w600 : FontWeight.w400,
                                         ),
@@ -405,13 +420,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ),
                   IconButton(
                     tooltip: 'Search in chat',
-                    icon: const Icon(Icons.search_rounded, color: Colors.white),
+                    icon: Icon(Icons.search_rounded, color: c.textPrimary),
                     onPressed: _openSearch,
                   ),
                   if (conv.isGroup)
                     IconButton(
                       tooltip: 'Group info',
-                      icon: const Icon(Icons.info_outline_rounded, color: Colors.white),
+                      icon: Icon(Icons.info_outline_rounded, color: c.textPrimary),
                       onPressed: _openInfo,
                     ),
                 ],
@@ -419,18 +434,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
           ),
         );
-        return DecoratedBox(
-          decoration: BoxDecoration(gradient: Brand.hero(context)),
-          child: Scaffold(
-            backgroundColor: Colors.transparent,
-            body: Column(
+        final headerH = MediaQuery.paddingOf(context).top + 64;
+        return Scaffold(
+            body: Stack(
               children: [
-                header,
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-                    child: ColoredBox(
-                      color: dark ? c.canvas : const Color(0xFFF7F5FD),
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: CustomPaint(painter: WallpaperPainter(_s.appearance.chatWallpaper(conv.id), dark, c.canvas)),
+                  ),
+                ),
+                Positioned.fill(
                       child: Column(
                         children: [
                           Expanded(
@@ -448,7 +461,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                       widget.embedded ? Space.xxl : Space.m,
                                       Space.m,
                                       widget.embedded ? Space.xxl : Space.m,
-                                      top + 52,
+                                      headerH + 52,
                                     ),
                                     itemCount: rows.length + (ctrl.loadingOlder ? 1 : 0),
                                     itemBuilder: (context, i) => i == rows.length
@@ -459,7 +472,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                         : rows[i],
                                   ),
                                 Positioned(
-                                  top: top + Space.s,
+                                  top: headerH + Space.s,
                                   left: Space.l,
                                   right: Space.l,
                                   child: const Center(child: EncryptionPill()),
@@ -491,12 +504,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           Composer(ctrl: ctrl, input: _input, onSend: _send, replyAuthor: _name),
                         ],
                       ),
-                    ),
-                  ),
                 ),
+                Positioned(top: 0, left: 0, right: 0, child: header),
               ],
             ),
-          ),
         );
       },
     );

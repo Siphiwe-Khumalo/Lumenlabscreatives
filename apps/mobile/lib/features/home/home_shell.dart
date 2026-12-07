@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app.dart';
 import '../../design_system/brand.dart';
 import '../../design_system/layout.dart';
+import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import '../chat/chat_screen.dart';
@@ -135,17 +136,14 @@ class PillNav extends StatelessWidget {
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.m),
-        child: Container(
+        child: DecoratedBox(
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(34), boxShadow: Brand.shadow(context)),
+          child: GlassSurface(
+          borderRadius: BorderRadius.circular(34),
+          border: Border.all(color: c.glassStroke),
+          child: Container(
           height: 66,
           padding: const EdgeInsets.all(7),
-          decoration: BoxDecoration(
-            color: dark ? const Color(0xFF221D35) : Colors.white,
-            borderRadius: BorderRadius.circular(34),
-            boxShadow: [
-              BoxShadow(color: (dark ? Colors.black : Brand.violet).withValues(alpha: dark ? 0.5 : 0.16), blurRadius: 30, offset: const Offset(0, 12)),
-            ],
-            border: Border.all(color: c.glassStroke),
-          ),
           child: ListenableBuilder(
             listenable: Listenable.merge([s.conversations, s.status]),
             builder: (context, _) {
@@ -171,6 +169,8 @@ class PillNav extends StatelessWidget {
               ]);
             },
           ),
+          ),
+          ),
         ),
       ),
     );
@@ -189,7 +189,7 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final fg = selected ? Colors.white : c.textSecondary;
+    final fg = selected ? c.accent : c.textSecondary;
     return Semantics(
       button: true,
       selected: selected,
@@ -203,9 +203,8 @@ class _NavItem extends StatelessWidget {
           curve: Curves.easeOutCubic, // no overshoot: lerping shadows past 1.0 gives negative blur
           margin: const EdgeInsets.symmetric(horizontal: 3),
           decoration: BoxDecoration(
-            gradient: selected ? Brand.bubbleOut : null,
+            color: selected ? c.accent.withValues(alpha: 0.13) : Colors.transparent,
             borderRadius: BorderRadius.circular(28),
-            boxShadow: selected ? [BoxShadow(color: Brand.violet.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 6))] : null,
           ),
           child: FittedBox(
             fit: BoxFit.scaleDown,
@@ -214,7 +213,8 @@ class _NavItem extends StatelessWidget {
               isLabelVisible: badge != null || dot,
               label: badge == null ? null : Text(badge!),
               smallSize: 8,
-              backgroundColor: badge != null ? Brand.pink : Brand.apricot,
+              backgroundColor: badge != null ? c.accent : Brand.unreadDot,
+              textColor: c.onAccent,
               child: Icon(icon, color: fg, size: 22),
             ),
             AnimatedSize(

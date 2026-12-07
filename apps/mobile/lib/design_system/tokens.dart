@@ -25,41 +25,56 @@ class PingoColors extends ThemeExtension<PingoColors> {
   final Color accent, onAccent, bubbleOut, onBubbleOut, bubbleIn, danger, warning, success;
 
   static const light = PingoColors(
-    canvas: Color(0xFFF4F2FA),
+    canvas: Color(0xFFF4F4F2),
     surface: Color(0xFFFFFFFF),
-    glassFill: Color(0xC7FFFFFF),
-    glassStroke: Color(0x14231B4D),
-    textPrimary: Color(0xFF17142B),
-    textSecondary: Color(0xFF625E78),
-    accent: Color(0xFF5B3FE6),
+    glassFill: Color(0xB8FFFFFF),
+    glassStroke: Color(0x1A000000),
+    textPrimary: Color(0xFF1B1C1E),
+    textSecondary: Color(0xFF5E6166),
+    accent: Color(0xFF2F6690),
     onAccent: Color(0xFFFFFFFF),
-    bubbleOut: Color(0xFF5B3FE6),
+    bubbleOut: Color(0xFF2F6690),
     onBubbleOut: Color(0xFFFFFFFF),
     bubbleIn: Color(0xFFFFFFFF),
-    danger: Color(0xFFC62828),
+    danger: Color(0xFFB3261E),
     warning: Color(0xFF8A5A00),
-    success: Color(0xFF1B7F45),
+    success: Color(0xFF1E7A3C),
   );
 
   static const dark = PingoColors(
-    canvas: Color(0xFF0E0C17),
-    surface: Color(0xFF1A1729),
-    glassFill: Color(0xB31A1729),
+    canvas: Color(0xFF111214),
+    surface: Color(0xFF1B1D20),
+    glassFill: Color(0xB31B1D20),
     glassStroke: Color(0x1FFFFFFF),
-    textPrimary: Color(0xFFF1EFFA),
-    textSecondary: Color(0xFFA7A3BE),
-    accent: Color(0xFFA493FF),
-    onAccent: Color(0xFF150F33),
-    bubbleOut: Color(0xFF5A45DB),
+    textPrimary: Color(0xFFECEDEF),
+    textSecondary: Color(0xFFA2A6AD),
+    accent: Color(0xFF9CC4E4),
+    onAccent: Color(0xFF0B1E2C),
+    bubbleOut: Color(0xFF2F6690),
     onBubbleOut: Color(0xFFFFFFFF),
-    bubbleIn: Color(0xFF252036),
+    bubbleIn: Color(0xFF25282C),
     danger: Color(0xFFFF8A80),
     warning: Color(0xFFF2C46D),
-    success: Color(0xFF6FD69A),
+    success: Color(0xFF7FD69A),
   );
 
   @override
-  PingoColors copyWith() => this;
+  PingoColors copyWith({Color? accent, Color? onAccent, Color? bubbleOut, Color? onBubbleOut}) => PingoColors(
+        canvas: canvas,
+        surface: surface,
+        glassFill: glassFill,
+        glassStroke: glassStroke,
+        textPrimary: textPrimary,
+        textSecondary: textSecondary,
+        accent: accent ?? this.accent,
+        onAccent: onAccent ?? this.onAccent,
+        bubbleOut: bubbleOut ?? this.bubbleOut,
+        onBubbleOut: onBubbleOut ?? this.onBubbleOut,
+        bubbleIn: bubbleIn,
+        danger: danger,
+        warning: warning,
+        success: success,
+      );
 
   @override
   PingoColors lerp(PingoColors? other, double t) {
@@ -100,17 +115,19 @@ abstract final class Motion {
   static const curve = Cubic(0.2, 0, 0, 1);
 }
 
-/// Brand palette beyond the semantic tokens: gradients for the hero header, outgoing bubbles
-/// and status rings. Kept here so every screen uses the same Pingo colours.
+/// Fixed, neutral helper colours (no gradients, no glow: the accent comes from the user's choice).
 abstract final class Brand {
-  static const violet = Color(0xFF5B3FE6), violetLight = Color(0xFF6E4FFA), indigo = Color(0xFF2A1C7A);
-  static const apricot = Color(0xFFFFB45E), pink = Color(0xFFFF6FAE), mint = Color(0xFF4FD8B8);
-  static const heroLight = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4A31D6), Color(0xFF3A24A8), indigo]);
-  static const heroDark = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF241A55), Color(0xFF17123A), Color(0xFF0E0C17)]);
-  static const bubbleOut = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [violetLight, violet]);
-  static const bubbleOutDark = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF6B54F0), Color(0xFF4A36C4)]);
-  static const storyRing = SweepGradient(colors: [apricot, pink, violetLight, mint, apricot]);
-  static LinearGradient hero(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? heroDark : heroLight;
+  static const online = Color(0xFF34A86A);
+  static const unreadDot = Color(0xFFD9822B);
+
+  /// A soft, natural shadow for floating surfaces.
+  static List<BoxShadow> shadow(BuildContext c, {double strength = 1}) {
+    final dark = Theme.of(c).brightness == Brightness.dark;
+    return [
+      BoxShadow(color: Colors.black.withValues(alpha: (dark ? 0.35 : 0.07) * strength), blurRadius: 18, offset: const Offset(0, 6)),
+      BoxShadow(color: Colors.black.withValues(alpha: (dark ? 0.2 : 0.04) * strength), blurRadius: 3, offset: const Offset(0, 1)),
+    ];
+  }
 }
 
 extension PingoThemeX on BuildContext {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app.dart';
 import '../../core/models.dart';
 import '../../core/realtime_client.dart';
+import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import '../../design_system/layout.dart';
@@ -43,54 +44,48 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     void newChat() => openPage<void>(context, (_) => const NewChatScreen());
     final firstName = (s.auth.profile?.displayName ?? '').trim().split(RegExp(r'\s+')).first;
 
-    final hero = Container(
-      decoration: BoxDecoration(gradient: Brand.hero(context)),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.only(top: Space.m),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.m, 0),
-              child: Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    ListenableBuilder(
-                      listenable: s.auth,
-                      builder: (_, _) => Text(firstName.isEmpty ? 'Welcome back 👋' : 'Hey, $firstName 👋',
-                          style: TextStyle(color: Colors.white.withValues(alpha: 0.78), fontSize: 14, fontWeight: FontWeight.w500)),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text('Your chats', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.8)),
-                  ]),
-                ),
-                _HeroButton(key: const Key('home.newGroup'), tooltip: 'New group', icon: Icons.group_add_rounded, onTap: () => openPage<void>(context, (_) => const NewGroupScreen())),
-                const SizedBox(width: Space.s),
-                _HeroButton(key: const Key('home.newChat'), tooltip: 'New chat', icon: Icons.edit_rounded, onTap: newChat),
-              ]),
-            ),
-            const SizedBox(height: Space.l),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.l),
-              child: Container(
-                height: 48,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-                ),
+    final hero = SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.only(top: Space.m),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.m, 0),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  ListenableBuilder(
+                    listenable: s.auth,
+                    builder: (_, _) => Text(firstName.isEmpty ? 'Welcome back' : 'Hey, $firstName',
+                        style: tt.bodyMedium?.copyWith(color: c.textSecondary, fontWeight: FontWeight.w500)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text('Chats', style: TextStyle(color: c.textPrimary, fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -1)),
+                ]),
+              ),
+              _HeroButton(key: const Key('home.newGroup'), tooltip: 'New group', icon: Icons.group_add_outlined, onTap: () => openPage<void>(context, (_) => const NewGroupScreen())),
+              const SizedBox(width: Space.s),
+              _HeroButton(key: const Key('home.newChat'), tooltip: 'New chat', icon: Icons.edit_outlined, onTap: newChat, filled: true),
+            ]),
+          ),
+          const SizedBox(height: Space.l),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.l),
+            child: GlassSurface(
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(color: c.glassStroke),
+              child: SizedBox(
+                height: 50,
                 child: TextField(
                   key: const Key('home.filter'),
                   controller: _filter,
                   onChanged: (_) => setState(() {}),
-                  style: const TextStyle(color: Colors.white, fontSize: 15),
-                  cursorColor: Colors.white,
+                  style: tt.bodyMedium,
                   decoration: InputDecoration(
                     hintText: 'Search chats',
-                    hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.65)),
-                    prefixIcon: Icon(Icons.search_rounded, color: Colors.white.withValues(alpha: 0.8)),
+                    prefixIcon: Icon(Icons.search_rounded, color: c.textSecondary),
                     filled: false,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,
                     focusedBorder: InputBorder.none,
@@ -98,48 +93,45 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: Space.l),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.s),
-              child: Row(children: [
-                const Text('Stories', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700)),
-                const SizedBox(width: Space.m),
-                const Spacer(),
-                Flexible(
-                  flex: 3,
-                  child: ValueListenableBuilder<RealtimeStatus>(
+          ),
+          const SizedBox(height: Space.l),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.s),
+            child: Row(children: [
+              Text('Stories', style: tt.titleMedium),
+              const SizedBox(width: Space.m),
+              const Spacer(),
+              Flexible(
+                flex: 3,
+                child: ValueListenableBuilder<RealtimeStatus>(
                   valueListenable: s.realtime.status,
                   builder: (_, st, _) {
                     final (label, col) = switch (st) {
-                      RealtimeStatus.connected => ('Connected', Brand.mint),
-                      RealtimeStatus.connecting => ('Connecting…', Brand.apricot),
-                      RealtimeStatus.offline => ('Offline — waiting for network', Brand.pink),
+                      RealtimeStatus.connected => ('Connected', c.success),
+                      RealtimeStatus.connecting => ('Connecting…', c.warning),
+                      RealtimeStatus.offline => ('Offline — waiting for network', c.danger),
                     };
                     return Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                       Container(width: 7, height: 7, decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
                       const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(label,
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12)),
-                      ),
+                      Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tt.bodySmall)),
                     ]);
                   },
-                  ),
                 ),
-              ]),
-            ),
-            const StoriesStrip(),
-            const SizedBox(height: Space.l),
-          ]),
-        ),
+              ),
+            ]),
+          ),
+          const StoriesStrip(onDark: false),
+          const SizedBox(height: Space.m),
+        ]),
       ),
     );
 
     final sheet = Container(
       decoration: BoxDecoration(
-        color: dark ? c.canvas : const Color(0xFFFBFAFE),
+        color: c.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: dark ? 0.4 : 0.10), blurRadius: 24, offset: const Offset(0, -6))],
+        boxShadow: Brand.shadow(context, strength: 0.8),
       ),
       child: ListenableBuilder(
         listenable: Listenable.merge([s.conversations, s.selectedChat, s.status, s.presence]),
@@ -175,7 +167,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                     curve: Motion.curve,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                     decoration: BoxDecoration(
-                      color: on ? c.accent : (dark ? const Color(0xFF221D35) : const Color(0xFFEFEBFB)),
+                      color: on ? c.accent : c.textPrimary.withValues(alpha: dark ? 0.08 : 0.05),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(count == null || count == 0 ? label : '$label  $count',
@@ -248,8 +240,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     );
 
     return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(gradient: Brand.hero(context)),
+      body: Container(
+        color: c.canvas,
         child: Column(children: [
           hero,
           Expanded(child: sheet),
@@ -260,30 +252,35 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 }
 
 class _HeroButton extends StatelessWidget {
-  const _HeroButton({super.key, required this.tooltip, required this.icon, required this.onTap});
+  const _HeroButton({super.key, required this.tooltip, required this.icon, required this.onTap, this.filled = false});
 
   final String tooltip;
   final IconData icon;
   final VoidCallback onTap;
+  final bool filled;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tooltip,
-        child: Semantics(
-          button: true,
-          label: tooltip,
-          excludeSemantics: true,
-          child: Material(
-            color: Colors.white.withValues(alpha: 0.14),
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onTap,
-              child: SizedBox(width: 44, height: 44, child: Icon(icon, color: Colors.white, size: 21)),
-            ),
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        excludeSemantics: true,
+        child: Material(
+          color: filled ? c.accent : c.surface,
+          shape: CircleBorder(side: filled ? BorderSide.none : BorderSide(color: c.glassStroke)),
+          elevation: 0,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(width: 46, height: 46, child: Icon(icon, color: filled ? c.onAccent : c.textPrimary, size: 21)),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _ConversationTile extends StatefulWidget {
@@ -365,10 +362,10 @@ class _ConversationTileState extends State<_ConversationTile> {
               widget.storyRing
                   ? Container(
                       padding: const EdgeInsets.all(2.5),
-                      decoration: const BoxDecoration(shape: BoxShape.circle, gradient: Brand.storyRing),
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: c.accent),
                       child: Container(
                           padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(shape: BoxShape.circle, color: dark ? c.canvas : const Color(0xFFFBFAFE)),
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: c.surface),
                           child: ConversationAvatar(conversation: conversation, me: me, size: 44)),
                     )
                   : avatar,
@@ -380,9 +377,9 @@ class _ConversationTileState extends State<_ConversationTile> {
                       width: 14,
                       height: 14,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF2BD17E),
+                        color: Brand.online,
                         shape: BoxShape.circle,
-                        border: Border.all(color: dark ? c.canvas : const Color(0xFFFBFAFE), width: 2.5),
+                        border: Border.all(color: c.surface, width: 2.5),
                       ),
                     ),
                   ),
@@ -407,8 +404,8 @@ class _ConversationTileState extends State<_ConversationTile> {
                       Container(
                         margin: const EdgeInsets.only(right: Space.s),
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(color: Brand.apricot.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(10)),
-                        child: Text(requestLabel, style: tt.labelMedium?.copyWith(color: dark ? Brand.apricot : const Color(0xFF8A4B00), fontWeight: FontWeight.w700)),
+                        decoration: BoxDecoration(color: c.warning.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(10)),
+                        child: Text(requestLabel, style: tt.labelMedium?.copyWith(color: c.warning, fontWeight: FontWeight.w700)),
                       ),
                     if (tick != null) ...[Icon(tick, size: 16, color: tickColor), const SizedBox(width: 4)],
                     Expanded(
@@ -423,9 +420,9 @@ class _ConversationTileState extends State<_ConversationTile> {
                         margin: const EdgeInsets.only(left: Space.s),
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                         constraints: const BoxConstraints(minWidth: 22),
-                        decoration: BoxDecoration(gradient: Brand.bubbleOut, borderRadius: BorderRadius.circular(11)),
+                        decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(11)),
                         child: Text(unread > 99 ? '99+' : '$unread',
-                            textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                            textAlign: TextAlign.center, style: TextStyle(color: c.onAccent, fontSize: 11, fontWeight: FontWeight.w800)),
                       ),
                   ]),
                 ]),

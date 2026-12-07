@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/api_client.dart';
 import 'core/attachment_cache.dart';
 import 'core/auth_controller.dart';
+import 'design_system/appearance.dart';
 import 'core/models.dart';
 import 'core/presence_controller.dart';
 import 'core/realtime_client.dart';
@@ -48,7 +49,8 @@ class AppServices {
   late final StatusController status;
   late final PresenceController presence;
   late final cache = AttachmentCache(api);
-  final themeMode = ValueNotifier(ThemeMode.system);
+  /// Theme mode, accent, bubble colour, wallpaper and per-chat looks (user's choice).
+  final appearance = AppearanceController();
 
   /// The conversation shown in the right pane on wide screens.
   final selectedChat = ValueNotifier<Conversation?>(null);
@@ -71,6 +73,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     s.auth.addListener(_onAuth);
+    s.appearance.load();
     s.auth.init();
   }
 
@@ -103,14 +106,14 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return AppScope(
       services: s,
-      child: ValueListenableBuilder<ThemeMode>(
-        valueListenable: s.themeMode,
-        builder: (context, mode, _) => MaterialApp(
+      child: ListenableBuilder(
+        listenable: s.appearance,
+        builder: (context, _) => MaterialApp(
           title: 'Pingo',
           debugShowCheckedModeBanner: false,
-          theme: buildTheme(Brightness.light),
-          darkTheme: buildTheme(Brightness.dark),
-          themeMode: mode,
+          theme: buildTheme(Brightness.light, accent: s.appearance.accentOption, bubble: s.appearance.bubbleOption),
+          darkTheme: buildTheme(Brightness.dark, accent: s.appearance.accentOption, bubble: s.appearance.bubbleOption),
+          themeMode: s.appearance.mode,
           home: ListenableBuilder(
             listenable: s.auth,
             builder: (context, _) => switch (s.auth.status) {

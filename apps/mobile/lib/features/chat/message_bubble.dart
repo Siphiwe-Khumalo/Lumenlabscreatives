@@ -93,7 +93,7 @@ class MessageBubble extends StatelessWidget {
           decoration: BoxDecoration(
             color: fg.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(12),
-            border: Border(left: BorderSide(color: mine ? Colors.white70 : Brand.apricot, width: 3)),
+            border: Border(left: BorderSide(color: mine ? fg.withValues(alpha: 0.7) : c.accent, width: 3)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -201,22 +201,15 @@ class MessageBubble extends StatelessWidget {
         6,
       ),
       decoration: BoxDecoration(
-        color: mine ? null : (highlighted ? Color.alphaBlend(c.accent.withValues(alpha: 0.22), c.bubbleIn) : c.bubbleIn),
-        gradient: mine ? (dark ? Brand.bubbleOutDark : Brand.bubbleOut) : null,
+        color: highlighted ? Color.alphaBlend(c.accent.withValues(alpha: 0.22), mine ? c.bubbleOut : c.bubbleIn) : (mine ? c.bubbleOut : c.bubbleIn),
         borderRadius: BorderRadius.only(
           topLeft: mine ? r : near,
           topRight: mine ? near : r,
           bottomLeft: mine ? r : tail,
           bottomRight: mine ? tail : r,
         ),
-        border: highlighted ? Border.all(color: Brand.apricot, width: 2) : null,
-        boxShadow: [
-          BoxShadow(
-            color: mine ? Brand.violet.withValues(alpha: dark ? 0.30 : 0.22) : Colors.black.withValues(alpha: dark ? 0.25 : 0.06),
-            blurRadius: mine ? 12 : 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: highlighted ? Border.all(color: c.accent, width: 2) : null,
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: dark ? 0.22 : 0.06), blurRadius: 6, offset: const Offset(0, 2))],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: children),
     );
@@ -439,11 +432,11 @@ class DateSeparator extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
           decoration: BoxDecoration(
-            color: Brand.violet.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.28 : 0.10),
+            color: context.colors.surface.withValues(alpha: 0.85),
             borderRadius: BorderRadius.circular(14),
           ),
           child: Text(label(date),
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(color: context.colors.accent, fontWeight: FontWeight.w700)),
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(color: context.colors.textSecondary, fontWeight: FontWeight.w600)),
         ),
       ),
     );
