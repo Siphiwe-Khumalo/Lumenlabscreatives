@@ -115,7 +115,7 @@ func (s *Service) Delete(ctx context.Context, p auth.Principal, convID uuid.UUID
 			return nil
 		}
 		own := sender != nil && *sender == p.AccountID
-		if msgType != "user" || !(own || (mem.Kind == "group" && mem.isAdmin())) {
+		if msgType != "user" || !(own || ((mem.Kind == "group" || mem.Kind == "channel") && mem.isAdmin())) {
 			return apperr.Forbidden("forbidden", "You can't delete this message")
 		}
 		rev, err := bumpRev(ctx, tx, convID)

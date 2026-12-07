@@ -140,6 +140,7 @@ type Conversation struct {
 	Title              *string    `json:"title,omitempty"`
 	AvatarAttachmentID *uuid.UUID `json:"avatar_attachment_id,omitempty"`
 	MyState            string     `json:"my_state"` // active | requested
+	PostPolicy         string     `json:"post_policy"`  // everyone | admins (announcement channels)
 	MyRole             string     `json:"my_role"`
 	MyJoinedSeq        int64      `json:"my_joined_seq"`
 	MyReadSeq          int64      `json:"my_read_seq"`
@@ -172,6 +173,7 @@ type querier interface {
 type membership struct {
 	State, Role, Kind string
 	JoinedSeq         int64
+	PostPolicy        string // channels: "everyone" | "admins" (announcements)
 }
 
 func (m membership) isAdmin() bool { return m.Role == "owner" || m.Role == "admin" }
@@ -179,13 +181,13 @@ func (m membership) isAdmin() bool { return m.Role == "owner" || m.Role == "admi
 // requireMember returns the caller's membership, locking the row when forUpdate.
 // Non-members (and former members) get 404 so conversation existence is not leaked.
 func requireMember(ctx context.Context, q querier, convID, accountID uuid.UUID, forUpdate bool) (membership, error) {
-	sql := `SELECT m.state, m.role, c.kind, m.joined_seq FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id
+	sql := `SELECT m.state, m.role, c.kind, m.joined_seq, c.post_policy FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id
 		WHERE m.conversation_id = $1 AND m.account_id = $2 AND m.state IN ('active','requested')`
 	if forUpdate {
 		sql += ` FOR UPDATE OF m`
 	}
 	var m membership
-	err := q.QueryRow(ctx, sql, convID, accountID).Scan(&m.State, &m.Role, &m.Kind, &m.JoinedSeq)
+	err := q.QueryRow(ctx, sql, convID, accountID).Scan(&m.State, &m.Role, &m.Kind, &m.JoinedSeq, &m.PostPolicy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, errNotFound
 	}
@@ -410,19 +412,20 @@ func (s *Service) Get(ctx context.Context, p auth.Principal, id uuid.UUID) (Conv
 }
 
 func (s *Service) load(ctx context.Context, p auth.Principal, only *uuid.UUID) ([]Conversation, error) {
-	rows, err := s.pool.Query(ctx, `SELECT c.id, c.kind, c.title, c.avatar_attachment_id, me.state, me.role, me.joined_seq, me.read_seq,
+	rows, err := s.pool.Query(ctx, `SELECT c.id, c.kind, c.title, c.avatar_attachment_id, c.post_policy, me.state, me.role, me.joined_seq, me.read_seq,
 		c.next_seq - 1, c.next_rev - 1, c.updated_at,
 		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.seq > GREATEST(me.read_seq, me.joined_seq - 1)
 		   AND x.sender_account_id IS DISTINCT FROM me.account_id AND x.deleted_at IS NULL AND x.msg_type = 'user')
 		FROM conversation_members me JOIN conversations c ON c.id = me.conversation_id
 		WHERE me.account_id = $1 AND me.state IN ('active','requested') AND ($2::uuid IS NULL OR c.id = $2)
+		  AND (c.kind <> 'channel' OR $2::uuid IS NOT NULL) -- channels are listed per community, not in chats
 		ORDER BY c.updated_at DESC LIMIT 500`, p.AccountID, only)
 	if err != nil {
 		return nil, err
 	}
 	convs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Conversation, error) {
 		var c Conversation
-		err := r.Scan(&c.ID, &c.Kind, &c.Title, &c.AvatarAttachmentID, &c.MyState, &c.MyRole, &c.MyJoinedSeq, &c.MyReadSeq,
+		err := r.Scan(&c.ID, &c.Kind, &c.Title, &c.AvatarAttachmentID, &c.PostPolicy, &c.MyState, &c.MyRole, &c.MyJoinedSeq, &c.MyReadSeq,
 			&c.HeadSeq, &c.HeadRev, &c.UpdatedAt, &c.UnreadCount)
 		c.Members = []Member{}
 		return c, err
@@ -596,6 +599,9 @@ func (s *Service) Send(ctx context.Context, p auth.Principal, convID uuid.UUID, 
 		mem, err := requireMember(ctx, tx, convID, p.AccountID, true)
 		if err != nil {
 			return err
+		}
+		if mem.PostPolicy == "admins" && !mem.isAdmin() {
+			return apperr.Forbidden("announcement_only", "Only admins and moderators can post in this channel")
 		}
 		var existingConv uuid.UUID
 		err = tx.QueryRow(ctx, `SELECT conversation_id, seq FROM messages WHERE sender_device_id = $1 AND client_msg_id = $2`,
