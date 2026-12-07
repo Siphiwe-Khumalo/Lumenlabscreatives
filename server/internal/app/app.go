@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pingo/server/internal/blobstore"
+	"pingo/server/internal/communities"
 	"pingo/server/internal/config"
 	"pingo/server/internal/conversations"
 	"pingo/server/internal/httpx"
@@ -52,6 +53,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	}
 	sts := stories.NewService(pool, convs, convs, ids, hub)
 	convs.SetStatusAccess(sts)
+	comms := communities.NewService(pool, convs, ids, hub)
+	convs.SetCommunityAccess(comms)
 	pres := presence.New(convs, ids, hub)
 	hub.OnPresence(pres.Changed)
 
@@ -72,6 +75,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	convs.Routes(mux, ids, cfg.RateLimits)
 	sts.Routes(mux, ids, cfg.RateLimits)
 	pres.Routes(mux, ids)
+	comms.Routes(mux, ids, cfg.RateLimits)
 	mux.HandleFunc("GET /v1/ws", hub.Handler(ids, cfg.AllowedOrigins))
 
 	h := httpx.CORS(mux, cfg.AllowedOrigins)

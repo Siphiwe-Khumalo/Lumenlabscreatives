@@ -41,6 +41,14 @@ type StatusAccess interface {
 	CanViewStatusAttachment(ctx context.Context, viewer, attachmentID uuid.UUID) (bool, error)
 }
 
+// CommunityAccess decides who may see community images (communities module).
+type CommunityAccess interface {
+	CanViewCommunityImage(ctx context.Context, viewer, attachmentID uuid.UUID) (bool, error)
+}
+
+// SetCommunityAccess wires the communities module in.
+func (s *Service) SetCommunityAccess(a CommunityAccess) { s.communityAccess = a }
+
 // SetStatusAccess wires the stories module in (avoids an import cycle).
 func (s *Service) SetStatusAccess(a StatusAccess) { s.statusAccess = a }
 
@@ -107,9 +115,15 @@ func (s *Service) checkUploadTarget(ctx context.Context, p auth.Principal, convI
 	switch in.Purpose {
 	case "", "message":
 		in.Purpose = "message"
-	case "avatar", "status":
+	case "avatar", "status", "community":
 	default:
 		return apperr.Invalid("invalid_purpose", "Invalid purpose")
+	}
+	if in.Purpose == "community" {
+		if convID != nil || in.Kind != "image" {
+			return apperr.Invalid("invalid_purpose", "Community images are photos without a conversation")
+		}
+		return nil
 	}
 	if in.Purpose == "status" {
 		if convID != nil {
@@ -447,6 +461,18 @@ func (s *Service) OpenAttachment(ctx context.Context, p auth.Principal, id uuid.
 				return d, errAttachmentNotFound
 			}
 		}
+	} else if purpose == "community" {
+		if !isUploader {
+			ok := false
+			if s.communityAccess != nil {
+				if ok, err = s.communityAccess.CanViewCommunityImage(ctx, p.AccountID, id); err != nil {
+					return d, err
+				}
+			}
+			if !ok {
+				return d, errAttachmentNotFound
+			}
+		}
 	} else {
 		mem, err := requireMember(ctx, s.pool, *convID, p.AccountID, false)
 		if err != nil {
@@ -573,6 +599,7 @@ func (s *Service) CleanupOrphans(ctx context.Context) (int, error) {
 	rows, err := s.pool.Query(ctx, `SELECT a.id FROM attachments a WHERE a.deleted_at IS NULL AND a.created_at < $1 AND (
 		(a.purpose = 'message' AND a.message_seq IS NULL) OR
 		(a.purpose = 'status' AND a.status_id IS NULL) OR
+		(a.purpose = 'community' AND NOT EXISTS (SELECT 1 FROM communities c WHERE c.avatar_attachment_id = a.id)) OR
 		(a.purpose = 'avatar' AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.avatar_attachment_id = a.id)))
 		LIMIT 1000`, s.now().Add(-orphanRetention))
 	if err != nil {
