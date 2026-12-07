@@ -197,7 +197,7 @@ class _ComposerState extends State<Composer> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final tt = Theme.of(context).textTheme;
-    final disabled = ctrl.removed;
+    final disabled = ctrl.removed || !ctrl.conversation.canPost;
     Widget? modeBar;
     if (ctrl.replyingTo != null || ctrl.editing != null) {
       final editing = ctrl.editing != null;
@@ -263,7 +263,7 @@ class _ComposerState extends State<Composer> {
             onChanged: ctrl.onComposerChanged,
             onSubmitted: (_) => widget.onSend(),
             decoration: InputDecoration(
-              hintText: disabled ? 'You can’t send messages here' : (ctrl.editing != null ? 'Edit message' : 'Message'),
+              hintText: disabled ? (ctrl.conversation.canPost ? 'You can’t send messages here' : 'Only admins can post announcements') : (ctrl.editing != null ? 'Edit message' : 'Message'),
               filled: false,
               contentPadding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 12),
               border: InputBorder.none,

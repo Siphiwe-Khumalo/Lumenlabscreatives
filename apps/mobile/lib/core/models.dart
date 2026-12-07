@@ -263,7 +263,10 @@ class Conversation {
     this.unreadCount = 0,
     this.headRev = 0,
     this.formerNames = const {},
+    this.postPolicy = 'everyone',
   });
+
+  final String postPolicy;
 
   final String id, kind;
   /// Display names of people who left or were removed (account id → name), for history only.
@@ -276,7 +279,12 @@ class Conversation {
   Message? lastMessage;
 
   bool get isRequest => myState == 'requested';
-  bool get isGroup => kind == 'group';
+  /// Groups and community channels share multi-member behaviour (sender names, receipts).
+  bool get isGroup => kind == 'group' || kind == 'channel';
+  bool get isChannel => kind == 'channel';
+
+  /// Announcement channels: only admins/moderators (conversation role owner/admin) may post.
+  bool get canPost => postPolicy != 'admins' || iAmAdmin;
   bool get iAmAdmin => myRole == 'owner' || myRole == 'admin';
 
   /// The other participant in a direct conversation.
@@ -318,6 +326,7 @@ class Conversation {
         avatarAttachmentId: j['avatar_attachment_id'] as String?,
         myState: j['my_state'] as String,
         myRole: (j['my_role'] as String?) ?? 'member',
+        postPolicy: (j['post_policy'] as String?) ?? 'everyone',
         myJoinedSeq: (j['my_joined_seq'] as num?)?.toInt() ?? 1,
         myReadSeq: _int(j['my_read_seq']),
         unreadCount: _int(j['unread_count']),
@@ -424,3 +433,86 @@ class StatusViewer {
 /// Backgrounds for text statuses (index sent to the server, 0–15).
 /// Solid, muted backgrounds for text statuses (white text ≥ 4.5:1 on each).
 const statusBackgrounds = [0xFF2F6690, 0xFF3F6E5B, 0xFFA5523A, 0xFF7A4E8C, 0xFF44546A, 0xFFA8476B, 0xFF0B7470, 0xFF3A3A3C];
+
+// --- Communities (Phase 4C) ---
+
+class CommunityChannel {
+  CommunityChannel({required this.conversationId, required this.name, required this.kind});
+
+  final String conversationId, name, kind; // kind: text | announcement
+  bool get isAnnouncement => kind == 'announcement';
+
+  factory CommunityChannel.fromJson(Map<String, dynamic> j) =>
+      CommunityChannel(conversationId: j['conversation_id'] as String, name: j['name'] as String, kind: j['kind'] as String);
+}
+
+class Community {
+  Community({
+    required this.id,
+    required this.handle,
+    required this.name,
+    required this.description,
+    required this.visibility,
+    required this.joinMode,
+    required this.memberCount,
+    this.myRole = '',
+    this.myState = '',
+    this.channels = const [],
+    this.openReports = 0,
+    this.pendingRequests = 0,
+  });
+
+  final String id, handle, name, description, visibility, joinMode, myRole, myState;
+  final int memberCount, openReports, pendingRequests;
+  final List<CommunityChannel> channels;
+
+  bool get isPublic => visibility == 'public';
+  bool get isMember => myState == 'active';
+  int get rank => const {'owner': 3, 'admin': 2, 'moderator': 1}[myRole] ?? 0;
+
+  factory Community.fromJson(Map<String, dynamic> j) => Community(
+        id: j['id'] as String,
+        handle: j['handle'] as String,
+        name: j['name'] as String,
+        description: (j['description'] as String?) ?? '',
+        visibility: j['visibility'] as String,
+        joinMode: j['join_mode'] as String,
+        memberCount: _int(j['member_count']),
+        myRole: (j['my_role'] as String?) ?? '',
+        myState: (j['my_state'] as String?) ?? '',
+        openReports: _int(j['open_reports']),
+        pendingRequests: _int(j['pending_requests']),
+        channels: [for (final c in (j['channels'] as List?) ?? const []) CommunityChannel.fromJson(c as Map<String, dynamic>)],
+      );
+}
+
+class CommunityMember {
+  CommunityMember({required this.user, required this.role, required this.state});
+
+  final Profile user;
+  final String role, state;
+  int get rank => const {'owner': 3, 'admin': 2, 'moderator': 1}[role] ?? 0;
+
+  factory CommunityMember.fromJson(Map<String, dynamic> j) =>
+      CommunityMember(user: Profile.fromJson(j['user'] as Map<String, dynamic>), role: j['role'] as String, state: j['state'] as String);
+}
+
+class CommunityReport {
+  CommunityReport({required this.id, required this.kind, required this.reason, required this.createdAt, this.target, this.conversationId, this.seq});
+
+  final String id, kind, reason;
+  final Profile? target;
+  final String? conversationId;
+  final int? seq;
+  final DateTime createdAt;
+
+  factory CommunityReport.fromJson(Map<String, dynamic> j) => CommunityReport(
+        id: j['id'] as String,
+        kind: j['target_kind'] as String,
+        reason: j['reason'] as String,
+        createdAt: DateTime.parse(j['created_at'] as String),
+        target: j['target'] == null ? null : Profile.fromJson(j['target'] as Map<String, dynamic>),
+        conversationId: j['conversation_id'] as String?,
+        seq: (j['seq'] as num?)?.toInt(),
+      );
+}

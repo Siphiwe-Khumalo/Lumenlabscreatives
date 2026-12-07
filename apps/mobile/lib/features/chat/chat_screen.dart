@@ -372,7 +372,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     child: Semantics(
                       button: conv.isGroup,
                       child: GestureDetector(
-                        onTap: conv.isGroup ? _openInfo : null,
+                        onTap: conv.isGroup && !conv.isChannel ? _openInfo : null,
                         child: Row(
                           children: [
                             Container(
@@ -423,7 +423,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     icon: Icon(Icons.search_rounded, color: c.textPrimary),
                     onPressed: _openSearch,
                   ),
-                  if (conv.isGroup)
+                  if (conv.isGroup && !conv.isChannel)
                     IconButton(
                       tooltip: 'Group info',
                       icon: Icon(Icons.info_outline_rounded, color: c.textPrimary),

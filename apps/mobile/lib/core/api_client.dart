@@ -240,6 +240,59 @@ class ApiClient {
 
   Future<void> leave(String id) => _send('POST', '/v1/conversations/$id/leave');
 
+  // --- Communities (Phase 4C) ---
+
+  Future<List<Community>> myCommunities() async =>
+      [for (final c in ((await _send('GET', '/v1/communities')) as Map)['communities'] as List) Community.fromJson(c as Map<String, dynamic>)];
+
+  Future<List<Community>> discoverCommunities(String query) async => [
+        for (final c in ((await _send('POST', '/v1/communities/discover', body: {'query': query})) as Map)['communities'] as List)
+          Community.fromJson(c as Map<String, dynamic>)
+      ];
+
+  Future<Community> community(String id) async => Community.fromJson(await _send('GET', '/v1/communities/$id') as Map<String, dynamic>);
+
+  Future<Community> communityByInvite(String code) async =>
+      Community.fromJson(await _send('GET', '/v1/community-invites/${Uri.encodeComponent(code)}') as Map<String, dynamic>);
+
+  Future<Community> createCommunity({required String handle, required String name, String description = '', required String visibility, String? joinMode}) async =>
+      Community.fromJson(await _send('POST', '/v1/communities',
+          body: {'handle': handle, 'name': name, 'description': description, 'visibility': visibility, 'join_mode': ?joinMode}) as Map<String, dynamic>);
+
+  Future<Community> updateCommunity(String id, {String? name, String? description, String? joinMode}) async => Community.fromJson(
+      await _send('PATCH', '/v1/communities/$id', body: {'name': ?name, 'description': ?description, 'join_mode': ?joinMode}) as Map<String, dynamic>);
+
+  Future<Community> joinCommunity(String id, {String? invite}) async =>
+      Community.fromJson(await _send('POST', '/v1/communities/$id/join', body: invite == null ? null : {'invite': invite}) as Map<String, dynamic>);
+
+  Future<void> leaveCommunity(String id) => _send('POST', '/v1/communities/$id/leave');
+
+  Future<List<CommunityMember>> communityMembers(String id) async => [
+        for (final m in ((await _send('GET', '/v1/communities/$id/members')) as Map)['members'] as List)
+          CommunityMember.fromJson(m as Map<String, dynamic>)
+      ];
+
+  /// approve | reject | remove | ban | unban | role:admin | role:moderator | role:member | role:owner
+  Future<void> moderate(String id, String accountId, String action) =>
+      _send('POST', '/v1/communities/$id/members/$accountId', body: {'action': action});
+
+  Future<Community> createChannel(String id, String name, String kind) async =>
+      Community.fromJson(await _send('POST', '/v1/communities/$id/channels', body: {'name': name, 'kind': kind}) as Map<String, dynamic>);
+
+  Future<String> createInvite(String id) async => ((await _send('POST', '/v1/communities/$id/invites')) as Map)['code'] as String;
+
+  Future<void> reportInCommunity(String id, {required String kind, String? accountId, String? conversationId, int? seq, required String reason}) =>
+      _send('POST', '/v1/communities/$id/reports',
+          body: {'target_kind': kind, 'account_id': ?accountId, 'conversation_id': ?conversationId, 'seq': ?seq, 'reason': reason});
+
+  Future<List<CommunityReport>> communityReports(String id) async => [
+        for (final r in ((await _send('GET', '/v1/communities/$id/reports')) as Map)['reports'] as List)
+          CommunityReport.fromJson(r as Map<String, dynamic>)
+      ];
+
+  Future<void> resolveReport(String id, String reportId, String outcome) =>
+      _send('POST', '/v1/communities/$id/reports/$reportId', body: {'outcome': outcome});
+
   // --- Status (Phase 4A) ---
 
   Future<List<StatusGroup>> statusFeed() async =>
