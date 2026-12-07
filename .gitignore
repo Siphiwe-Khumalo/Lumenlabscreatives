@@ -38,3 +38,8 @@ apps/mobile/android/local.properties
 *.tfstate*
 .devdata/
 tools/e2e/out/
+
+# Android build caches
+apps/mobile/android/.kotlin/
+apps/mobile/android/build/
+downloads/
