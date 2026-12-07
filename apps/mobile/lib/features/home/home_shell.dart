@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
@@ -7,8 +8,11 @@ import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import '../chat/chat_screen.dart';
 import '../conversations/conversations_screen.dart';
+import '../profile/profile_screens.dart';
+import '../status/status_widgets.dart';
 
-/// Home: the chat list on phones; list + conversation side by side on wide screens.
+/// Home: Chats · Status · Profile behind a floating pill navigation. On wide screens the
+/// active tab sits in a left pane and the open conversation fills the right.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -19,6 +23,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   late AppServices _s;
   bool _init = false;
+  int _tab = 0;
 
   @override
   void didChangeDependencies() {
@@ -41,17 +46,34 @@ class _HomeShellState extends State<HomeShell> {
     super.dispose();
   }
 
+  Widget _tabBody(bool wide) => IndexedStack(index: _tab, children: [
+        ConversationsScreen(embedded: wide),
+        const _StatusPage(),
+        const MyProfileScreen(),
+      ]);
+
   @override
   Widget build(BuildContext context) {
-    if (!isWide(context)) return const ConversationsScreen();
+    final wide = isWide(context);
+    final nav = PillNav(index: _tab, onChanged: (i) => setState(() => _tab = i));
+    if (!wide) {
+      return Scaffold(
+        extendBody: true,
+        body: _tabBody(false),
+        bottomNavigationBar: nav,
+      );
+    }
     final c = context.colors;
     return Scaffold(
       body: Row(children: [
         SizedBox(
-          width: 380,
+          width: 400,
           child: DecoratedBox(
             decoration: BoxDecoration(border: Border(right: BorderSide(color: c.glassStroke))),
-            child: const ConversationsScreen(embedded: true),
+            child: Stack(children: [
+              Positioned.fill(child: _tabBody(true)),
+              Positioned(left: 0, right: 0, bottom: 0, child: nav),
+            ]),
           ),
         ),
         Expanded(
@@ -70,6 +92,146 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
+class _StatusPage extends StatelessWidget {
+  const _StatusPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, Space.xs),
+            child: Text('Status', style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+          ),
+          const Expanded(child: StatusTab()),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Floating, pill-shaped bottom navigation with an animated active pill.
+class PillNav extends StatelessWidget {
+  const PillNav({super.key, required this.index, required this.onChanged});
+
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  static const _items = [
+    (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Chats', 'Chats'),
+    (Icons.auto_awesome_outlined, Icons.auto_awesome_rounded, 'Status', 'Status'),
+    (Icons.person_outline_rounded, Icons.person_rounded, 'Profile', 'My profile'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final s = AppScope.of(context);
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.m),
+        child: Container(
+          height: 66,
+          padding: const EdgeInsets.all(7),
+          decoration: BoxDecoration(
+            color: dark ? const Color(0xFF221D35) : Colors.white,
+            borderRadius: BorderRadius.circular(34),
+            boxShadow: [
+              BoxShadow(color: (dark ? Colors.black : Brand.violet).withValues(alpha: dark ? 0.5 : 0.16), blurRadius: 30, offset: const Offset(0, 12)),
+            ],
+            border: Border.all(color: c.glassStroke),
+          ),
+          child: ListenableBuilder(
+            listenable: Listenable.merge([s.conversations, s.status]),
+            builder: (context, _) {
+              final unread = s.conversations.items.fold<int>(0, (a, cv) => a + cv.unreadCount + (cv.isRequest ? 1 : 0));
+              final freshStatus = s.status.others.any((g) => !g.muted && !g.allViewed);
+              return Row(children: [
+                for (var i = 0; i < _items.length; i++)
+                  Expanded(
+                    flex: i == index ? 5 : 3,
+                    child: _NavItem(
+                      icon: i == index ? _items[i].$2 : _items[i].$1,
+                      label: _items[i].$3,
+                      semantics: _items[i].$4,
+                      selected: i == index,
+                      badge: i == 0 && unread > 0 ? (unread > 99 ? '99+' : '$unread') : null,
+                      dot: i == 1 && freshStatus,
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        onChanged(i);
+                      },
+                    ),
+                  ),
+              ]);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({required this.icon, required this.label, required this.semantics, required this.selected, required this.onTap, this.badge, this.dot = false});
+
+  final IconData icon;
+  final String label, semantics;
+  final bool selected, dot;
+  final String? badge;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final fg = selected ? Colors.white : c.textSecondary;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: badge == null ? semantics : '$semantics, $badge unread',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: AnimatedContainer(
+          duration: Motion.slow,
+          curve: Curves.easeOutBack,
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          decoration: BoxDecoration(
+            gradient: selected ? Brand.bubbleOut : null,
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: selected ? [BoxShadow(color: Brand.violet.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 6))] : null,
+          ),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Badge(
+              isLabelVisible: badge != null || dot,
+              label: badge == null ? null : Text(badge!),
+              smallSize: 8,
+              backgroundColor: badge != null ? Brand.pink : Brand.apricot,
+              child: Icon(icon, color: fg, size: 22),
+            ),
+            AnimatedSize(
+              duration: Motion.base,
+              curve: Motion.curve,
+              child: selected
+                  ? Padding(
+                      padding: const EdgeInsets.only(left: Space.s),
+                      child: Text(label, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 14)),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class _NoChatSelected extends StatelessWidget {
   const _NoChatSelected();
 
@@ -81,9 +243,9 @@ class _NoChatSelected extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 380),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const PingoMark(size: 72),
+          const PingoMark(size: 76),
           const SizedBox(height: Space.xxl),
-          Text('Pick up where you left off', style: tt.headlineSmall, textAlign: TextAlign.center),
+          Text('Pick up where you left off', style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800), textAlign: TextAlign.center),
           const SizedBox(height: Space.s),
           Text('Choose a conversation on the left, or start a new one with someone’s username.',
               style: tt.bodyMedium?.copyWith(color: c.textSecondary), textAlign: TextAlign.center),

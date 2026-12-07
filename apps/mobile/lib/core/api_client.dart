@@ -240,6 +240,36 @@ class ApiClient {
 
   Future<void> leave(String id) => _send('POST', '/v1/conversations/$id/leave');
 
+  // --- Status (Phase 4A) ---
+
+  Future<List<StatusGroup>> statusFeed() async =>
+      [for (final g in ((await _send('GET', '/v1/status')) as Map)['groups'] as List) StatusGroup.fromJson(g as Map<String, dynamic>)];
+
+  Future<StatusItem> postStatus({required String clientId, required String kind, String? body, int? background, String? attachmentId}) async =>
+      StatusItem.fromJson(await _send('POST', '/v1/status', body: {
+        'client_id': clientId,
+        'kind': kind,
+        'body': ?body,
+        'background': ?background,
+        'attachment_id': ?attachmentId,
+      }) as Map<String, dynamic>);
+
+  /// Uploads status media (one request; up to 64 MiB).
+  Future<AttachmentInfo> uploadStatusMedia(Uint8List bytes, {required String kind, String quality = 'hd'}) async {
+    final res = await _raw('POST', '/v1/attachments?kind=$kind&purpose=status&quality=$quality', bytes: bytes);
+    return AttachmentInfo.fromJson(jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>);
+  }
+
+  Future<void> viewStatus(String id, {String? reaction}) =>
+      _send('POST', '/v1/status/$id/view', body: reaction == null ? null : {'reaction': reaction});
+
+  Future<List<StatusViewer>> statusViewers(String id) async =>
+      [for (final v in ((await _send('GET', '/v1/status/$id/viewers')) as Map)['viewers'] as List) StatusViewer.fromJson(v as Map<String, dynamic>)];
+
+  Future<void> deleteStatus(String id) => _send('DELETE', '/v1/status/$id');
+
+  Future<void> muteStatus(String accountId, {required bool muted}) => _send(muted ? 'PUT' : 'DELETE', '/v1/status-mutes/$accountId');
+
   // --- Attachments ---
 
   /// Uploads attachment bytes. The server validates the content and ignores [filename]'s

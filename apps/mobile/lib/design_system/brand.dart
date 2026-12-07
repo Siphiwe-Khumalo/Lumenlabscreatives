@@ -13,7 +13,7 @@ class PingoMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const teal = Color(0xFF0B7470), aqua = Color(0xFF2FB5A9), sky = Color(0xFF3C8DD9);
+    const teal = Color(0xFF5B3FE6), aqua = Color(0xFF8B6CFF), sky = Color(0xFFFFB45E);
     final r = size * 0.3;
     return ExcludeSemantics(
       child: Container(
@@ -22,7 +22,7 @@ class PingoMark extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(r),
           color: onDark ? Colors.white : null,
-          gradient: onDark ? null : const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [aqua, teal, Color(0xFF0D5E73)]),
+          gradient: onDark ? null : const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [aqua, teal, Color(0xFF3A24A8)]),
           boxShadow: [BoxShadow(color: teal.withValues(alpha: 0.28), blurRadius: size * 0.35, offset: Offset(0, size * 0.1))],
         ),
         child: Stack(alignment: Alignment.center, children: [
@@ -35,7 +35,7 @@ class PingoMark extends StatelessWidget {
               height: size * 0.2,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: onDark ? sky : const Color(0xFFB9F3EC),
+                color: sky,
                 border: Border.all(color: onDark ? Colors.white : teal, width: size * 0.035),
               ),
             ),
@@ -91,8 +91,8 @@ class _AmbientPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = canvasColor);
     final blobs = dark
-        ? const [(Offset(0.08, 0.02), 0.75, Color(0x245CC8BE)), (Offset(0.95, 0.9), 0.8, Color(0x1F5B6CFF)), (Offset(0.7, 0.35), 0.45, Color(0x142FB5A9))]
-        : const [(Offset(0.05, 0.0), 0.75, Color(0x2E2FB5A9)), (Offset(1.0, 0.95), 0.85, Color(0x243C8DD9)), (Offset(0.75, 0.3), 0.5, Color(0x1A0B7470))];
+        ? const [(Offset(0.08, 0.02), 0.75, Color(0x266B54F0)), (Offset(0.95, 0.9), 0.8, Color(0x1AFF6FAE)), (Offset(0.7, 0.35), 0.45, Color(0x124FD8B8))]
+        : const [(Offset(0.05, 0.0), 0.75, Color(0x266E4FFA)), (Offset(1.0, 0.95), 0.85, Color(0x22FFB45E)), (Offset(0.75, 0.3), 0.5, Color(0x14FF6FAE))];
     final ext = size.longestSide;
     for (final (pos, radius, color) in blobs) {
       final center = Offset(pos.dx * size.width, pos.dy * size.height);

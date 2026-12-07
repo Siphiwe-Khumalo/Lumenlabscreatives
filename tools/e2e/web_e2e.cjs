@@ -147,7 +147,7 @@ function pngFile() {
     await bubble(a, 'You', hello, '(Sent|Delivered)');
 
     step('Bob receives it in real time as a message request, without reloading');
-    await b.getByText('Request').waitFor({ timeout: T });
+    await b.getByRole('button', { name: new RegExp(`^${alice.name}\\. Message request`) }).waitFor({ timeout: T });
     await b.screenshot({ path: path.join(OUT, '02-bob-request-dark.png') });
     await b.getByRole('button', { name: new RegExp(`^${alice.name}\\. Message request`) }).click();
     await bubble(b, 'They', hello);

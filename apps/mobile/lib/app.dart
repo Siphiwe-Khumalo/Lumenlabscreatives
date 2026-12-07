@@ -9,6 +9,7 @@ import 'design_system/theme.dart';
 import 'features/auth/welcome_screen.dart';
 import 'features/conversations/conversations_controller.dart';
 import 'features/home/home_shell.dart';
+import 'features/status/status_controller.dart';
 
 /// Dependencies shared by the widget tree (simple constructor injection; no DI framework).
 class AppScope extends InheritedWidget {
@@ -27,12 +28,14 @@ class AppServices {
   AppServices({required this.api, RealtimeClient? realtime}) : realtime = realtime ?? RealtimeClient(api) {
     auth = AuthController(api);
     conversations = ConversationsController(api, this.realtime);
+    status = StatusController(api, this.realtime);
   }
 
   final ApiClient api;
   final RealtimeClient realtime;
   late final AuthController auth;
   late final ConversationsController conversations;
+  late final StatusController status;
   late final cache = AttachmentCache(api);
   final themeMode = ValueNotifier(ThemeMode.system);
 
@@ -64,10 +67,12 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
     if (s.auth.status == AuthStatus.signedIn) {
       s.realtime.start();
       s.conversations.load();
+      s.status.load();
     } else if (s.auth.status == AuthStatus.signedOut) {
       s.realtime.stop();
       s.conversations.items = [];
       s.selectedChat.value = null;
+      s.status.groups = [];
     }
   }
 

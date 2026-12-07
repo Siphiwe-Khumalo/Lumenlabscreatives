@@ -5,7 +5,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
-import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import 'chat_controller.dart';
 import 'voice_recorder.dart';
@@ -227,9 +226,12 @@ class _ComposerState extends State<Composer> {
             onSubmitted: (_) => widget.onSend(),
             decoration: InputDecoration(
               hintText: disabled ? 'You can’t send messages here' : (ctrl.editing != null ? 'Edit message' : 'Message'),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
-              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide(color: c.accent)),
+              filled: false,
+              contentPadding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 12),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              disabledBorder: InputBorder.none,
             ),
           ),
         ),
@@ -241,12 +243,14 @@ class _ComposerState extends State<Composer> {
             child: v.text.trim().isEmpty && ctrl.editing == null
                 ? IconButton.filledTonal(
                     key: const ValueKey('mic'),
+                    style: IconButton.styleFrom(backgroundColor: Brand.violet.withValues(alpha: 0.12), foregroundColor: c.accent),
                     tooltip: 'Record voice message',
                     onPressed: disabled ? null : _startRecording,
                     icon: const Icon(Icons.mic_none_rounded),
                   )
                 : IconButton.filled(
                     key: const ValueKey('send'),
+                    style: IconButton.styleFrom(backgroundColor: Brand.violet, foregroundColor: Colors.white),
                     tooltip: ctrl.editing != null ? 'Save edit' : 'Send',
                     onPressed: disabled || v.text.trim().isEmpty ? null : widget.onSend,
                     icon: Icon(ctrl.editing != null ? Icons.check_rounded : Icons.arrow_upward_rounded),
@@ -256,14 +260,23 @@ class _ComposerState extends State<Composer> {
       ]);
     }
 
-    return GlassSurface(
-      border: Border(top: BorderSide(color: c.glassStroke)),
-      child: SafeArea(
-        top: false,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ?modeBar,
-          Padding(padding: const EdgeInsets.fromLTRB(Space.xs, Space.s, Space.s, Space.s), child: row),
-        ]),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.m, Space.m),
+        child: Container(
+          decoration: BoxDecoration(
+            color: dark ? const Color(0xFF221D35) : Colors.white,
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: c.glassStroke),
+            boxShadow: [BoxShadow(color: (dark ? Colors.black : Brand.violet).withValues(alpha: dark ? 0.45 : 0.12), blurRadius: 24, offset: const Offset(0, 8))],
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ?modeBar,
+            Padding(padding: const EdgeInsets.fromLTRB(Space.xs, Space.xs, Space.xs, Space.xs), child: row),
+          ]),
+        ),
       ),
     );
   }

@@ -112,7 +112,7 @@ class _BrandPanel extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF0E8A82), Color(0xFF0B6470), Color(0xFF123F63)],
+          colors: [Color(0xFF4A31D6), Color(0xFF3A24A8), Color(0xFF2A1C7A)],
         ),
       ),
       clipBehavior: Clip.antiAlias,

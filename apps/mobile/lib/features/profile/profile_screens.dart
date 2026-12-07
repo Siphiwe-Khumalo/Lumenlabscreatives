@@ -221,7 +221,7 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
           child: Form(
             key: _form,
             child: ListView(
-              padding: EdgeInsets.fromLTRB(Space.xxl, MediaQuery.paddingOf(context).top + 60 + Space.xxl, Space.xxl, Space.xxxl),
+              padding: EdgeInsets.fromLTRB(Space.xxl, MediaQuery.paddingOf(context).top + 60 + Space.xxl, Space.xxl, 140),
               children: [
                 Center(child: Avatar(name: p?.displayName ?? '?', seed: p?.id ?? '', size: 88)),
                 const SizedBox(height: Space.m),

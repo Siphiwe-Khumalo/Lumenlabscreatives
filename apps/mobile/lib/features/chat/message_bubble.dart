@@ -11,13 +11,13 @@ import 'media_widgets.dart';
 const _readTick = Color(0xFF9FF0FF);
 
 (IconData, String) deliveryIcon(DeliveryState s) => switch (s) {
-      DeliveryState.uploading => (Icons.cloud_upload_outlined, 'Uploading'),
-      DeliveryState.sending => (Icons.schedule, 'Sending'),
-      DeliveryState.failed => (Icons.error_outline, 'Not sent'),
-      DeliveryState.sent => (Icons.check, 'Sent'),
-      DeliveryState.delivered => (Icons.done_all, 'Delivered'),
-      DeliveryState.read => (Icons.done_all, 'Read'),
-    };
+  DeliveryState.uploading => (Icons.cloud_upload_outlined, 'Uploading'),
+  DeliveryState.sending => (Icons.schedule, 'Sending'),
+  DeliveryState.failed => (Icons.error_outline, 'Not sent'),
+  DeliveryState.sent => (Icons.check, 'Sent'),
+  DeliveryState.delivered => (Icons.done_all, 'Delivered'),
+  DeliveryState.read => (Icons.done_all, 'Read'),
+};
 
 class MessageBubble extends StatelessWidget {
   const MessageBubble({
@@ -68,23 +68,70 @@ class MessageBubble extends StatelessWidget {
     final local = item.pending;
 
     const r = Radius.circular(Radii.bubble);
-    const tail = Radius.circular(Radii.bubbleTail);
+    final near = Radius.circular(groupedWithPrevious ? 8 : Radii.bubble); // sender-side top corner
+    const tail = Radius.circular(8);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final children = <Widget>[];
     if (senderName != null && !mine && !groupedWithPrevious) {
-      children.add(Padding(
-        padding: const EdgeInsets.only(bottom: 2),
-        child: Text(senderName!, style: tt.labelLarge?.copyWith(color: c.accent, fontWeight: FontWeight.w600)),
-      ));
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 2),
+          child: Text(
+            senderName!,
+            style: tt.labelLarge?.copyWith(color: c.accent, fontWeight: FontWeight.w600),
+          ),
+        ),
+      );
+    }
+    final statusRef = content.statusRef;
+    if (statusRef != null && !deleted) {
+      children.add(
+        Container(
+          margin: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+          decoration: BoxDecoration(
+            color: fg.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(12),
+            border: Border(left: BorderSide(color: mine ? Colors.white70 : Brand.apricot, width: 3)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.auto_awesome_rounded, size: 14, color: fg.withValues(alpha: 0.8)),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  'Status · ${statusRef['preview'] ?? ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.bodySmall?.copyWith(color: fg.withValues(alpha: 0.85)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (statusRef['reaction'] is String) {
+        children.add(Text(statusRef['reaction'] as String, style: const TextStyle(fontSize: 34)));
+      }
     }
     if (item.replyTo != null && !deleted) {
       children.add(_ReplyQuote(reply: item.replyTo!, author: replyAuthor, foreground: fg, onTap: onReplyTap));
     }
     if (deleted) {
-      children.add(Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.block, size: 16, color: fg.withValues(alpha: 0.7)),
-        const SizedBox(width: 6),
-        Text('This message was deleted', style: tt.bodyLarge?.copyWith(color: fg.withValues(alpha: 0.75), fontStyle: FontStyle.italic)),
-      ]));
+      children.add(
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.block, size: 16, color: fg.withValues(alpha: 0.7)),
+            const SizedBox(width: 6),
+            Text(
+              'This message was deleted',
+              style: tt.bodyLarge?.copyWith(color: fg.withValues(alpha: 0.75), fontStyle: FontStyle.italic),
+            ),
+          ],
+        ),
+      );
     } else {
       switch (content.type) {
         case 'image':
@@ -92,53 +139,81 @@ class MessageBubble extends StatelessWidget {
         case 'file':
           children.add(FileBubbleContent(attachment: att, pendingName: local?.filename, pendingSize: local?.bytes.length, foreground: fg));
         case 'voice':
-          children.add(VoiceNotePlayer(
-            attachment: att,
-            localBytes: local?.bytes,
-            durationMs: att?.durationMs ?? local?.durationMs ?? 0,
-            foreground: fg,
-          ));
+          children.add(
+            VoiceNotePlayer(attachment: att, localBytes: local?.bytes, durationMs: att?.durationMs ?? local?.durationMs ?? 0, foreground: fg),
+          );
       }
-      final text = content.type == 'text' ? content.text : content.text;
-      if (text != null && text.isNotEmpty) {
-        children.add(Padding(
-          padding: EdgeInsets.only(top: content.isAttachment ? Space.xs : 0),
-          child: Text(text, style: tt.bodyLarge?.copyWith(color: fg)),
-        ));
+      final text = content.text;
+      if (text != null && text.isNotEmpty && !(statusRef?['reaction'] is String && text.startsWith('Reacted '))) {
+        children.add(
+          Padding(
+            padding: EdgeInsets.only(top: content.isAttachment ? Space.xs : 0),
+            child: Text(text, style: tt.bodyLarge?.copyWith(color: fg)),
+          ),
+        );
       } else if (!content.isAttachment) {
-        children.add(Text(content.preview, style: tt.bodyLarge?.copyWith(color: fg, fontStyle: FontStyle.italic)));
+        children.add(
+          Text(
+            content.preview,
+            style: tt.bodyLarge?.copyWith(color: fg, fontStyle: FontStyle.italic),
+          ),
+        );
       }
     }
     children.add(const SizedBox(height: 2));
-    children.add(Align(
-      alignment: Alignment.centerRight,
-      widthFactor: 1,
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (item.isEdited && !deleted) Text('Edited · ', style: tt.bodySmall?.copyWith(color: fg.withValues(alpha: 0.7), fontSize: 12)),
-        Text(time, style: tt.bodySmall?.copyWith(color: fg.withValues(alpha: 0.75), fontSize: 12)),
-        if (mine && !deleted) ...[
-          const SizedBox(width: 4),
-          Icon(icon,
-              size: 15,
-              color: switch (state) {
-                DeliveryState.failed => c.danger,
-                DeliveryState.read => _readTick,
-                _ => fg.withValues(alpha: 0.8),
-              }),
-        ],
-      ]),
-    ));
+    children.add(
+      Align(
+        alignment: Alignment.centerRight,
+        widthFactor: 1,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (item.isEdited && !deleted) Text('Edited · ', style: tt.bodySmall?.copyWith(color: fg.withValues(alpha: 0.7), fontSize: 12)),
+            Text(time, style: tt.bodySmall?.copyWith(color: fg.withValues(alpha: 0.75), fontSize: 12)),
+            if (mine && !deleted) ...[
+              const SizedBox(width: 4),
+              Icon(
+                icon,
+                size: 15,
+                color: switch (state) {
+                  DeliveryState.failed => c.danger,
+                  DeliveryState.read => _readTick,
+                  _ => fg.withValues(alpha: 0.8),
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
 
     final bubble = AnimatedContainer(
       duration: Motion.slow,
       curve: Motion.curve,
       constraints: BoxConstraints(maxWidth: maxW),
       padding: EdgeInsets.fromLTRB(
-          content.type == 'image' && !deleted ? Space.xs : Space.m, Space.s, content.type == 'image' && !deleted ? Space.xs : Space.m, 6),
+        content.type == 'image' && !deleted ? Space.xs : Space.m,
+        Space.s,
+        content.type == 'image' && !deleted ? Space.xs : Space.m,
+        6,
+      ),
       decoration: BoxDecoration(
-        color: highlighted ? Color.alphaBlend(c.accent.withValues(alpha: 0.28), mine ? c.bubbleOut : c.bubbleIn) : (mine ? c.bubbleOut : c.bubbleIn),
-        borderRadius: BorderRadius.only(topLeft: r, topRight: r, bottomLeft: mine ? r : tail, bottomRight: mine ? tail : r),
-        border: mine ? null : Border.all(color: c.glassStroke),
+        color: mine ? null : (highlighted ? Color.alphaBlend(c.accent.withValues(alpha: 0.22), c.bubbleIn) : c.bubbleIn),
+        gradient: mine ? (dark ? Brand.bubbleOutDark : Brand.bubbleOut) : null,
+        borderRadius: BorderRadius.only(
+          topLeft: mine ? r : near,
+          topRight: mine ? near : r,
+          bottomLeft: mine ? r : tail,
+          bottomRight: mine ? tail : r,
+        ),
+        border: highlighted ? Border.all(color: Brand.apricot, width: 2) : null,
+        boxShadow: [
+          BoxShadow(
+            color: mine ? Brand.violet.withValues(alpha: dark ? 0.30 : 0.22) : Colors.black.withValues(alpha: dark ? 0.25 : 0.06),
+            blurRadius: mine ? 12 : 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: children),
     );
@@ -153,52 +228,65 @@ class MessageBubble extends StatelessWidget {
     if (reactions.isNotEmpty) semantic.write('. Reactions: ${reactions.map((r) => '${r.emoji} ${r.accountIds.length}').join(', ')}');
     if (mine && !deleted) semantic.write('. $label');
 
-    return Padding(
-      padding: EdgeInsets.only(top: groupedWithPrevious ? 2 : Space.s),
-      child: Column(crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
-        Row(
-          mainAxisAlignment: mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Motion.base,
+      curve: Motion.curve,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, (1 - t) * 10), child: child),
+      ),
+      child: Padding(
+        padding: EdgeInsets.only(top: groupedWithPrevious ? 3 : Space.m),
+        child: Column(
+          crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
-            if (mine && state == DeliveryState.failed)
-              IconButton(tooltip: 'Retry sending', icon: Icon(Icons.refresh, color: c.danger), onPressed: onRetry),
-            Flexible(
-              child: Semantics(
-                container: true,
-                label: semantic.toString(),
-                onLongPressHint: 'Message actions',
-                onLongPress: onActions,
-                child: GestureDetector(
-                  onLongPress: onActions,
-                  onSecondaryTap: onActions,
-                  child: ExcludeSemantics(
-                    excluding: content.type == 'text' || deleted,
-                    child: bubble,
+            Row(
+              mainAxisAlignment: mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+              children: [
+                if (mine && state == DeliveryState.failed)
+                  IconButton(
+                    tooltip: 'Retry sending',
+                    icon: Icon(Icons.refresh, color: c.danger),
+                    onPressed: onRetry,
+                  ),
+                Flexible(
+                  child: Semantics(
+                    container: true,
+                    label: semantic.toString(),
+                    onLongPressHint: 'Message actions',
+                    onLongPress: onActions,
+                    child: GestureDetector(
+                      onLongPress: onActions,
+                      onSecondaryTap: onActions,
+                      child: ExcludeSemantics(excluding: content.type == 'text' || deleted, child: bubble),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ],
-        ),
-        if (reactions.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              alignment: mine ? WrapAlignment.end : WrapAlignment.start,
-              children: [
-                for (final r in reactions)
-                  _ReactionChip(
-                    reaction: r,
-                    mineReacted: r.accountIds.contains(me),
-                    onTap: () => onReactionTap?.call(r.emoji),
-                    onLongPress: () => onReactionDetails?.call(r),
-                    names: nameOf == null ? null : r.accountIds.map(nameOf!).join(', '),
-                  ),
               ],
             ),
-          ),
-      ]),
+            if (reactions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  alignment: mine ? WrapAlignment.end : WrapAlignment.start,
+                  children: [
+                    for (final r in reactions)
+                      _ReactionChip(
+                        reaction: r,
+                        mineReacted: r.accountIds.contains(me),
+                        onTap: () => onReactionTap?.call(r.emoji),
+                        onLongPress: () => onReactionDetails?.call(r),
+                        names: nameOf == null ? null : r.accountIds.map(nameOf!).join(', '),
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -218,8 +306,8 @@ class _ReplyQuote extends StatelessWidget {
     final text = reply.unavailable
         ? 'Original message isn’t available'
         : reply.deleted
-            ? 'Original message was deleted'
-            : (reply.content?.preview ?? '');
+        ? 'Original message was deleted'
+        : (reply.content?.preview ?? '');
     final tappable = !reply.unavailable && !reply.deleted && onTap != null;
     return Semantics(
       button: tappable,
@@ -235,20 +323,27 @@ class _ReplyQuote extends StatelessWidget {
             borderRadius: BorderRadius.circular(Radii.chip),
             border: Border(left: BorderSide(color: fg == c.textPrimary ? c.accent : fg.withValues(alpha: 0.8), width: 3)),
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            if (author != null && !reply.unavailable)
-              Text(author!, style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 13)),
-            Text(
-              text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: fg.withValues(alpha: 0.85),
-                fontSize: 13,
-                fontStyle: reply.unavailable || reply.deleted ? FontStyle.italic : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (author != null && !reply.unavailable)
+                Text(
+                  author!,
+                  style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: 13),
+                ),
+              Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: fg.withValues(alpha: 0.85),
+                  fontSize: 13,
+                  fontStyle: reply.unavailable || reply.deleted ? FontStyle.italic : null,
+                ),
               ),
-            ),
-          ]),
+            ],
+          ),
         ),
       ),
     );
@@ -304,7 +399,11 @@ class SystemMessageRow extends StatelessWidget {
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: 6),
-          decoration: BoxDecoration(color: c.surface.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(Radii.input), border: Border.all(color: c.glassStroke)),
+          decoration: BoxDecoration(
+            color: c.surface.withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(Radii.input),
+            border: Border.all(color: c.glassStroke),
+          ),
           child: Text(text, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
         ),
       ),
@@ -333,7 +432,17 @@ class DateSeparator extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: Space.l, bottom: Space.xs),
-      child: Center(child: Text(label(date), style: Theme.of(context).textTheme.labelLarge?.copyWith(color: context.colors.textSecondary))),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+          decoration: BoxDecoration(
+            color: Brand.violet.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.28 : 0.10),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Text(label(date),
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(color: context.colors.accent, fontWeight: FontWeight.w700)),
+        ),
+      ),
     );
   }
 }

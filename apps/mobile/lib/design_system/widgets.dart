@@ -4,20 +4,24 @@ import 'tokens.dart';
 
 /// Initials avatar. Colour is derived deterministically from the user id (no images yet).
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, required this.name, required this.seed, this.size = 44});
+  const Avatar({super.key, required this.name, required this.seed, this.size = 44, this.square = false});
 
   final String name;
   final String seed;
   final double size;
 
-  static const _hues = [174.0, 200.0, 230.0, 260.0, 290.0, 330.0, 20.0, 40.0, 140.0];
+  /// Rounded-square ("squircle") shape, used for groups so they read differently from people.
+  final bool square;
+
+  static const _hues = [252.0, 330.0, 24.0, 168.0, 205.0, 280.0, 350.0, 42.0, 140.0];
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final hue = _hues[seed.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) & 0x7fffffff) % _hues.length];
-    final bg = HSLColor.fromAHSL(1, hue, 0.35, dark ? 0.30 : 0.86).toColor();
-    final fg = HSLColor.fromAHSL(1, hue, 0.45, dark ? 0.88 : 0.24).toColor();
+    final a = HSLColor.fromAHSL(1, hue, 0.70, dark ? 0.32 : 0.88).toColor();
+    final b = HSLColor.fromAHSL(1, (hue + 28) % 360, 0.65, dark ? 0.24 : 0.78).toColor();
+    final fg = HSLColor.fromAHSL(1, hue, 0.55, dark ? 0.86 : 0.30).toColor();
     final trimmed = name.trim();
     final initials = trimmed.isEmpty
         ? '?'
@@ -27,9 +31,12 @@ class Avatar extends StatelessWidget {
         width: size,
         height: size,
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-        child: Text(initials,
-            style: TextStyle(color: fg, fontWeight: FontWeight.w600, fontSize: size * 0.38, height: 1)),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [a, b]),
+          shape: square ? BoxShape.rectangle : BoxShape.circle,
+          borderRadius: square ? BorderRadius.circular(size * 0.32) : null,
+        ),
+        child: Text(initials, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: size * 0.36, height: 1, letterSpacing: -0.3)),
       ),
     );
   }

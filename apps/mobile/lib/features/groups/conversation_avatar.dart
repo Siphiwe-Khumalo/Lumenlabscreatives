@@ -18,14 +18,13 @@ class ConversationAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = conversation;
     final fallback = c.isGroup
-        ? Stack(alignment: Alignment.center, children: [
-            Avatar(name: c.title ?? 'Group', seed: c.id, size: size),
-          ])
+        ? Avatar(name: c.title ?? 'Group', seed: c.id, size: size, square: true)
         : Avatar(name: c.peer(me)?.displayName ?? '?', seed: c.peer(me)?.accountId ?? c.id, size: size);
     final photo = c.avatarAttachmentId;
     if (photo == null) return fallback;
     return ExcludeSemantics(
-      child: ClipOval(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(c.isGroup ? size * 0.32 : size / 2),
         child: SizedBox.square(
           dimension: size,
           child: FutureBuilder<Uint8List>(

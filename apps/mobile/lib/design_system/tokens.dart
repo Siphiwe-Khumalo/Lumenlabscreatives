@@ -25,37 +25,37 @@ class PingoColors extends ThemeExtension<PingoColors> {
   final Color accent, onAccent, bubbleOut, onBubbleOut, bubbleIn, danger, warning, success;
 
   static const light = PingoColors(
-    canvas: Color(0xFFF4F6F8),
+    canvas: Color(0xFFF4F2FA),
     surface: Color(0xFFFFFFFF),
-    glassFill: Color(0xB8FFFFFF), // white @ 72%
-    glassStroke: Color(0x0F0B0F14),
-    textPrimary: Color(0xFF111820),
-    textSecondary: Color(0xFF56616B),
-    accent: Color(0xFF0B7470),
+    glassFill: Color(0xC7FFFFFF),
+    glassStroke: Color(0x14231B4D),
+    textPrimary: Color(0xFF17142B),
+    textSecondary: Color(0xFF625E78),
+    accent: Color(0xFF5B3FE6),
     onAccent: Color(0xFFFFFFFF),
-    bubbleOut: Color(0xFF0B7470),
+    bubbleOut: Color(0xFF5B3FE6),
     onBubbleOut: Color(0xFFFFFFFF),
     bubbleIn: Color(0xFFFFFFFF),
-    danger: Color(0xFFB3261E),
+    danger: Color(0xFFC62828),
     warning: Color(0xFF8A5A00),
-    success: Color(0xFF1E7A3C),
+    success: Color(0xFF1B7F45),
   );
 
   static const dark = PingoColors(
-    canvas: Color(0xFF0B0F14),
-    surface: Color(0xFF151B22),
-    glassFill: Color(0xAD1A222B), // @ 68%
-    glassStroke: Color(0x1AFFFFFF),
-    textPrimary: Color(0xFFE9EEF2),
-    textSecondary: Color(0xFF9AA6B1),
-    accent: Color(0xFF5CC8BE),
-    onAccent: Color(0xFF06201E),
-    bubbleOut: Color(0xFF1F5C58),
-    onBubbleOut: Color(0xFFEAF6F5),
-    bubbleIn: Color(0xFF1E262F),
+    canvas: Color(0xFF0E0C17),
+    surface: Color(0xFF1A1729),
+    glassFill: Color(0xB31A1729),
+    glassStroke: Color(0x1FFFFFFF),
+    textPrimary: Color(0xFFF1EFFA),
+    textSecondary: Color(0xFFA7A3BE),
+    accent: Color(0xFFA493FF),
+    onAccent: Color(0xFF150F33),
+    bubbleOut: Color(0xFF5A45DB),
+    onBubbleOut: Color(0xFFFFFFFF),
+    bubbleIn: Color(0xFF252036),
     danger: Color(0xFFFF8A80),
     warning: Color(0xFFF2C46D),
-    success: Color(0xFF7FD69A),
+    success: Color(0xFF6FD69A),
   );
 
   @override
@@ -90,7 +90,7 @@ abstract final class Space {
 }
 
 abstract final class Radii {
-  static const double chip = 8, input = 12, bubble = 18, bubbleTail = 6, sheet = 24;
+  static const double chip = 10, input = 16, bubble = 22, bubbleTail = 6, sheet = 28, card = 20;
 }
 
 abstract final class Motion {
@@ -98,6 +98,19 @@ abstract final class Motion {
   static const base = Duration(milliseconds: 220);
   static const slow = Duration(milliseconds: 320);
   static const curve = Cubic(0.2, 0, 0, 1);
+}
+
+/// Brand palette beyond the semantic tokens: gradients for the hero header, outgoing bubbles
+/// and status rings. Kept here so every screen uses the same Pingo colours.
+abstract final class Brand {
+  static const violet = Color(0xFF5B3FE6), violetLight = Color(0xFF6E4FFA), indigo = Color(0xFF2A1C7A);
+  static const apricot = Color(0xFFFFB45E), pink = Color(0xFFFF6FAE), mint = Color(0xFF4FD8B8);
+  static const heroLight = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4A31D6), Color(0xFF3A24A8), indigo]);
+  static const heroDark = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF241A55), Color(0xFF17123A), Color(0xFF0E0C17)]);
+  static const bubbleOut = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [violetLight, violet]);
+  static const bubbleOutDark = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF6B54F0), Color(0xFF4A36C4)]);
+  static const storyRing = SweepGradient(colors: [apricot, pink, violetLight, mint, apricot]);
+  static LinearGradient hero(BuildContext c) => Theme.of(c).brightness == Brightness.dark ? heroDark : heroLight;
 }
 
 extension PingoThemeX on BuildContext {

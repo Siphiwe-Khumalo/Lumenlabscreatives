@@ -67,21 +67,26 @@ class Member {
 ///
 /// type: text | image | file | voice (text = caption for attachments) | system.
 class MessageContent {
-  const MessageContent.text(this.text)
+  const MessageContent.text(this.text, {this.statusRef})
       : type = 'text',
         system = null;
-  const MessageContent.attachment(this.type, {this.text}) : system = null;
-  const MessageContent._(this.type, this.text, [this.system]);
+  const MessageContent.attachment(this.type, {this.text})
+      : system = null,
+        statusRef = null;
+  const MessageContent._(this.type, this.text, [this.system, this.statusRef]);
 
   final String type;
   final String? text;
 
+  /// Set on replies/reactions to a status: {id, kind, preview, reaction?} (FR-STO-04).
+  final Map<String, dynamic>? statusRef;
+
   /// Server-generated membership/title event (type == 'system').
   final Map<String, dynamic>? system;
 
-  static const _known = {'text', 'image', 'file', 'voice'};
+  static const _known = {'text', 'image', 'file', 'voice', 'video'};
 
-  List<int> encode() => utf8.encode(jsonEncode({'v': 1, 'type': type, 'text': ?text}));
+  List<int> encode() => utf8.encode(jsonEncode({'v': 1, 'type': type, 'text': ?text, 'status': ?statusRef}));
 
   static MessageContent decode(List<int> bytes) {
     if (bytes.isEmpty) return const MessageContent._('deleted', null);
@@ -91,14 +96,17 @@ class MessageContent {
       if (j['v'] != 1) return MessageContent._(type, null);
       if (type == 'system') return MessageContent._('system', null, j);
       if (type == 'text' && j['text'] is! String) return const MessageContent._('unreadable', null);
-      if (_known.contains(type)) return MessageContent._(type, j['text'] as String?);
+      if (_known.contains(type)) {
+        final ref = j['status'];
+        return MessageContent._(type, j['text'] as String?, null, ref is Map<String, dynamic> ? ref : null);
+      }
       return MessageContent._(type, null);
     } catch (_) {
       return const MessageContent._('unreadable', null);
     }
   }
 
-  bool get isAttachment => type == 'image' || type == 'file' || type == 'voice';
+  bool get isAttachment => type == 'image' || type == 'file' || type == 'voice' || type == 'video';
 
   /// One-line preview for lists and reply quotes.
   String get preview => switch (type) {
@@ -106,6 +114,7 @@ class MessageContent {
         'image' => (text?.isNotEmpty ?? false) ? '📷 $text' : '📷 Photo',
         'file' => (text?.isNotEmpty ?? false) ? '📄 $text' : '📄 Document',
         'voice' => '🎤 Voice message',
+        'video' => (text?.isNotEmpty ?? false) ? '🎬 $text' : '🎬 Video',
         'deleted' => 'Message deleted',
         'system' => 'Group update',
         'unreadable' => 'Message could not be read',
@@ -340,3 +349,72 @@ String formatDuration(Duration d) {
   final s = d.inSeconds;
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
+
+
+// --- Status (Phase 4A) ---
+
+class StatusItem {
+  StatusItem({required this.id, required this.authorId, required this.kind, required this.createdAt, required this.expiresAt,
+      this.body, this.background, this.attachment, this.viewed = false, this.audience, this.viewCount});
+
+  final String id, authorId, kind; // text | image | video
+  final String? body, audience;
+  final int? background, viewCount;
+  final AttachmentInfo? attachment;
+  final DateTime createdAt, expiresAt;
+  bool viewed;
+
+  factory StatusItem.fromJson(Map<String, dynamic> j) => StatusItem(
+        id: j['id'] as String,
+        authorId: j['author_id'] as String,
+        kind: j['kind'] as String,
+        body: j['body'] as String?,
+        background: (j['background'] as num?)?.toInt(),
+        attachment: j['attachment'] == null ? null : AttachmentInfo.fromJson(j['attachment'] as Map<String, dynamic>),
+        createdAt: DateTime.parse(j['created_at'] as String),
+        expiresAt: DateTime.parse(j['expires_at'] as String),
+        viewed: (j['viewed'] as bool?) ?? false,
+        audience: j['audience'] as String?,
+        viewCount: (j['view_count'] as num?)?.toInt(),
+      );
+}
+
+class StatusGroup {
+  StatusGroup({required this.author, required this.statuses, this.muted = false, this.allViewed = false});
+
+  final Profile author;
+  final List<StatusItem> statuses;
+  final bool muted;
+  bool allViewed;
+
+  factory StatusGroup.fromJson(Map<String, dynamic> j) => StatusGroup(
+        author: Profile.fromJson(j['author'] as Map<String, dynamic>),
+        muted: (j['muted'] as bool?) ?? false,
+        allViewed: (j['all_viewed'] as bool?) ?? false,
+        statuses: [for (final s in (j['statuses'] as List)) StatusItem.fromJson(s as Map<String, dynamic>)],
+      );
+}
+
+class StatusViewer {
+  StatusViewer({required this.user, required this.viewedAt, this.reaction});
+
+  final Profile user;
+  final DateTime viewedAt;
+  final String? reaction;
+
+  factory StatusViewer.fromJson(Map<String, dynamic> j) => StatusViewer(
+        user: Profile.fromJson(j['user'] as Map<String, dynamic>),
+        viewedAt: DateTime.parse(j['viewed_at'] as String),
+        reaction: j['reaction'] as String?,
+      );
+}
+
+/// Backgrounds for text statuses (index sent to the server, 0–15).
+const statusBackgrounds = [
+  [0xFF6E4FFA, 0xFF3A24A8],
+  [0xFFFF6FAE, 0xFFB5338A],
+  [0xFFFFB45E, 0xFFE0567A],
+  [0xFF2FB5A9, 0xFF1D6E8C],
+  [0xFF3C8DD9, 0xFF2A1C7A],
+  [0xFF1F1B2E, 0xFF3A3352],
+];
