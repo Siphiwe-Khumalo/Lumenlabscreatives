@@ -7,7 +7,7 @@ reboots.
 ## Hosting options (no sleeping services)
 | Option | Cost | Notes |
 |---|---|---|
-| **Oracle Cloud Always Free** (Ampere ARM VM, up to 4 CPU / 24 GB) | $0 | Card needed only for identity verification (small temporary hold, not charged on Always Free). Recommended. |
+| **Oracle Cloud Always Free** (Ampere ARM VM, up to 4 CPU / 24 GB) | $0 | Card needed only for identity verification (small temporary hold, not charged on Always Free). Idle VMs on non-upgraded accounts may be reclaimed — see below. Recommended. |
 | **Azure for Students** | $0 (USD 100 credit) | No card; needs a student email. Credit runs out eventually. |
 | Hetzner / DigitalOcean smallest VPS | ~USD 4–6/month | Most predictable. |
 | Render / Koyeb free tiers | $0 | **Not suitable:** services sleep when idle (WebSockets drop, delayed messages) and free databases expire. |
@@ -43,6 +43,17 @@ Android signing key. Never commit it.
   short-lived credentials (`PINGO_TURN_SECRET`).
 - Media: Docker volume `media` (persistent across restarts/updates). For more storage later, attach a
   block volume (Oracle Always Free includes 200 GB total).
+
+## Oracle Always Free: staying free and online
+- Free (non-upgraded) accounts can have **idle** VMs reclaimed (roughly: CPU, network and memory all
+  under 20% for 7 days). A new, quiet Pingo server can look idle.
+- Reliable fix: upgrade the account to **Pay As You Go** (idle reclamation doesn't apply; Always
+  Free resources stay $0) and immediately create a **budget alert** (Billing → Budgets, e.g. $1).
+  Only create resources labelled "Always Free-eligible".
+- Size honestly: 1 OCPU / 6 GB is plenty for Pingo's first users.
+- Do **not** generate artificial load to dodge the policy.
+- Copy backups off the server: `scp -r ubuntu@SERVER_IP:pingo/deploy/backups ./pingo-backups`
+  (run weekly from your PC), so a reclaimed or broken server can be restored elsewhere.
 
 ## Limits to know
 - Single server = single point of failure; daily backups, no automatic failover.
