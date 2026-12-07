@@ -44,6 +44,14 @@ type Config struct {
 	AdminToken        string // secret: release/flag management API (>= 32 chars); empty disables it
 	WebDir            string // optional: Flutter web build served at "/" (same origin as the API)
 	DownloadsDir      string // optional: folder with pingo-X.Y.Z+B.apk files, served at /download
+	APKURL            string // optional: external APK link for /download (e.g. a GitHub release asset)
+	APKSHA256         string // its SHA-256 (shown on the page)
+	BlobStore         string // fs (default; PINGO_MEDIA_DIR) | s3 (Supabase Storage / R2 / S3)
+	S3Endpoint        string
+	S3Region          string
+	S3Bucket          string
+	S3AccessKey       string // secret
+	S3SecretKey       string // secret
 }
 
 // Load reads configuration using getenv (os.Getenv in production; a map in tests).
@@ -72,7 +80,7 @@ func Load(getenv func(string) string) (Config, error) {
 
 	c := Config{
 		Env:             get("PINGO_ENV", "local"),
-		HTTPAddr:        get("PINGO_HTTP_ADDR", ":8080"),
+		HTTPAddr:        get("PINGO_HTTP_ADDR", ""),
 		DatabaseURL:     get("PINGO_DATABASE_URL", ""),
 		AutoMigrate:     get("PINGO_AUTO_MIGRATE", "false") == "true",
 		LogLevel:        get("PINGO_LOG_LEVEL", "info"),
@@ -97,6 +105,33 @@ func Load(getenv func(string) string) (Config, error) {
 		AdminToken:      get("PINGO_ADMIN_TOKEN", ""),
 		WebDir:          get("PINGO_WEB_DIR", ""),
 		DownloadsDir:    get("PINGO_DOWNLOADS_DIR", ""),
+		APKURL:          get("PINGO_ANDROID_APK_URL", ""),
+		APKSHA256:       get("PINGO_ANDROID_APK_SHA256", ""),
+		BlobStore:       get("PINGO_BLOB_STORE", "fs"),
+		S3Endpoint:      get("PINGO_S3_ENDPOINT", ""),
+		S3Region:        get("PINGO_S3_REGION", ""),
+		S3Bucket:        get("PINGO_S3_BUCKET", ""),
+		S3AccessKey:     get("PINGO_S3_ACCESS_KEY", ""),
+		S3SecretKey:     get("PINGO_S3_SECRET_KEY", ""),
+	}
+	if c.HTTPAddr == "" { // Render and similar hosts provide PORT
+		if p := get("PORT", ""); p != "" {
+			c.HTTPAddr = ":" + p
+		} else {
+			c.HTTPAddr = ":8080"
+		}
+	}
+	switch c.BlobStore {
+	case "fs":
+	case "s3":
+		if c.S3Endpoint == "" || c.S3Bucket == "" || c.S3AccessKey == "" || c.S3SecretKey == "" {
+			errs = append(errs, errors.New("PINGO_BLOB_STORE=s3 needs PINGO_S3_ENDPOINT, PINGO_S3_BUCKET, PINGO_S3_ACCESS_KEY and PINGO_S3_SECRET_KEY"))
+		}
+		if c.MediaDir == "" {
+			c.MediaDir = "/tmp/pingo-staging" // only used for temporary upload staging
+		}
+	default:
+		errs = append(errs, errors.New("PINGO_BLOB_STORE: must be fs or s3"))
 	}
 	if c.MediaDir == "" {
 		if c.Env == "local" || c.Env == "test" {

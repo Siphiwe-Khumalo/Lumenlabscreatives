@@ -24,10 +24,13 @@ type apkInfo struct {
 
 // downloads serves the public download page: the Android APK (newest pingo-X.Y.Z+B.apk in dir)
 // and instructions for iPhone (the web app at "/" added to the Home Screen).
-func downloads(dir string) http.Handler {
+func downloads(dir, externalURL, externalSHA string) http.Handler {
 	var mu sync.Mutex
 	cache := map[string]apkInfo{}
 	latest := func() (apkInfo, bool) {
+		if dir == "" {
+			return apkInfo{}, false
+		}
 		ents, _ := os.ReadDir(dir)
 		var list []apkInfo
 		for _, e := range ents {
@@ -84,13 +87,19 @@ func downloads(dir string) http.Handler {
 			return
 		}
 		scheme := "https"
-		if strings.HasPrefix(r.Host, "localhost") || strings.HasPrefix(r.Host, "127.0.0.1") {
+		if r.Header.Get("X-Forwarded-Proto") == "" && r.TLS == nil && strings.HasPrefix(r.Host, "localhost") || strings.HasPrefix(r.Host, "127.0.0.1") {
 			scheme = "http"
 		}
 		a, ok := latest()
+		apkHref := ""
+		if ok {
+			apkHref = "/download/" + a.Name
+		} else if externalURL != "" {
+			a, ok, apkHref = apkInfo{Name: "pingo.apk", SHA256: externalSHA, SizeMB: "~65"}, true, externalURL
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
-		_ = page.Execute(w, map[string]any{"APK": a, "HasAPK": ok, "Server": scheme + "://" + r.Host})
+		_ = page.Execute(w, map[string]any{"APK": a, "HasAPK": ok, "Href": apkHref, "Server": scheme + "://" + r.Host})
 	})
 }
 
@@ -131,7 +140,7 @@ ol{padding-left:20px;margin:8px 0}li{margin:4px 0}small{color:var(--muted);word-
 </style></head><body><main>
 <header><img src="/icons/Icon-192.png" alt=""><h1>Pingo</h1><p>Private messaging by username. Your phone number stays hidden.</p></header>
 <section><h2>Android</h2>
-{{if .HasAPK}}<a class="btn" href="/download/{{.APK.Name}}">Download Pingo for Android ({{.APK.SizeMB}} MB)</a>
+{{if .HasAPK}}<a class="btn" href="{{.Href}}">Download Pingo for Android ({{.APK.SizeMB}} MB)</a>
 <ol><li>Open the downloaded file and allow “Install unknown apps” for your browser when asked.</li>
 <li>Open Pingo and paste this server address:</li></ol>
 <code id="srv">{{.Server}}</code><button class="btn alt" onclick="navigator.clipboard.writeText(document.getElementById('srv').textContent).then(()=>this.textContent='Copied ✓')">Copy server address</button>

@@ -43,7 +43,14 @@ type App struct {
 
 // New builds the application.
 func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, error) {
-	blobs, err := blobstore.NewFS(cfg.MediaDir)
+	var blobs blobstore.Store
+	var err error
+	if cfg.BlobStore == "s3" {
+		blobs, err = blobstore.NewS3(blobstore.S3Config{Endpoint: cfg.S3Endpoint, Region: cfg.S3Region, Bucket: cfg.S3Bucket,
+			AccessKey: cfg.S3AccessKey, SecretKey: cfg.S3SecretKey})
+	} else {
+		blobs, err = blobstore.NewFS(cfg.MediaDir)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -121,9 +128,10 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	if cfg.WebDir != "" {
 		mux.Handle("/", webApp(cfg.WebDir))
 	}
-	if cfg.DownloadsDir != "" {
-		mux.Handle("/download", downloads(cfg.DownloadsDir))
-		mux.Handle("/download/", downloads(cfg.DownloadsDir))
+	if cfg.DownloadsDir != "" || cfg.APKURL != "" {
+		dl := downloads(cfg.DownloadsDir, cfg.APKURL, cfg.APKSHA256)
+		mux.Handle("/download", dl)
+		mux.Handle("/download/", dl)
 	}
 	h := httpx.CORS(mux, cfg.AllowedOrigins)
 	h = httpx.Middleware(h, logger)

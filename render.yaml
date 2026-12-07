@@ -1,0 +1,38 @@
+# Render Blueprint for Pingo (free plan). Secrets marked sync:false are entered in the Render
+# dashboard (never committed). See deploy/RENDER_SUPABASE.md.
+services:
+  - type: web
+    name: pingo
+    runtime: docker
+    plan: free
+    dockerfilePath: deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PINGO_DATABASE_URL        # Supabase → Connect → Session pooler (IPv4) URI
+        sync: false
+      - key: PINGO_S3_ENDPOINT         # https://<project-ref>.supabase.co/storage/v1/s3
+        sync: false
+      - key: PINGO_S3_REGION           # shown next to the S3 endpoint in Supabase
+        sync: false
+      - key: PINGO_S3_BUCKET
+        value: pingo-media
+      - key: PINGO_S3_ACCESS_KEY       # Supabase → Storage → S3 access keys
+        sync: false
+      - key: PINGO_S3_SECRET_KEY
+        sync: false
+      - key: PINGO_PASSWORD_PEPPER     # random 32 bytes, base64 — NEVER change after launch
+        generateValue: true
+      - key: PINGO_ADMIN_TOKEN
+        generateValue: true
+      - key: PINGO_EMAIL_VERIFICATION
+        value: deferred
+      - key: PINGO_MAIL_PROVIDER
+        value: none
+      - key: PINGO_ALLOWED_ORIGINS
+        value: ""
+      - key: PINGO_STUN_URLS           # public STUN for calls (no TURN on Render; see guide)
+        value: stun:stun.l.google.com:19302
+      - key: PINGO_ANDROID_APK_URL     # e.g. your GitHub release asset URL
+        sync: false
