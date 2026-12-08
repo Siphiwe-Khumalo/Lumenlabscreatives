@@ -34,5 +34,7 @@ services:
         value: none
       - key: PINGO_ALLOWED_ORIGINS
         value: ""
+      - key: PINGO_FCM_CREDENTIALS     # Firebase service-account JSON (push notifications)
+        sync: false
       - key: PINGO_STUN_URLS           # public STUN for calls (no TURN on Render; see guide)
         value: stun:stun.l.google.com:19302

@@ -76,3 +76,9 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Push notifications: Firebase config is optional at build time. Without
+// android/app/google-services.json the app builds and runs with push switched off.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}

@@ -533,6 +533,12 @@ class ApiClient {
   Future<Map<String, dynamic>> callIceServers() async => await _send('GET', '/v1/calls/ice-servers') as Map<String, dynamic>;
   Future<Map<String, dynamic>> activeCall() async => await _send('GET', '/v1/calls/active') as Map<String, dynamic>;
 
+  // --- Push notifications ---
+
+  Future<void> registerPushToken(String platform, String token) =>
+      _send('PUT', '/v1/devices/push-token', body: {'platform': platform, 'token': token});
+  Future<void> removePushToken() => _send('DELETE', '/v1/devices/push-token');
+
   // --- App updates & remote config ---
 
   Future<Map<String, dynamic>> appUpdate(String platform, int build) async =>

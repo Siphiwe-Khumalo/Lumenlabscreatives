@@ -210,4 +210,16 @@ void main() {
     expect(c.callId, 'c1');
     expect(sig.sent.last, 'decline'); // the new caller gets "declined"; our call continues
   });
+
+  test('opening Pingo from an "Incoming call" notification shows the ringing call', () async {
+    final c = make('peer', 'd2');
+    await c.resumeRinging(() async => {'call': {...sig.call('ringing'), 'video': true}});
+    await pump();
+    expect(c.phase, CallPhase.incoming);
+    expect(c.video, isTrue);
+    // Nothing ringing (already answered elsewhere / ended): nothing shown.
+    final d = make('peer', 'd3');
+    await d.resumeRinging(() async => {'call': null});
+    expect(d.phase, CallPhase.idle);
+  });
 }

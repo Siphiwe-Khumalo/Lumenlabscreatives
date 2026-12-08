@@ -82,7 +82,11 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Set by the app: unregisters this phone from push before signing out.
+  Future<void> Function()? beforeLogout;
+
   Future<void> logout() async {
+    await beforeLogout?.call();
     await api.logout();
     // Saved chats and the outbox belong to this account: remove them from the device.
     await api.offlineCache.clear().catchError((_) {});

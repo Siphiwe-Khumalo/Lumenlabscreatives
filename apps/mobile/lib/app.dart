@@ -6,6 +6,7 @@ import 'core/auth_controller.dart';
 import 'design_system/appearance.dart';
 import 'core/models.dart';
 import 'core/outbox.dart';
+import 'core/push.dart';
 import 'core/presence_controller.dart';
 import 'core/realtime_client.dart';
 import 'design_system/theme.dart';
@@ -37,6 +38,7 @@ class AppScope extends InheritedWidget {
 class AppServices {
   AppServices({required this.api, RealtimeClient? realtime}) : realtime = realtime ?? RealtimeClient(api) {
     auth = AuthController(api);
+    auth.beforeLogout = () => push.stop();
     conversations = ConversationsController(api, this.realtime);
     this.realtime.onConnected.listen((_) => outbox.flush().then((_) => conversations.load()));
     status = StatusController(api, this.realtime);
@@ -71,6 +73,10 @@ class AppServices {
   late final CallController calls;
   late final config = AppConfigController(api);
   late final ringer = Ringer(calls: calls, ringtone: () => appearance.ringtone);
+  late final push = PushService(api)
+    ..onOpened = (kind) {
+      if (kind == 'call') calls.resumeRinging(api.activeCall);
+    };
 
   /// Texts written offline; flushed at start-up and whenever the connection returns.
   late final outbox = Outbox(api);
@@ -112,6 +118,8 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
       s.realtime.start();
       s.config.loadFlags();
       s.outbox.flush();
+      s.push.start();
+      s.calls.resumeRinging(s.api.activeCall); // a call may be ringing from before the app opened
       s.conversations.load();
       s.status.load();
     } else if (s.auth.status == AuthStatus.signedOut) {

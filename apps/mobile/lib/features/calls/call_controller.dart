@@ -300,6 +300,20 @@ class CallController extends ChangeNotifier {
     }
   }
 
+  /// After opening Pingo from an "Incoming call" notification (or on start): if a call is
+  /// still ringing for us, show it.
+  Future<void> resumeRinging(Future<Map<String, dynamic>> Function() fetchActive) async {
+    if (active) return;
+    try {
+      final r = await fetchActive();
+      final c = (r['call'] as Map?)?.cast<String, dynamic>();
+      if (c == null || c['state'] != 'ringing' || c['caller_id'] == myAccount()) return;
+      final me = (c['participants'] as List).cast<Map>().where((p) => p['account_id'] == myAccount()).firstOrNull;
+      if (me == null || me['state'] != 'invited') return;
+      await _onEvent({'type': 'call.incoming', 'call': c});
+    } catch (_) {}
+  }
+
   /// Resolves a display name for incoming calls (set by the app).
   String? Function(String conversationId, String accountId)? peerNameFor;
 
