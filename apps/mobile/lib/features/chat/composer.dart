@@ -332,9 +332,9 @@ class _ComposerState extends State<Composer> {
         padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.m, Space.m),
         child: DecoratedBox(
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(30), boxShadow: Brand.shadow(context)),
-          child: GlassSurface(
+          child: FloatingGlass(
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: c.glassStroke),
+            fill: c.glassFill,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               ?modeBar,
               Padding(padding: const EdgeInsets.fromLTRB(Space.xs, Space.xs, Space.xs, Space.xs), child: row),

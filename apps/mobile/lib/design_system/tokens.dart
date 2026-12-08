@@ -59,9 +59,9 @@ class PingoColors extends ThemeExtension<PingoColors> {
   );
 
   @override
-  PingoColors copyWith({Color? accent, Color? onAccent, Color? bubbleOut, Color? onBubbleOut, Color? canvas}) => PingoColors(
+  PingoColors copyWith({Color? accent, Color? onAccent, Color? bubbleOut, Color? onBubbleOut, Color? canvas, Color? surface}) => PingoColors(
         canvas: canvas ?? this.canvas,
-        surface: surface,
+        surface: surface ?? this.surface,
         glassFill: glassFill,
         glassStroke: glassStroke,
         textPrimary: textPrimary,
@@ -105,7 +105,7 @@ abstract final class Space {
 }
 
 abstract final class Radii {
-  static const double chip = 10, input = 16, bubble = 22, bubbleTail = 6, sheet = 28, card = 20;
+  static const double chip = 10, input = 16, pill = 28, bubble = 22, bubbleTail = 6, sheet = 28, card = 20;
 }
 
 abstract final class Motion {

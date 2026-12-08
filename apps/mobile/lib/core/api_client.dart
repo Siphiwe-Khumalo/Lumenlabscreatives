@@ -152,11 +152,39 @@ class ApiClient {
   Future<void> requestEmailChange(String email, String password) => _send('POST', '/v1/me/email', body: {'email': email, 'password': password});
   Future<void> confirmEmailChange(String email, String code) => _send('POST', '/v1/me/email/confirm', body: {'email': email, 'code': code});
 
-  Future<void> login({required String username, required String password}) async {
+  Future<void> login({required String username, required String password, String? otp}) async {
     final j = await _send('POST', '/v1/sessions',
-        body: {'username': username, 'password': password, 'platform': platform}, auth: false);
+        body: {'username': username, 'password': password, 'platform': platform, if (otp != null && otp.isNotEmpty) 'otp': otp}, auth: false);
     await _setSession(Session.fromJson(j as Map<String, dynamic>));
   }
+
+  /// Devices signed in to this account (newest first); `current` marks this one.
+  Future<List<({String id, String platform, DateTime createdAt, DateTime? lastSeen, bool current})>> devices() async {
+    final j = await _send('GET', '/v1/me/devices') as Map;
+    return [
+      for (final d in (j['devices'] as List).cast<Map<String, dynamic>>())
+        (
+          id: d['id'] as String,
+          platform: d['platform'] as String,
+          createdAt: DateTime.parse(d['created_at'] as String),
+          lastSeen: d['last_seen_at'] == null ? null : DateTime.parse(d['last_seen_at'] as String),
+          current: d['current'] == true,
+        ),
+    ];
+  }
+
+  Future<void> revokeDevice(String id) => _send('DELETE', '/v1/me/devices/$id');
+  Future<void> revokeOtherSessions() => _send('POST', '/v1/me/sessions/revoke-others');
+
+  Future<bool> twoFactorEnabled() async => (await _send('GET', '/v1/me/2fa') as Map)['enabled'] == true;
+  Future<({String secret, String uri})> twoFactorSetup() async {
+    final j = await _send('POST', '/v1/me/2fa/setup') as Map;
+    return (secret: j['secret'] as String, uri: j['otpauth_uri'] as String);
+  }
+
+  Future<List<String>> twoFactorEnable(String code) async =>
+      ((await _send('POST', '/v1/me/2fa/enable', body: {'code': code}) as Map)['recovery_codes'] as List).cast<String>();
+  Future<void> twoFactorDisable(String password, String code) => _send('POST', '/v1/me/2fa/disable', body: {'password': password, 'code': code});
 
   Future<void> logout() async {
     try {

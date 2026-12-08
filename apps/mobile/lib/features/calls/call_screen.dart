@@ -1,6 +1,7 @@
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import 'call_controller.dart';
@@ -126,17 +127,25 @@ class _CallScreenState extends State<_CallScreen> {
         button: true,
         label: label,
         excludeSemantics: true,
-        child: Material(
-          color: b,
-          shape: const CircleBorder(),
-          elevation: 2,
-          child: InkWell(
-            key: key,
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox.square(dimension: size, child: Icon(icon, color: f, size: size * 0.45)),
-          ),
-        ),
+        child: (bg == null && !on)
+            ? FloatingGlass(
+                key: key,
+                borderRadius: BorderRadius.circular(size / 2),
+                fill: b,
+                onTap: onTap,
+                child: SizedBox.square(dimension: size, child: Icon(icon, color: f, size: size * 0.45)),
+              )
+            : Material(
+                color: b,
+                shape: const CircleBorder(),
+                elevation: 2,
+                child: InkWell(
+                  key: key,
+                  customBorder: const CircleBorder(),
+                  onTap: onTap,
+                  child: SizedBox.square(dimension: size, child: Icon(icon, color: f, size: size * 0.45)),
+                ),
+              ),
       ),
       const SizedBox(height: 6),
       Text(label, style: const TextStyle(fontSize: 12, color: Colors.white70, shadows: [Shadow(blurRadius: 4)])),

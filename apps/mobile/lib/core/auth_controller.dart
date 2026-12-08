@@ -65,8 +65,8 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> login(String username, String password) async {
-    await api.login(username: username, password: password);
+  Future<void> login(String username, String password, {String? otp}) async {
+    await api.login(username: username, password: password, otp: otp);
     profile = await api.me();
     status = AuthStatus.signedIn;
     notifyListeners();

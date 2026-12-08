@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../app.dart';
 import '../../core/api_client.dart';
 import '../../core/models.dart';
+import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import '../chat/media_widgets.dart';
@@ -767,7 +768,7 @@ class StatusTab extends StatelessWidget {
               subtitle: Text(mine == null ? 'Tap to share a moment with your contacts' : '${mine.statuses.length} update${mine.statuses.length == 1 ? '' : 's'} · tap to view',
                   style: tt.bodySmall),
               onTap: () => mine == null ? openStatusComposer(context) : openStatusViewer(context, [mine], 0),
-              trailing: IconButton.filledTonal(tooltip: 'New status', onPressed: () => openStatusComposer(context), icon: const Icon(Icons.edit_rounded)),
+              trailing: Tooltip(message: 'New status', child: FloatingGlass(borderRadius: BorderRadius.circular(22), onTap: () => openStatusComposer(context), child: SizedBox(width: 44, height: 44, child: Icon(Icons.edit_rounded, color: context.colors.textPrimary)))),
             ),
             if (fresh.isNotEmpty) ...[header('Recent updates'), for (final g in fresh) row(g, fresh)],
             if (seen.isNotEmpty) ...[header('Viewed'), for (final g in seen) row(g, seen)],

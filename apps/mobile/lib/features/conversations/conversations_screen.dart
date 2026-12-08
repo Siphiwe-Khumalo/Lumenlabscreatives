@@ -95,31 +95,20 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             ),
           ),
           const SizedBox(height: Space.l),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.s),
-            child: Row(children: [
-              Text('Stories', style: tt.titleMedium),
-              const SizedBox(width: Space.m),
-              const Spacer(),
-              Flexible(
-                flex: 3,
-                child: ValueListenableBuilder<RealtimeStatus>(
-                  valueListenable: s.realtime.status,
-                  builder: (_, st, _) {
-                    final (label, col) = switch (st) {
-                      RealtimeStatus.connected => ('Connected', c.success),
-                      RealtimeStatus.connecting => ('Connecting…', c.warning),
-                      RealtimeStatus.offline => ('Offline — waiting for network', c.danger),
-                    };
-                    return Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                      Container(width: 7, height: 7, decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
-                      const SizedBox(width: 6),
-                      Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tt.bodySmall)),
-                    ]);
-                  },
-                ),
-              ),
-            ]),
+          ValueListenableBuilder<RealtimeStatus>(
+            valueListenable: s.realtime.status,
+            builder: (_, st, _) {
+              if (st == RealtimeStatus.connected) return const SizedBox.shrink();
+              final (label, col) = st == RealtimeStatus.connecting ? ('Connecting…', c.warning) : ('Offline. Waiting for network', c.danger);
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.s),
+                child: Row(children: [
+                  Container(width: 7, height: 7, decoration: BoxDecoration(color: col, shape: BoxShape.circle)),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: tt.bodySmall)),
+                ]),
+              );
+            },
           ),
           const StoriesStrip(onDark: false),
           const SizedBox(height: Space.m),
@@ -127,12 +116,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       ),
     );
 
-    final sheet = Container(
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        boxShadow: Brand.shadow(context, strength: 0.8),
-      ),
+    final sheet = GlassCard(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
       child: ListenableBuilder(
         listenable: Listenable.merge([s.conversations, s.selectedChat, s.status, s.presence]),
         builder: (context, _) {
@@ -160,20 +145,26 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 selected: on,
                 label: count == null ? label : '$label, $count',
                 excludeSemantics: true,
-                child: GestureDetector(
-                  onTap: () => setState(() => _mode = f),
-                  child: AnimatedContainer(
-                    duration: Motion.base,
-                    curve: Motion.curve,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: on ? c.accent : c.textPrimary.withValues(alpha: dark ? 0.08 : 0.05),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(count == null || count == 0 ? label : '$label  $count',
-                        style: TextStyle(color: on ? c.onAccent : c.textPrimary, fontWeight: FontWeight.w600, fontSize: 13)),
-                  ),
-                ),
+                child: on
+                    ? GestureDetector(
+                        onTap: () => setState(() => _mode = f),
+                        child: AnimatedContainer(
+                          duration: Motion.base,
+                          curve: Motion.curve,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(20)),
+                          child: Text(count == null || count == 0 ? label : '$label  $count', style: TextStyle(color: c.onAccent, fontWeight: FontWeight.w600, fontSize: 13)),
+                        ),
+                      )
+                    : FloatingGlass(
+                        borderRadius: BorderRadius.circular(20),
+                        fill: c.textPrimary.withValues(alpha: dark ? 0.08 : 0.05),
+                        onTap: () => setState(() => _mode = f),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          child: Text(count == null || count == 0 ? label : '$label  $count', style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w600, fontSize: 13)),
+                        ),
+                      ),
               ),
             );
           }
@@ -241,7 +232,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
     return Scaffold(
       body: Container(
-        color: c.canvas,
+        color: Colors.transparent,
         child: Column(children: [
           hero,
           Expanded(child: sheet),
@@ -268,16 +259,18 @@ class _HeroButton extends StatelessWidget {
         button: true,
         label: tooltip,
         excludeSemantics: true,
-        child: Material(
-          color: filled ? c.accent : c.surface,
-          shape: CircleBorder(side: filled ? BorderSide.none : BorderSide(color: c.glassStroke)),
-          elevation: 0,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox(width: 46, height: 46, child: Icon(icon, color: filled ? c.onAccent : c.textPrimary, size: 21)),
-          ),
-        ),
+        child: filled
+            ? Material(
+                color: c.accent,
+                shape: const CircleBorder(),
+                elevation: 0,
+                child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox(width: 46, height: 46, child: Icon(icon, color: c.onAccent, size: 21))),
+              )
+            : FloatingGlass(
+                borderRadius: BorderRadius.circular(23),
+                onTap: onTap,
+                child: SizedBox(width: 46, height: 46, child: Icon(icon, color: c.textPrimary, size: 21)),
+              ),
       ),
     );
   }

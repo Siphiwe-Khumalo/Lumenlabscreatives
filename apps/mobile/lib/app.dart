@@ -1,16 +1,17 @@
+import 'features/lock/app_lock.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/api_client.dart';
 import 'core/attachment_cache.dart';
 import 'core/auth_controller.dart';
 import 'design_system/appearance.dart';
+import 'design_system/brand.dart';
 import 'core/models.dart';
 import 'core/outbox.dart';
 import 'core/push.dart';
 import 'core/presence_controller.dart';
 import 'core/realtime_client.dart';
 import 'design_system/theme.dart';
-import 'design_system/tokens.dart';
 import 'design_system/widgets.dart';
 import 'features/calls/call_controller.dart';
 import 'features/calls/call_screen.dart';
@@ -38,7 +39,10 @@ class AppScope extends InheritedWidget {
 class AppServices {
   AppServices({required this.api, RealtimeClient? realtime}) : realtime = realtime ?? RealtimeClient(api) {
     auth = AuthController(api);
-    auth.beforeLogout = () => push.stop();
+    auth.beforeLogout = () async {
+      await lock.clear();
+      await push.stop();
+    };
     conversations = ConversationsController(api, this.realtime);
     this.realtime.onConnected.listen((_) => outbox.flush().then((_) => conversations.load()));
     status = StatusController(api, this.realtime);
@@ -72,6 +76,7 @@ class AppServices {
   late final PresenceController presence;
   late final CallController calls;
   late final config = AppConfigController(api);
+  final lock = AppLockController();
   late final ringer = Ringer(calls: calls, ringtone: () => appearance.ringtone);
   late final push = PushService(api)
     ..onOpened = (kind) {
@@ -163,11 +168,12 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
             // Pingo's own background behind every screen (scaffolds are see-through so glass and
             // wallpapers work). Without it, Android shows the system window colour (black when the
             // phone is in dark mode), making light mode unreadable.
-            Positioned.fill(child: ColoredBox(color: Theme.of(context).extension<PingoColors>()!.canvas)),
+            const Positioned.fill(child: AmbientBackground()),
             if (child != null)
               s.appearance.motion == 'reduced' ? MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child) : child,
             Positioned.fill(child: UpdateGate(config: s.config)),
             Positioned.fill(child: CallOverlay(ctrl: s.calls)),
+            const Positioned.fill(child: AppLockGate()),
           ]),
           home: ListenableBuilder(
             listenable: s.auth,

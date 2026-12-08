@@ -177,6 +177,8 @@ class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
   final _username = TextEditingController();
   final _password = TextEditingController();
+  final _otp = TextEditingController();
+  bool _needOtp = false;
   bool _busy = false;
   String? _error;
 
@@ -187,9 +189,13 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      await AppScope.of(context).auth.login(_username.text.trim(), _password.text);
+      await AppScope.of(context).auth.login(_username.text.trim(), _password.text, otp: _needOtp ? _otp.text.trim() : null);
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     } on ApiException catch (e) {
+      if (e.code == 'otp_required' || e.code == 'otp_invalid') {
+        if (mounted) setState(() => (_needOtp = true, _error = e.code == 'otp_invalid' ? e.message : null));
+        return;
+      }
       if (e.code == 'email_unverified' && _username.text.contains('@') && mounted) {
         final email = _username.text.trim();
         await AppScope.of(context).api.resendVerification(email).catchError((_) {});
@@ -208,6 +214,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _username.dispose();
     _password.dispose();
+    _otp.dispose();
     super.dispose();
   }
 
@@ -237,6 +244,19 @@ class _LoginScreenState extends State<LoginScreen> {
               validator: (v) => (v ?? '').isEmpty ? 'Enter your password' : null,
               onFieldSubmitted: (_) => _submit(),
             ),
+            if (_needOtp) ...[
+              const SizedBox(height: Space.l),
+              TextFormField(
+                key: const Key('login.otp'),
+                controller: _otp,
+                autofocus: true,
+                keyboardType: TextInputType.visiblePassword,
+                autocorrect: false,
+                decoration: const InputDecoration(labelText: '6-digit code', helperText: 'From your authenticator app, or a recovery code.'),
+                validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your code' : null,
+                onFieldSubmitted: (_) => _submit(),
+              ),
+            ],
             if (_error != null) NoticeBanner(icon: Icons.error_outline, text: _error!, color: context.colors.danger),
             const SizedBox(height: Space.xxl),
             FilledButton(
