@@ -90,13 +90,13 @@ void main() {
       home: const Scaffold(body: Text('home')),
       builder: (context, child) => Stack(children: [child!, Positioned.fill(child: UpdateGate(config: c))]), // above the navigator, as in the app
     ));
-    expect(find.text('Update available'), findsOneWidget);
+    expect(find.text('Update Pingo'), findsOneWidget);
     await tester.tap(find.byKey(const Key('update.view')));
     await tester.pump();
     expect(find.byKey(const Key('update.install')), findsOneWidget);
     await tester.tap(find.text('Later'));
     await tester.pump();
-    expect(find.text('Update available'), findsNothing);
+    expect(find.text('Update Pingo'), findsNothing);
     expect(find.byKey(const Key('update.install')), findsNothing);
     c.dispose();
   });

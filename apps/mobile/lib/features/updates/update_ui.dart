@@ -20,69 +20,46 @@ class UpdateGate extends StatelessWidget {
           if (config.dismissedOptional) return const SizedBox.shrink();
           // A pop-up each time Pingo opens (and after logging in) until they update; "Later"
           // hides it until the next launch.
+          // Full screen each time Pingo opens (and after logging in) until they update;
+          // "Later" hides it until the next launch.
           final tt = Theme.of(context).textTheme;
-          if (config.updateOpen) {
-            // The download/install panel, inside the pop-up (this layer sits above the app's
-            // navigator, so it can't open a separate sheet).
-            return Stack(children: [
-              const ModalBarrier(color: Color(0x88000000), dismissible: false),
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(Space.l),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 480),
-                    child: Material(
-                      color: context.colors.surface,
-                      borderRadius: BorderRadius.circular(28),
-                      elevation: 8,
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(Space.xl),
-                        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                          _UpdateBody(config: config, info: u, onLater: config.dismiss),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ]);
-          }
-          return Stack(children: [
-            const ModalBarrier(color: Color(0x88000000), dismissible: false),
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(Space.xl),
+          final c = context.colors;
+          return Material(
+            key: const Key('update.popup'),
+            color: c.canvas,
+            child: SafeArea(
+              child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Material(
-                    key: const Key('update.popup'),
-                    color: context.colors.surface,
-                    borderRadius: BorderRadius.circular(28),
-                    elevation: 8,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(Space.xl, Space.xl, Space.xl, Space.l),
-                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Icon(Icons.system_update_rounded, size: 48, color: context.colors.accent),
-                        const SizedBox(height: Space.m),
-                        Text('Update available', textAlign: TextAlign.center, style: tt.titleLarge),
-                        const SizedBox(height: Space.s),
-                        Text('Pingo ${u.latest.version} is ready with new features and fixes. Your chats stay as they are.',
-                            textAlign: TextAlign.center, style: tt.bodyMedium?.copyWith(color: context.colors.textSecondary)),
-                        const SizedBox(height: Space.l),
-                        FilledButton(
-                          key: const Key('update.view'),
-                          onPressed: config.openUpdate,
-                          child: const Text('Update now'),
-                        ),
-                        const SizedBox(height: Space.xs),
-                        TextButton(key: const Key('update.later'), onPressed: config.dismiss, child: const Text('Later')),
-                      ]),
-                    ),
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(Space.xl),
+                    child: config.updateOpen
+                        ? _UpdateBody(config: config, info: u, onLater: config.dismiss)
+                        : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            Icon(Icons.system_update_rounded, size: 72, color: c.accent),
+                            const SizedBox(height: Space.l),
+                            Text('Update Pingo', textAlign: TextAlign.center, style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                            const SizedBox(height: Space.s),
+                            Text('Version ${u.latest.version} is ready with new features and fixes. Your chats stay as they are.',
+                                textAlign: TextAlign.center, style: tt.bodyLarge?.copyWith(color: c.textSecondary)),
+                            if (u.latest.notes.isNotEmpty) ...[
+                              const SizedBox(height: Space.l),
+                              Container(
+                                padding: const EdgeInsets.all(Space.m),
+                                decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+                                child: Text(u.latest.notes, style: tt.bodyMedium),
+                              ),
+                            ],
+                            const SizedBox(height: Space.xl),
+                            FilledButton(key: const Key('update.view'), onPressed: config.openUpdate, child: const Text('Update now')),
+                            const SizedBox(height: Space.xs),
+                            TextButton(key: const Key('update.later'), onPressed: config.dismiss, child: const Text('Later')),
+                          ]),
                   ),
                 ),
               ),
             ),
-          ]);
+          );
         },
       );
 }

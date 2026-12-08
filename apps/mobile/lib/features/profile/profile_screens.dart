@@ -188,17 +188,23 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Widget _action(BuildContext context, {required Key key, required IconData icon, required String label, required VoidCallback onTap}) {
     final c = context.colors;
     return Expanded(
-      child: Column(children: [
-        FloatingGlass(
-          key: key,
-          borderRadius: BorderRadius.circular(30),
-          fill: c.surface,
-          onTap: _busy ? null : onTap,
-          child: SizedBox(width: 60, height: 60, child: Icon(icon, color: c.textPrimary)),
-        ),
-        const SizedBox(height: 6),
-        Text(label, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.textSecondary)),
-      ]),
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        onTap: _busy ? null : onTap,
+        child: Column(children: [
+          FloatingGlass(
+            key: key,
+            borderRadius: BorderRadius.circular(30),
+            fill: c.surface,
+            onTap: _busy ? null : onTap,
+            child: SizedBox(width: 60, height: 60, child: Icon(icon, color: c.textPrimary)),
+          ),
+          const SizedBox(height: 6),
+          Text(label, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.textSecondary)),
+        ]),
+      ),
     );
   }
 

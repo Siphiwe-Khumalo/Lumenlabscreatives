@@ -183,7 +183,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
       _background = true;
       // Disconnect so the server sends notifications for new messages and calls (it only
       // pushes to phones that aren't connected). During a call we stay connected.
-      if (!s.calls.active) s.realtime.stop();
+      if (!s.calls.active && s.push.available) s.realtime.stop(); // only where push works (Android)
     }
   }
 
@@ -195,7 +195,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
       CallNative.startService(video: c.video);
     } else {
       CallNative.stopService();
-      if (_background && !c.active && s.auth.status == AuthStatus.signedIn) s.realtime.stop();
+      if (_background && !c.active && s.push.available && s.auth.status == AuthStatus.signedIn) s.realtime.stop();
     }
   }
 
