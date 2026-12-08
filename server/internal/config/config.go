@@ -45,6 +45,7 @@ type Config struct {
 	WebDir            string // optional: Flutter web build served at "/" (same origin as the API)
 	DownloadsDir      string // optional: folder with pingo-X.Y.Z+B.apk files, served at /download
 	APKURL            string // optional: external APK link for /download (e.g. a GitHub release asset)
+	PublicURL         string // https://… public address (Render sets RENDER_EXTERNAL_URL); used for update links
 	APKSHA256         string // its SHA-256 (shown on the page)
 	BlobStore         string // fs (default; PINGO_MEDIA_DIR) | s3 (Supabase Storage / R2 / S3)
 	S3Endpoint        string
@@ -108,6 +109,7 @@ func Load(getenv func(string) string) (Config, error) {
 		WebDir:          get("PINGO_WEB_DIR", ""),
 		DownloadsDir:    get("PINGO_DOWNLOADS_DIR", ""),
 		APKURL:          get("PINGO_ANDROID_APK_URL", ""),
+		PublicURL:       get("PINGO_PUBLIC_URL", get("RENDER_EXTERNAL_URL", "")),
 		APKSHA256:       get("PINGO_ANDROID_APK_SHA256", ""),
 		BlobStore:       get("PINGO_BLOB_STORE", "fs"),
 		MediaGrace:      durOrZero(get("PINGO_MEDIA_RETENTION_GRACE", "")),

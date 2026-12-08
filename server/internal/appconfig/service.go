@@ -7,8 +7,12 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -362,4 +366,52 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator) {
 		s.invalidate()
 		return 204, nil, nil
 	}))
+}
+
+var apkFile = regexp.MustCompile(`^pingo-([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)\.apk$`)
+
+// AutoPublishAPKs registers every pingo-X.Y.Z+BUILD.apk in dir as a published Android release
+// (download URL under baseURL/download/, SHA-256 computed here). Release notes are read from
+// pingo-X.Y.Z+BUILD.txt next to the APK when present. Existing builds are left untouched, so
+// releases created through the admin API keep their settings.
+func (s *Service) AutoPublishAPKs(ctx context.Context, dir, baseURL string) (int, error) {
+	if dir == "" || !strings.HasPrefix(baseURL, "https://") {
+		return 0, nil
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, e := range ents {
+		m := apkFile.FindStringSubmatch(e.Name())
+		if m == nil {
+			continue
+		}
+		build, _ := strconv.Atoi(m[2])
+		path := filepath.Join(dir, e.Name())
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		h := sha256.New()
+		size, err := io.Copy(h, f)
+		f.Close()
+		if err != nil {
+			continue
+		}
+		notes := ""
+		if b, err := os.ReadFile(strings.TrimSuffix(path, ".apk") + ".txt"); err == nil {
+			notes = strings.TrimSpace(string(b))
+		}
+		sum := hex.EncodeToString(h.Sum(nil))
+		tag, err := s.pool.Exec(ctx, `INSERT INTO app_releases (id, platform, version, build, min_supported, mandatory, notes, url, sha256, size_bytes, published)
+			VALUES ($1, 'android', $2, $3, 1, false, $4, $5, $6, $7, true) ON CONFLICT (platform, build) DO NOTHING`,
+			uuid.Must(uuid.NewV7()), m[1], build, notes, strings.TrimRight(baseURL, "/")+"/download/"+e.Name(), sum, size)
+		if err != nil {
+			return n, err
+		}
+		n += int(tag.RowsAffected())
+	}
+	return n, nil
 }

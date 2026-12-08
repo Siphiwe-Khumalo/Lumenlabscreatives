@@ -2,6 +2,10 @@ package app_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -138,3 +142,35 @@ func TestUpdatesAndFeatureFlags(t *testing.T) {
 }
 
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
+
+func TestAutoPublishAPKs(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "pingo-9.9.9+999.apk"), []byte("fake apk bytes"), 0o600)
+	os.WriteFile(filepath.Join(dir, "pingo-9.9.9+999.txt"), []byte("Fixed light mode\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("ignored"), 0o600)
+	n, err := theApp.Config.AutoPublishAPKs(t.Context(), dir, "https://pingo.example")
+	if err != nil || n != 1 {
+		t.Fatalf("auto publish: %d %v", n, err)
+	}
+	if n, _ := theApp.Config.AutoPublishAPKs(t.Context(), dir, "https://pingo.example"); n != 0 {
+		t.Fatal("republished an existing build")
+	}
+	defer func() { // hide it from other tests
+		_, rs := adminDo(t, testAdminToken, "GET", "/v1/admin/releases", nil)
+		for _, r := range rs["releases"].([]any) {
+			if m := r.(map[string]any); m["build"].(float64) == 999 {
+				adminDo(t, testAdminToken, "PATCH", "/v1/admin/releases/"+m["id"].(string), map[string]any{"published": false})
+			}
+		}
+	}()
+	_, r := adminDo(t, "", "GET", "/v1/app/update?platform=android&build=3", nil)
+	l := r["latest"].(map[string]any)
+	sum := sha256.Sum256([]byte("fake apk bytes"))
+	if r["update_available"] != true || l["version"] != "9.9.9" || l["url"] != "https://pingo.example/download/pingo-9.9.9+999.apk" ||
+		l["sha256"] != hex.EncodeToString(sum[:]) || l["notes"] != "Fixed light mode" {
+		t.Fatalf("update info: %v", r)
+	}
+	if n, _ := theApp.Config.AutoPublishAPKs(t.Context(), dir, "http://insecure.example"); n != 0 {
+		t.Fatal("published with a non-HTTPS base URL")
+	}
+}
