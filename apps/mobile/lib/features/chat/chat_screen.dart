@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../app.dart';
 import '../../core/api_client.dart';
@@ -15,6 +16,7 @@ import '../groups/group_info_screen.dart';
 import 'chat_controller.dart';
 import 'chat_look_sheet.dart';
 import 'view_once.dart';
+import 'swipe_actions.dart';
 import 'chat_search_screen.dart';
 import 'composer.dart';
 import '../updates/feature_gate.dart';
@@ -157,6 +159,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ListTile(leading: const Icon(Icons.reply), title: const Text('Reply'), onTap: () => Navigator.pop(sheet, 'reply')),
             if ((item.content.text ?? '').isNotEmpty && !item.isViewOnce)
               ListTile(leading: const Icon(Icons.copy_rounded), title: const Text('Copy text'), onTap: () => Navigator.pop(sheet, 'copy')),
+            if (item.seq != null && _canForward(item))
+              ListTile(leading: const Icon(Icons.shortcut_rounded), title: const Text('Forward'), onTap: () => Navigator.pop(sheet, 'forward')),
             if (ctrl.canEdit(item) && !item.isViewOnce)
               ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit'), onTap: () => Navigator.pop(sheet, 'edit')),
             if (mine && item.seq != null)
@@ -175,6 +179,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     switch (choice) {
       case 'reply':
         ctrl.startReply(item);
+      case 'forward':
+        _forward(item);
       case 'copy':
         await Clipboard.setData(ClipboardData(text: item.content.text ?? ''));
         if (mounted) _snack('Copied');
@@ -289,10 +295,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         );
       } else {
         final mine = item.senderId == me;
+        final canSwipe = item.seq != null && !item.isDeleted && !ctrl.removed;
         rows.add(
           KeyedSubtree(
             key: key ?? ValueKey(item.clientMsgId),
-            child: MessageBubble(
+            child: SwipeActions(
+              onReply: canSwipe && !item.isViewOnce && !ctrl.conversation.isRequest ? () => ctrl.startReply(item) : null,
+              onForward: canSwipe && _canForward(item) ? () => _forward(item) : null,
+              child: MessageBubble(
               onOpenViewOnce: () => openViewOnce(context, ctrl, item),
               item: item,
               mine: mine,
@@ -309,12 +319,49 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               nameOf: _name,
               highlighted: item.seq != null && item.seq == ctrl.highlightSeq,
             ),
+            ),
           ),
         );
       }
       if (prev == null || !_sameDay(prev.createdAt, item.createdAt)) rows.add(DateSeparator(date: item.createdAt));
     }
     return rows;
+  }
+
+  bool _canForward(ChatItem item) =>
+      !item.isViewOnce && !item.isDeleted && const {'text', 'image', 'file', 'voice', 'video', 'sticker', 'gif'}.contains(item.content.type);
+
+  /// Pick a chat and forward the message there.
+  Future<void> _forward(ChatItem item) async {
+    final me = ctrl.me;
+    final targets = _s.conversations.items.where((c) => c.canPost && !c.isRequest).toList();
+    final to = await showModalBottomSheet<Conversation>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.7),
+          child: ListView(shrinkWrap: true, children: [
+            const ListTile(title: Text('Forward to…')),
+            for (final c in targets)
+              ListTile(
+                leading: ConversationAvatar(conversation: c, me: me, size: 40),
+                title: Text(c.displayTitle(me)),
+                onTap: () => Navigator.pop(sheet, c),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (to == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await _s.api.forward(ctrl.conversation.id, item.seq!, toConversationId: to.id, clientMsgId: const Uuid().v7());
+      messenger.showSnackBar(SnackBar(content: Text('Forwarded to ${to.displayTitle(me)}')));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   static bool _sameDay(DateTime a, DateTime b) {

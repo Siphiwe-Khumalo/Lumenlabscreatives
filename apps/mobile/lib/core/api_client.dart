@@ -256,6 +256,11 @@ class ApiClient {
     return Message.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Forwards a message into another chat (media is copied; marked as forwarded).
+  Future<Message> forward(String fromConversationId, int seq, {required String toConversationId, required String clientMsgId}) async =>
+      Message.fromJson(await _send('POST', '/v1/conversations/$fromConversationId/messages/$seq/forward',
+          body: {'to_conversation_id': toConversationId, 'client_msg_id': clientMsgId}) as Map<String, dynamic>);
+
   /// Opens a view-once message (once). Returns its content and, for media, the attachment,
   /// which can be downloaded only for a short time afterwards.
   Future<({MessageContent content, AttachmentInfo? attachment})> openViewOnce(String id, int seq) async {

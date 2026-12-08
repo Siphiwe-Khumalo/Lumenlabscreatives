@@ -90,6 +90,16 @@ class MessageBubble extends StatelessWidget {
         ),
       );
     }
+    if (content.forwarded && !deleted) {
+      children.add(Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.shortcut_rounded, size: 14, color: fg.withValues(alpha: 0.7)),
+          const SizedBox(width: 4),
+          Text('Forwarded', style: tt.bodySmall?.copyWith(color: fg.withValues(alpha: 0.7), fontStyle: FontStyle.italic)),
+        ]),
+      ));
+    }
     final statusRef = content.statusRef;
     if (statusRef != null && !deleted) {
       children.add(

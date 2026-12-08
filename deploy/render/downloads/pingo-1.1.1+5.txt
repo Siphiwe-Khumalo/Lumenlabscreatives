@@ -1,0 +1,2 @@
+New: swipe a message right to reply, or left to forward it to another chat.
+New: forward messages, photos and files (also in the long-press menu). Forwarded messages are labelled.

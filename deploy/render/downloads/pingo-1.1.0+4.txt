@@ -1,2 +1,0 @@
-New: view-once messages. Tap the (1) button before sending a text, photo, video or voice note. It can be opened once, then it disappears.
-New: works offline. Read your recent chats without internet; messages you send offline go out automatically when you are back online.

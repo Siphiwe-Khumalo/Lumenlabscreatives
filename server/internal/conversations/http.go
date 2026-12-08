@@ -259,6 +259,26 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator, rateLimits bo
 		return http.StatusOK, m, err
 	}))
 
+	mux.HandleFunc("POST /v1/conversations/{id}/messages/{seq}/forward", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
+		id, err := conv(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		seq, err := pathSeq(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		var in struct {
+			To          uuid.UUID `json:"to_conversation_id"`
+			ClientMsgID uuid.UUID `json:"client_msg_id"`
+		}
+		if err := httpx.Decode(nil, r, &in); err != nil {
+			return 0, nil, err
+		}
+		m, err := s.Forward(r.Context(), p, id, seq, in.To, in.ClientMsgID)
+		return http.StatusCreated, m, err
+	}))
+
 	mux.HandleFunc("POST /v1/conversations/{id}/messages/{seq}/open", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
 		id, err := conv(r)
 		if err != nil {

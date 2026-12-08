@@ -95,12 +95,17 @@ class MessageContent {
   const MessageContent.text(this.text, {this.statusRef})
       : type = 'text',
         system = null,
-        meta = null;
+        meta = null,
+        forwarded = false;
   const MessageContent.attachment(this.type, {this.text})
       : system = null,
         statusRef = null,
-        meta = null;
-  const MessageContent._(this.type, this.text, [this.system, this.statusRef, this.meta]);
+        meta = null,
+        forwarded = false;
+  const MessageContent._(this.type, this.text, [this.system, this.statusRef, this.meta, this.forwarded = false]);
+
+  /// Copied from another chat (shown as "Forwarded").
+  final bool forwarded;
 
   /// Studio content fields: sticker/gif {sound}, pack/creation {ref (share id), kind}.
   final Map<String, dynamic>? meta;
@@ -129,10 +134,11 @@ class MessageContent {
       if (j['v'] != 1) return MessageContent._(type, null);
       if (type == 'system') return MessageContent._('system', null, j);
       if (type == 'text' && j['text'] is! String) return const MessageContent._('unreadable', null);
-      if (_studio.contains(type)) return MessageContent._(type, j['text'] as String?, null, null, j);
+      final fwd = j['fwd'] == true;
+      if (_studio.contains(type)) return MessageContent._(type, j['text'] as String?, null, null, j, fwd);
       if (_known.contains(type)) {
         final ref = j['status'];
-        return MessageContent._(type, j['text'] as String?, null, ref is Map<String, dynamic> ? ref : null);
+        return MessageContent._(type, j['text'] as String?, null, ref is Map<String, dynamic> ? ref : null, null, fwd);
       }
       return MessageContent._(type, null);
     } catch (_) {
