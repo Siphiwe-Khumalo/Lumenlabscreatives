@@ -140,18 +140,24 @@ func (f *FCM) Send(ctx context.Context, token string, m Message) error {
 	if m.Kind == "call" {
 		channel = "calls"
 	}
-	body := map[string]any{"message": map[string]any{
-		"token":        token,
-		"notification": map[string]string{"title": m.Title, "body": m.Body},
-		"data":         map[string]string{"kind": m.Kind}, // no content, no identifiers
-		"android": map[string]any{
-			"priority":     "HIGH",
-			"ttl":          fmt.Sprintf("%ds", int(ttl.Seconds())),
-			"collapse_key": m.Kind,
-			"notification": map[string]any{"channel_id": channel, "tag": m.Kind, "sound": "default"},
-		},
-		"apns": map[string]any{"headers": map[string]string{"apns-priority": "10", "apns-collapse-id": m.Kind}},
-	}}
+	android := map[string]any{
+		"priority":     "HIGH",
+		"ttl":          fmt.Sprintf("%ds", int(ttl.Seconds())),
+		"collapse_key": m.Kind,
+	}
+	msg := map[string]any{
+		"token": token,
+		"data":  map[string]string{"kind": m.Kind}, // no content, no identifiers
+		"apns":  map[string]any{"headers": map[string]string{"apns-priority": "10", "apns-collapse-id": m.Kind}},
+	}
+	if m.Kind == "message" || m.Kind == "test" {
+		// Shown by the system even when Pingo is closed.
+		msg["notification"] = map[string]string{"title": m.Title, "body": m.Body}
+		android["notification"] = map[string]any{"channel_id": channel, "tag": m.Kind, "sound": "default"}
+	}
+	// "call" / "call_end" are data-only: the app shows its own full-screen ringing screen.
+	msg["android"] = android
+	body := map[string]any{"message": msg}
 	b, _ := json.Marshal(body)
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, f.baseURL+"/v1/projects/"+f.projectID+"/messages:send", bytes.NewReader(b))
 	req.Header.Set("Authorization", "Bearer "+at)

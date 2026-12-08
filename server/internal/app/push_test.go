@@ -63,6 +63,22 @@ func TestPushOnlyWhenOffline(t *testing.T) {
 	if l := fp.list(); len(l) != 1 {
 		t.Fatalf("pushed while connected: %v", l)
 	}
+	// Test notification to this phone (arrives after a short delay).
+	if st, _ := b.do("POST", "/v1/devices/push-test", nil); st != 202 {
+		t.Fatalf("push test: %d", st)
+	}
+	for i := 0; i < 400 && len(fp.list()) < 2; i++ {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if l := fp.list(); len(l) != 2 || l[1] != "b-device-token-0123456789|test|Notifications are working ✓" {
+		t.Fatalf("test push: %v", l)
+	}
+	if st, _ := b.do("POST", "/v1/devices/push-test", nil); st != 429 {
+		t.Fatalf("test push not rate limited: %d", st)
+	}
 	// Sender never gets a push for their own message; removed token gets nothing.
 	b.do("DELETE", "/v1/devices/push-token", nil)
+	if st, _ := b.do("POST", "/v1/devices/push-test", nil); st != 409 && st != 429 {
+		t.Fatalf("test push without token: %d", st)
+	}
 }

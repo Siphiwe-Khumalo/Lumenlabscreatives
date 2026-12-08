@@ -203,3 +203,29 @@ func getPage(t *testing.T, path string) (int, string) {
 	b, _ := io.ReadAll(resp.Body)
 	return resp.StatusCode, string(b)
 }
+
+func TestNicknamesArePrivate(t *testing.T) {
+	a, b, c := newUser(t, "nk_a"), newUser(t, "nk_b"), newUser(t, "nk_c")
+	if st, _ := a.do("PUT", "/v1/nicknames/"+b.id, map[string]any{"nickname": "  My   Love ❤️ "}); st != 204 {
+		t.Fatalf("set: %d", st)
+	}
+	_, m := a.do("GET", "/v1/nicknames", nil)
+	if m["nicknames"].(map[string]any)[b.id] != "My Love ❤️" {
+		t.Fatalf("get: %v", m)
+	}
+	for _, u := range []user{b, c} { // nobody else sees it, not even the person nicknamed
+		if _, m := u.do("GET", "/v1/nicknames", nil); len(m["nicknames"].(map[string]any)) != 0 {
+			t.Fatalf("leaked to %s: %v", u.name, m)
+		}
+	}
+	if st, _ := a.do("PUT", "/v1/nicknames/"+a.id, map[string]any{"nickname": "me"}); st != 422 {
+		t.Fatalf("self nickname: %d", st)
+	}
+	if st, _ := a.do("PUT", "/v1/nicknames/"+b.id, map[string]any{"nickname": strings.Repeat("x", 41)}); st != 422 {
+		t.Fatalf("too long: %d", st)
+	}
+	a.do("DELETE", "/v1/nicknames/"+b.id, nil)
+	if _, m := a.do("GET", "/v1/nicknames", nil); len(m["nicknames"].(map[string]any)) != 0 {
+		t.Fatalf("not cleared: %v", m)
+	}
+}

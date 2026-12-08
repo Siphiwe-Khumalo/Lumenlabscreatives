@@ -2,6 +2,7 @@ package push
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -75,6 +76,18 @@ func (s *Service) Notify(ids []uuid.UUID, event any) {
 				targets = append(targets, id)
 			}
 		}
+	case "call.update":
+		// The call stopped ringing (answered, declined, cancelled, missed): stop the ringing
+		// screen on phones that aren't connected.
+		if !callStoppedRinging(ev["call"]) {
+			return
+		}
+		msg = Message{Kind: "call_end", Title: "Pingo", Body: "", TTL: 60 * time.Second}
+		for _, id := range ids {
+			if !s.hub.Connected(id) {
+				targets = append(targets, id)
+			}
+		}
 	default:
 		return
 	}
@@ -82,6 +95,44 @@ func (s *Service) Notify(ids []uuid.UUID, event any) {
 		return
 	}
 	go s.send(targets, msg)
+}
+
+// callStoppedRinging reads the call's state without importing the calls package.
+func callStoppedRinging(c any) bool {
+	b, err := json.Marshal(c)
+	if err != nil {
+		return false
+	}
+	var x struct {
+		State string `json:"state"`
+		Group bool   `json:"group"`
+	}
+	// Group calls keep ringing the others after the first person joins.
+	return json.Unmarshal(b, &x) == nil && (x.State == "ended" || (x.State == "active" && !x.Group))
+}
+
+// SendTest pushes a test notification to one device after a short delay (so the person can
+// leave the app first: Android doesn't show these while the app is open).
+func (s *Service) SendTest(device uuid.UUID) error {
+	if s.sender == nil {
+		return &apperr.Error{Status: 503, Code: "push_unavailable", Detail: "Notifications aren't set up on this server"}
+	}
+	if !s.allow("t:"+device.String(), 20*time.Second) {
+		return apperr.RateLimited()
+	}
+	var token string
+	if err := s.pool.QueryRow(context.Background(), `SELECT token FROM push_tokens WHERE device_id = $1`, device).Scan(&token); err != nil {
+		return &apperr.Error{Status: 409, Code: "no_push_token", Detail: "This phone isn't registered for notifications. Allow notifications for Pingo in your phone's settings, then reopen Pingo."}
+	}
+	go func() {
+		time.Sleep(5 * time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		if err := s.sender.Send(ctx, token, Message{Kind: "test", Title: "Pingo", Body: "Notifications are working ✓", TTL: time.Hour}); err != nil {
+			s.log.Warn("push test failed", "err", err)
+		}
+	}()
+	return nil
 }
 
 func (s *Service) allow(key string, every time.Duration) bool {
@@ -152,6 +203,13 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator) {
 		// The same token on another device row (reinstall) must not receive this account's pushes twice.
 		_, _ = s.pool.Exec(r.Context(), `DELETE FROM push_tokens WHERE token = $1 AND device_id <> $2`, in.Token, p.DeviceID)
 		httpx.JSON(w, http.StatusOK, map[string]any{"enabled": s.Enabled()})
+	}))
+	mux.HandleFunc("POST /v1/devices/push-test", auth.Require(a, func(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+		if err := s.SendTest(p.DeviceID); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusAccepted)
 	}))
 	mux.HandleFunc("DELETE /v1/devices/push-token", auth.Require(a, func(w http.ResponseWriter, r *http.Request, p auth.Principal) {
 		_, _ = s.pool.Exec(r.Context(), `DELETE FROM push_tokens WHERE device_id = $1`, p.DeviceID)

@@ -64,8 +64,12 @@ func TestFCMSend(t *testing.T) {
 		t.Fatalf("access token not cached: %d", oauthCalls)
 	}
 	msg := sent[0]["message"].(map[string]any)
-	if msg["notification"].(map[string]any)["body"] != "Incoming call" || msg["data"].(map[string]any)["kind"] != "call" {
-		t.Fatalf("payload: %v", msg)
+	// Calls are data-only (the app shows its own full-screen ringing screen), high priority.
+	if msg["notification"] != nil || msg["data"].(map[string]any)["kind"] != "call" || msg["android"].(map[string]any)["priority"] != "HIGH" {
+		t.Fatalf("call payload: %v", msg)
+	}
+	if m2 := sent[1]["message"].(map[string]any); m2["notification"].(map[string]any)["body"] != "New message" {
+		t.Fatalf("message payload: %v", m2)
 	}
 	if len(msg["data"].(map[string]any)) != 1 {
 		t.Fatal("push carries more than the kind (no content or identifiers allowed)")
