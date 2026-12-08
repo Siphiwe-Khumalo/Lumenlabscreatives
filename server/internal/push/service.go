@@ -1,0 +1,169 @@
+package push
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"pingo/server/internal/apperr"
+	"pingo/server/internal/auth"
+	"pingo/server/internal/conversations"
+	"pingo/server/internal/httpx"
+)
+
+// Hub is the realtime notifier this wraps.
+type Hub interface {
+	Notify(accountIDs []uuid.UUID, event any)
+	Connected(accountID uuid.UUID) bool
+}
+
+// Service stores device push tokens and wakes devices that aren't connected. It wraps the
+// realtime hub's Notify, so every module's events are covered without changes.
+type Service struct {
+	pool   *pgxpool.Pool
+	hub    Hub
+	sender Sender // nil = push disabled (no credentials configured)
+	log    *slog.Logger
+	mu     sync.Mutex
+	recent map[string]time.Time // throttle: one "new message" push per account per 15 s
+}
+
+func NewService(pool *pgxpool.Pool, hub Hub, sender Sender, log *slog.Logger) *Service {
+	return &Service{pool: pool, hub: hub, sender: sender, log: log, recent: map[string]time.Time{}}
+}
+
+func (s *Service) Enabled() bool { return s.sender != nil }
+
+// SetSender swaps the sender (tests).
+func (s *Service) SetSender(x Sender) { s.sender = x }
+
+// Notify delivers the realtime event, then pushes to recipients with no live connection.
+func (s *Service) Notify(ids []uuid.UUID, event any) {
+	s.hub.Notify(ids, event)
+	if s.sender == nil {
+		return
+	}
+	ev, ok := event.(map[string]any)
+	if !ok {
+		return
+	}
+	var msg Message
+	var targets []uuid.UUID
+	switch ev["type"] {
+	case "message.new":
+		m, ok := ev["message"].(conversations.Message)
+		if !ok || m.Type != "user" {
+			return
+		}
+		msg = Message{Kind: "message", Title: "Pingo", Body: "New message", TTL: 24 * time.Hour}
+		for _, id := range ids {
+			if id != m.SenderID && !s.hub.Connected(id) {
+				targets = append(targets, id)
+			}
+		}
+	case "call.incoming":
+		msg = Message{Kind: "call", Title: "Pingo", Body: "Incoming call", TTL: 45 * time.Second}
+		for _, id := range ids {
+			if !s.hub.Connected(id) {
+				targets = append(targets, id)
+			}
+		}
+	default:
+		return
+	}
+	if len(targets) == 0 {
+		return
+	}
+	go s.send(targets, msg)
+}
+
+func (s *Service) allow(key string, every time.Duration) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t, ok := s.recent[key]; ok && time.Since(t) < every {
+		return false
+	}
+	s.recent[key] = time.Now()
+	if len(s.recent) > 10000 {
+		s.recent = map[string]time.Time{}
+	}
+	return true
+}
+
+func (s *Service) send(accounts []uuid.UUID, m Message) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	// Only devices still signed in: a logged-out phone gets nothing.
+	rows, err := s.pool.Query(ctx, `SELECT t.device_id, t.token FROM push_tokens t WHERE t.account_id = ANY($1)
+		AND EXISTS (SELECT 1 FROM sessions x WHERE x.device_id = t.device_id AND x.revoked_at IS NULL)`, accounts)
+	if err != nil {
+		return
+	}
+	type tok struct {
+		dev   uuid.UUID
+		token string
+	}
+	list, _ := pgx.CollectRows(rows, func(r pgx.CollectableRow) (tok, error) {
+		var t tok
+		return t, r.Scan(&t.dev, &t.token)
+	})
+	for _, t := range list {
+		// At most one "new message" alert per device every 15 s (a burst of messages = one buzz).
+		if m.Kind == "message" && !s.allow("m:"+t.dev.String(), 15*time.Second) {
+			continue
+		}
+		if err := s.sender.Send(ctx, t.token, m); errors.Is(err, ErrUnregistered) {
+			_, _ = s.pool.Exec(ctx, `DELETE FROM push_tokens WHERE device_id = $1`, t.dev)
+		} else if err != nil {
+			s.log.Warn("push failed", "kind", m.Kind, "err", err) // never logs tokens
+		}
+	}
+}
+
+// Routes: the app registers/removes this device's token.
+func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator) {
+	mux.HandleFunc("PUT /v1/devices/push-token", auth.Require(a, func(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+		var in struct {
+			Platform string `json:"platform"`
+			Token    string `json:"token"`
+		}
+		if err := httpx.Decode(w, r, &in); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		if (in.Platform != "android" && in.Platform != "ios" && in.Platform != "web") || len(in.Token) < 20 || len(in.Token) > 4096 {
+			httpx.Error(w, r, apperr.Invalid("invalid_token", "Invalid push token"))
+			return
+		}
+		_, err := s.pool.Exec(r.Context(), `INSERT INTO push_tokens (device_id, account_id, platform, token) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (device_id) DO UPDATE SET account_id = EXCLUDED.account_id, platform = EXCLUDED.platform, token = EXCLUDED.token, updated_at = now()`,
+			p.DeviceID, p.AccountID, in.Platform, in.Token)
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		// The same token on another device row (reinstall) must not receive this account's pushes twice.
+		_, _ = s.pool.Exec(r.Context(), `DELETE FROM push_tokens WHERE token = $1 AND device_id <> $2`, in.Token, p.DeviceID)
+		httpx.JSON(w, http.StatusOK, map[string]any{"enabled": s.Enabled()})
+	}))
+	mux.HandleFunc("DELETE /v1/devices/push-token", auth.Require(a, func(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+		_, _ = s.pool.Exec(r.Context(), `DELETE FROM push_tokens WHERE device_id = $1`, p.DeviceID)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+}
+
+// Log is a Sender for local development: records that a push would be sent (no tokens logged).
+type Log struct{ L *slog.Logger }
+
+func (l Log) Name() string { return "log" }
+func (l Log) Send(_ context.Context, _ string, m Message) error {
+	l.L.Info("push (dev log)", "kind", m.Kind, "body", m.Body)
+	return nil
+}

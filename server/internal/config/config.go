@@ -41,6 +41,8 @@ type Config struct {
 	STUNURLs          string // comma-separated stun: URLs handed to call clients
 	TURNURLs          string // comma-separated turn:/turns: URLs (coturn)
 	TURNSecret        string // secret: coturn static-auth-secret for short-lived TURN credentials
+	FCMCredentials    string // secret: Firebase service-account JSON (raw or base64) for push; empty = push off
+	PushLog           bool   // local dev: log pushes instead of sending
 	AdminToken        string // secret: release/flag management API (>= 32 chars); empty disables it
 	WebDir            string // optional: Flutter web build served at "/" (same origin as the API)
 	DownloadsDir      string // optional: folder with pingo-X.Y.Z+B.apk files, served at /download
@@ -106,6 +108,8 @@ func Load(getenv func(string) string) (Config, error) {
 		TURNURLs:        get("PINGO_TURN_URLS", ""),
 		TURNSecret:      get("PINGO_TURN_SECRET", ""),
 		AdminToken:      get("PINGO_ADMIN_TOKEN", ""),
+		FCMCredentials:  get("PINGO_FCM_CREDENTIALS", ""),
+		PushLog:         get("PINGO_PUSH_LOG", "false") == "true",
 		WebDir:          get("PINGO_WEB_DIR", ""),
 		DownloadsDir:    get("PINGO_DOWNLOADS_DIR", ""),
 		APKURL:          get("PINGO_ANDROID_APK_URL", ""),

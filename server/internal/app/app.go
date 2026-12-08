@@ -19,6 +19,7 @@ import (
 	"pingo/server/internal/identity"
 	"pingo/server/internal/mail"
 	"pingo/server/internal/presence"
+	"pingo/server/internal/push"
 	"pingo/server/internal/realtime"
 	"pingo/server/internal/stories"
 	"pingo/server/internal/studio"
@@ -35,6 +36,7 @@ type App struct {
 	Convs    *conversations.Service
 	Calls    *calls.Service
 	Config   *appconfig.Service
+	Push     *push.Service
 	Stories  *stories.Service
 	Mail     mail.Sender
 	Hub      *realtime.Hub
@@ -66,7 +68,20 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 		ids.SetMailer(mailer)
 	}
 	ids.SetDeferredEmailVerification(cfg.EmailVerification == "deferred")
-	convs := conversations.NewService(pool, ids, hub, blobs, cfg.MaxMessageBytes, cfg.MaxUploadBytes)
+	// Push: wraps the realtime hub so devices without a live connection get a content-free
+	// wake-up ("New message" / "Incoming call").
+	var pushSender push.Sender
+	if cfg.FCMCredentials != "" {
+		f, err := push.NewFCM(cfg.FCMCredentials)
+		if err != nil {
+			return nil, err
+		}
+		pushSender = f
+	} else if cfg.PushLog {
+		pushSender = push.Log{L: logger}
+	}
+	pusher := push.NewService(pool, hub, pushSender, logger)
+	convs := conversations.NewService(pool, ids, pusher, blobs, cfg.MaxMessageBytes, cfg.MaxUploadBytes)
 	hub.EnableTyping(convs)
 	ff := transcode.New(cfg.FFmpeg)
 	convs.EnableTranscoding(ff)
@@ -92,7 +107,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	} else if n > 0 {
 		logger.Info("published Android releases from the downloads folder", "count", n)
 	}
-	cls := calls.NewService(pool, convs, hub, calls.ParseICE(cfg.STUNURLs, cfg.TURNURLs, cfg.TURNSecret))
+	cls := calls.NewService(pool, convs, pusher, calls.ParseICE(cfg.STUNURLs, cfg.TURNURLs, cfg.TURNSecret))
 	pres := presence.New(convs, ids, hub)
 	hub.OnPresence(pres.Changed)
 
@@ -117,6 +132,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	std.Routes(mux, ids, cfg.RateLimits)
 	cls.Routes(mux, ids, cfg.RateLimits)
 	cfgSvc.Routes(mux, ids)
+	pusher.Routes(mux, ids)
 	cls.Flags, std.Flags, comms.Flags = cfgSvc, cfgSvc, cfgSvc
 	mux.HandleFunc("GET /v1/ws", hub.Handler(ids, cfg.AllowedOrigins))
 	// Local development only: read the in-memory outbox so you can register without an email
@@ -142,7 +158,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	}
 	h := httpx.CORS(mux, cfg.AllowedOrigins)
 	h = httpx.Middleware(h, logger)
-	return &App{Handler: h, Identity: ids, Convs: convs, Calls: cls, Config: cfgSvc, Stories: sts, Mail: mailer, Hub: hub, logger: logger}, nil
+	return &App{Handler: h, Identity: ids, Convs: convs, Calls: cls, Config: cfgSvc, Push: pusher, Stories: sts, Mail: mailer, Hub: hub, logger: logger}, nil
 }
 
 // RunMaintenance performs periodic housekeeping until ctx ends: expired statuses are purged
