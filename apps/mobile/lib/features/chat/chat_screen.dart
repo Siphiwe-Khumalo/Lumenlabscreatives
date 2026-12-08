@@ -13,6 +13,7 @@ import '../../design_system/glass.dart';
 import '../../design_system/theme.dart';
 import '../../design_system/layout.dart';
 import '../groups/group_info_screen.dart';
+import '../profile/profile_screens.dart';
 import 'chat_controller.dart';
 import 'chat_look_sheet.dart';
 import 'view_once.dart';
@@ -117,8 +118,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _openInfo() {
     final c = ctrl.conversation;
-    if (!c.isGroup) return;
+    if (!c.isGroup) {
+      _openPeer();
+      return;
+    }
     openPage<void>(context, (_) => GroupInfoScreen(conversationId: c.id, initial: c));
+  }
+
+  /// 1:1 chat: their profile (call, nickname…).
+  Future<void> _openPeer() async {
+    final peer = ctrl.conversation.peer(ctrl.me);
+    if (peer == null) return;
+    try {
+      final p = await _s.api.user(peer.username);
+      if (mounted) await openPage<void>(context, (_) => UserProfileScreen(user: p));
+      if (mounted) setState(() {});
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } catch (_) {}
   }
 
   Future<void> _actions(ChatItem item) async {
@@ -446,9 +463,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   const SizedBox(width: Space.s),
                   Expanded(
                     child: Semantics(
-                      button: conv.isGroup,
+                      button: !conv.isChannel,
                       child: GestureDetector(
-                        onTap: conv.isGroup && !conv.isChannel ? _openInfo : null,
+                        onTap: !conv.isChannel ? _openInfo : null,
                         child: Row(
                           children: [
                             Container(

@@ -9,8 +9,7 @@ import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import 'chat_controller.dart';
 import 'polls_events.dart';
-import '../studio/sticker_panel.dart';
-import '../updates/feature_gate.dart';
+import 'emoji_sheet.dart';
 import 'voice_recorder.dart';
 
 const maxImageBytes = 50 * 1024 * 1024;
@@ -290,12 +289,12 @@ class _ComposerState extends State<Composer> {
             ),
           ),
         if (ctrl.editing == null)
-          FeatureGate('studio', child: IconButton(
+          IconButton(
             key: const Key('chat.stickers'),
-            tooltip: 'Stickers and GIFs',
+            tooltip: 'Emoji, GIFs and stickers',
             icon: const Icon(Icons.emoji_emotions_outlined),
-            onPressed: disabled ? null : () => showStickerPanel(context, ctrl),
-          )),
+            onPressed: disabled ? null : () => showEmojiSheet(context, ctrl, widget.input),
+          ),
         Expanded(
           child: TextField(
             key: const Key('chat.input'),

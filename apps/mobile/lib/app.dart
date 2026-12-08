@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'features/lock/app_lock.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,6 +19,7 @@ import 'design_system/widgets.dart';
 import 'features/calls/call_controller.dart';
 import 'features/calls/call_screen.dart';
 import 'features/calls/ringer.dart';
+import 'core/platform/call_native.dart';
 import 'features/updates/app_config.dart';
 import 'features/updates/update_ui.dart';
 import 'features/auth/welcome_screen.dart';
@@ -116,6 +120,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     s.auth.addListener(_onAuth);
+    s.calls.addListener(_onCallChanged);
     Avatar.loadPhoto = (id) => s.cache.get(id, preview: true);
     ChatWallpaper.loadCustom = (id) => s.cache.get(id);
     s.appearance.load();
@@ -131,10 +136,12 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
       s.outbox.flush();
       s.push.start();
       s.calls.resumeRinging(s.api.activeCall); // a call may be ringing from before the app opened
+      _loadNicknames();
       s.conversations.load();
       s.status.load();
     } else if (s.auth.status == AuthStatus.signedOut) {
       s.realtime.stop();
+      Nicknames.map = {};
       s.outbox.reset();
       s.conversations.items = [];
       s.selectedChat.value = null;
@@ -142,12 +149,53 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
     }
   }
 
+  /// Private nicknames: cached copy first (offline), then the server's.
+  Future<void> _loadNicknames() async {
+    try {
+      final raw = await s.api.offlineCache.read('nicknames');
+      if (raw != null) Nicknames.map = (jsonDecode(raw) as Map).cast<String, String>();
+    } catch (_) {}
+    try {
+      final m = await s.api.nicknames();
+      final changed = m.length != Nicknames.map.length || m.entries.any((e) => Nicknames.map[e.key] != e.value);
+      Nicknames.map = m;
+      unawaited(s.api.offlineCache.write('nicknames', jsonEncode(m)).catchError((_) {}));
+      if (changed) await s.conversations.load();
+    } catch (_) {}
+  }
+
+  bool _background = false;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      s.realtime.nudge();
+      _background = false;
+      CallNative.cancelIncoming(); // Pingo's own call screen takes over from the notification
+      if (s.auth.status == AuthStatus.signedIn) {
+        s.realtime.start();
+        s.realtime.nudge();
+        s.calls.resumeRinging(s.api.activeCall); // answered from the ringing notification
+        s.conversations.load();
+      }
       s.calls.nudge();
       s.config.refresh();
+    } else if (state == AppLifecycleState.paused) {
+      _background = true;
+      // Disconnect so the server sends notifications for new messages and calls (it only
+      // pushes to phones that aren't connected). During a call we stay connected.
+      if (!s.calls.active) s.realtime.stop();
+    }
+  }
+
+  /// Keeps calls working in the background (Android "Call in progress" service).
+  void _onCallChanged() {
+    final c = s.calls;
+    if (c.phase == CallPhase.incoming) CallNative.cancelIncoming();
+    if (c.active && c.phase != CallPhase.incoming) {
+      CallNative.startService(video: c.video);
+    } else {
+      CallNative.stopService();
+      if (_background && !c.active && s.auth.status == AuthStatus.signedIn) s.realtime.stop();
     }
   }
 
@@ -155,6 +203,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     s.auth.removeListener(_onAuth);
+    s.calls.removeListener(_onCallChanged);
     super.dispose();
   }
 

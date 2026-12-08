@@ -126,6 +126,52 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     }
   }
 
+  /// A private name for this person that only you see.
+  Future<void> _editNickname() async {
+    final s = AppScope.of(context);
+    final u = widget.user;
+    final ctrl = TextEditingController(text: Nicknames.map[u.id] ?? '');
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nickname'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Only you will see this name for ${u.displayName}. They won’t be told.'),
+          const SizedBox(height: Space.m),
+          TextField(
+            key: const Key('nickname.field'),
+            controller: ctrl,
+            autofocus: true,
+            maxLength: 40,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Nickname'),
+            onSubmitted: (v) => Navigator.pop(ctx, v),
+          ),
+        ]),
+        actions: [
+          if (Nicknames.map.containsKey(u.id)) TextButton(onPressed: () => Navigator.pop(ctx, ''), child: const Text('Remove')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(key: const Key('nickname.save'), onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    try {
+      await s.api.setNickname(u.id, result);
+      final m = Map<String, String>.from(Nicknames.map);
+      if (result.trim().isEmpty) {
+        m.remove(u.id);
+      } else {
+        m[u.id] = result.trim().split(RegExp(r'\s+')).join(' ');
+      }
+      Nicknames.map = m;
+      await s.conversations.load();
+      if (mounted) setState(() {});
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
   Future<void> _message() async {
     final conv = await _direct();
     if (conv != null && mounted) openChat(context, conv);
@@ -199,7 +245,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 ]),
               ),
               const SizedBox(height: Space.m),
-              Text(u.displayName, style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5), textAlign: TextAlign.center),
+              Text(Nicknames.of(u.id, u.displayName), style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5), textAlign: TextAlign.center),
+              if (Nicknames.map.containsKey(u.id))
+                Text('Their name: ${u.displayName}', style: tt.bodySmall?.copyWith(color: c.textSecondary), textAlign: TextAlign.center),
               const SizedBox(height: 2),
               Text('@${u.username}', style: tt.bodyMedium?.copyWith(color: c.textSecondary), textAlign: TextAlign.center),
               if (u.bio.isNotEmpty)
@@ -215,6 +263,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   _action(context, key: const Key('profile.message'), icon: Icons.chat_bubble_outline_rounded, label: 'Message', onTap: _message),
                   _action(context, key: const Key('profile.voice'), icon: Icons.call_outlined, label: 'Voice', onTap: () => _call(video: false)),
                   _action(context, key: const Key('profile.video'), icon: Icons.videocam_outlined, label: 'Video', onTap: () => _call(video: true)),
+                  if (u.id != (AppScope.of(context).auth.accountId ?? ''))
+                    _action(context, key: const Key('profile.nickname'), icon: Icons.edit_note_rounded, label: 'Nickname', onTap: _editNickname),
                 ]),
               ),
               if (_busy) const Padding(padding: EdgeInsets.only(top: Space.xl), child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)))),

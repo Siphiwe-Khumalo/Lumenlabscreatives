@@ -589,6 +589,15 @@ class ApiClient {
   Future<void> registerPushToken(String platform, String token) =>
       _send('PUT', '/v1/devices/push-token', body: {'platform': platform, 'token': token});
   Future<void> removePushToken() => _send('DELETE', '/v1/devices/push-token');
+  Future<void> testPush() => _send('POST', '/v1/devices/push-test');
+
+  // --- Nicknames (private: only you see them) ---
+
+  Future<Map<String, String>> nicknames() async =>
+      ((await _send('GET', '/v1/nicknames') as Map)['nicknames'] as Map).map((k, v) => MapEntry(k as String, v as String));
+  Future<void> setNickname(String accountId, String nickname) => nickname.trim().isEmpty
+      ? _send('DELETE', '/v1/nicknames/$accountId')
+      : _send('PUT', '/v1/nicknames/$accountId', body: {'nickname': nickname.trim()});
 
   // --- App updates & remote config ---
 

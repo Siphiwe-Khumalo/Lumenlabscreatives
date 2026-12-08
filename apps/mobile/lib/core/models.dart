@@ -53,6 +53,13 @@ class Profile {
       );
 }
 
+/// Private nicknames you gave people (account id → nickname), shown instead of their name
+/// everywhere in the app. Only you see them.
+class Nicknames {
+  static Map<String, String> map = {};
+  static String of(String accountId, String name) => map[accountId] ?? name;
+}
+
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
 DateTime? _time(Object? v) => v == null ? null : DateTime.parse(v as String);
 
@@ -66,9 +73,13 @@ class Member {
     this.role = 'member',
     this.readSeq = 0,
     this.avatar,
-  });
+    String? realName,
+  }) : realName = realName ?? displayName;
 
   final String? avatar;
+
+  /// Their own name (displayName shows your nickname for them, if you set one).
+  final String realName;
 
   final String accountId, username, displayName, state, role;
   int deliveredSeq, readSeq;
@@ -78,7 +89,8 @@ class Member {
   factory Member.fromJson(Map<String, dynamic> j) => Member(
         accountId: j['account_id'] as String,
         username: j['username'] as String,
-        displayName: j['display_name'] as String,
+        displayName: Nicknames.of(j['account_id'] as String, j['display_name'] as String),
+        realName: j['display_name'] as String,
         state: j['state'] as String,
         role: (j['role'] as String?) ?? 'member',
         deliveredSeq: _int(j['delivered_seq']),

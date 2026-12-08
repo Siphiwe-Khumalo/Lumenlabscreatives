@@ -117,7 +117,7 @@ class MyProfileScreen extends StatelessWidget {
                 onTap: () => _push(context, const PrivacyScreen()),
               ),
             ),
-            _Row(key: const Key('me.sounds'), icon: Icons.music_note_outlined, title: 'Calls & sounds', subtitle: 'Ringtone', onTap: () => _push(context, const SoundsScreen())),
+            _Row(key: const Key('me.sounds'), icon: Icons.music_note_outlined, title: 'Calls & sounds', subtitle: 'Ringtone, test notifications', onTap: () => _push(context, const SoundsScreen())),
           ]),
           _Group(children: [
             _Row(key: const Key('me.twofactor'), icon: Icons.shield_outlined, title: 'Two-step sign-in', subtitle: 'Authenticator app code at login', onTap: () => _push(context, const TwoFactorScreen())),
@@ -554,6 +554,29 @@ class SoundsScreen extends StatelessWidget {
                     },
                   ),
               ]),
+            ),
+          ),
+        ),
+        _Section(
+          'Notifications',
+          hint: 'Pingo alerts you to new messages and calls when it’s closed. Notifications never show names or message text.',
+          child: GlassCard(
+            child: ListTile(
+              key: const Key('me.testPush'),
+              leading: const Icon(Icons.notifications_active_outlined),
+              title: const Text('Send a test notification'),
+              subtitle: const Text('Then leave Pingo — it arrives in about 5 seconds'),
+              onTap: () async {
+                final m = ScaffoldMessenger.of(context);
+                try {
+                  await s.api.testPush();
+                  m.showSnackBar(const SnackBar(content: Text('Sent. Go to your home screen now.')));
+                } on ApiException catch (e) {
+                  m.showSnackBar(SnackBar(content: Text(e.message)));
+                } catch (_) {
+                  m.showSnackBar(const SnackBar(content: Text('You’re offline.')));
+                }
+              },
             ),
           ),
         ),
