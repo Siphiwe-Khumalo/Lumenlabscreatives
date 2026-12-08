@@ -306,7 +306,7 @@ class _StickerEditorScreenState extends State<StickerEditorScreen> {
               ]),
               const SizedBox(height: Space.xl),
               Row(children: [
-                OutlinedButton(onPressed: _busy ? null : () => setState(() => (_base = null, _cut = null, _removeBg = false)), child: const Text('Re-crop')),
+                Expanded(child: OutlinedButton(onPressed: _busy ? null : () => setState(() => (_base = null, _cut = null, _removeBg = false)), child: const Text('Re-crop'))),
                 const SizedBox(width: Space.m),
                 Expanded(child: FilledButton(key: const Key('sticker.save'), onPressed: _busy ? null : _save, child: const Text('Save sticker'))),
               ]),

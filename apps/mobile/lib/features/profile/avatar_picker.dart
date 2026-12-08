@@ -306,11 +306,14 @@ class _PhotoCropScreenState extends State<PhotoCropScreen> {
                 Text('How it looks in chats', style: tt.bodyMedium),
               ]),
               const SizedBox(height: Space.xl),
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                OutlinedButton(key: const Key('crop.adjust'), onPressed: () => setState(() => _preview = null), child: const Text('Adjust')),
-                const SizedBox(width: Space.m),
-                FilledButton(key: const Key('crop.use'), onPressed: () => Navigator.of(context).pop(preview), child: const Text('Use photo')),
-              ]),
+              SizedBox(
+                width: 320,
+                child: Row(children: [
+                  Expanded(child: OutlinedButton(key: const Key('crop.adjust'), onPressed: () => setState(() => _preview = null), child: const Text('Adjust'))),
+                  const SizedBox(width: Space.m),
+                  Expanded(child: FilledButton(key: const Key('crop.use'), onPressed: () => Navigator.of(context).pop(preview), child: const Text('Use photo'))),
+                ]),
+              ),
             ],
           ]),
         ),

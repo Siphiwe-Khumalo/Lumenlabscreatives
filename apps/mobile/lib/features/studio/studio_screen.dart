@@ -746,8 +746,8 @@ class _WallpaperCreatorScreenState extends State<WallpaperCreatorScreen> {
               Row(children: [const Text('Dim'), Expanded(child: Slider(value: _dim, max: 0.6, onChanged: (v) => setState(() => _dim = v)))]),
               Row(children: [
                 TextButton(onPressed: _pick, child: const Text('Change photo')),
-                const Spacer(),
-                FilledButton(key: const Key('wallpaper.savePhoto'), onPressed: _busy ? null : () => _save(photo: true), child: const Text('Save & use')),
+                const SizedBox(width: Space.m),
+                Expanded(child: FilledButton(key: const Key('wallpaper.savePhoto'), onPressed: _busy ? null : () => _save(photo: true), child: const Text('Save & use'))),
               ]),
             ],
             const StudioHeader('Solid colour'),
