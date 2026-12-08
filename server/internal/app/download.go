@@ -142,8 +142,7 @@ ol{padding-left:20px;margin:8px 0}li{margin:4px 0}small{color:var(--muted);word-
 <section><h2>Android</h2>
 {{if .HasAPK}}<a class="btn" href="{{.Href}}">Download Pingo for Android ({{.APK.SizeMB}} MB)</a>
 <ol><li>Open the downloaded file and allow “Install unknown apps” for your browser when asked.</li>
-<li>Open Pingo and paste this server address:</li></ol>
-<code id="srv">{{.Server}}</code><button class="btn alt" onclick="navigator.clipboard.writeText(document.getElementById('srv').textContent).then(()=>this.textContent='Copied ✓')">Copy server address</button>
+<li>Open Pingo and create your account.</li></ol>
 <small>Updates install from inside Pingo — no reinstalling. SHA-256: {{.APK.SHA256}}</small>
 {{else}}<p>The Android download is coming soon.</p>{{end}}</section>
 <section><h2>iPhone</h2><p>The iPhone app isn’t on the App Store yet. Until then, use Pingo from Safari:</p>
