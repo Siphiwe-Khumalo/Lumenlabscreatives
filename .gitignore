@@ -50,3 +50,7 @@ deploy/public/
 deploy/backups/
 pingo-deploy.tar.gz
 pingo-source.zip
+
+# The APK Render serves must be committed
+!deploy/render/downloads/
+!deploy/render/downloads/*.apk
