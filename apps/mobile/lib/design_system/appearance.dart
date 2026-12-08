@@ -128,6 +128,9 @@ class AppearanceController extends ChangeNotifier {
   /// platform transitions) or 'reduced' (solid, minimal motion).
   String motion = 'smooth';
 
+  /// Incoming-call ringtone: classic | rock | hiphop | ambient | silent.
+  String ringtone = 'classic';
+
   /// Global chat theme preset (null = bubbles follow the bubble colour setting).
   String? chatTheme;
   final Map<String, ChatLook> chats = {};
@@ -156,6 +159,7 @@ class AppearanceController extends ChangeNotifier {
       bubble = (j['bubble'] as String?) ?? bubble;
       wallpaper = (j['wallpaper'] as String?) ?? wallpaper;
       motion = const {'smooth', 'standard', 'reduced'}.contains(j['motion']) ? j['motion'] as String : 'smooth';
+      ringtone = const {'classic', 'rock', 'hiphop', 'ambient', 'silent'}.contains(j['ringtone']) ? j['ringtone'] as String : 'classic';
       GlassSurface.reduceTransparency.value = motion != 'smooth';
       chatTheme = j['chat_theme'] as String?;
       customWallpapers
@@ -184,6 +188,7 @@ class AppearanceController extends ChangeNotifier {
             'bubble': bubble,
             'wallpaper': wallpaper,
             'motion': motion,
+            'ringtone': ringtone,
             'chat_theme': ?chatTheme,
             'chats': {for (final e in chats.entries) e.key: e.value.toJson()},
             'custom_wallpapers': customWallpapers,
@@ -198,6 +203,8 @@ class AppearanceController extends ChangeNotifier {
   void setAccent(String id) => (accent = id, _save());
   void setBubble(String id) => (bubble = id, _save());
   void setWallpaper(String id) => (wallpaper = id, _save());
+  void setRingtone(String id) => (ringtone = id, _save());
+
   void setMotion(String m) {
     motion = m;
     GlassSurface.reduceTransparency.value = m != 'smooth';

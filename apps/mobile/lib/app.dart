@@ -13,6 +13,7 @@ import 'design_system/tokens.dart';
 import 'design_system/widgets.dart';
 import 'features/calls/call_controller.dart';
 import 'features/calls/call_screen.dart';
+import 'features/calls/ringer.dart';
 import 'features/updates/app_config.dart';
 import 'features/updates/update_ui.dart';
 import 'features/auth/welcome_screen.dart';
@@ -69,6 +70,7 @@ class AppServices {
   late final PresenceController presence;
   late final CallController calls;
   late final config = AppConfigController(api);
+  late final ringer = Ringer(calls: calls, ringtone: () => appearance.ringtone);
 
   /// Texts written offline; flushed at start-up and whenever the connection returns.
   late final outbox = Outbox(api);
@@ -102,6 +104,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
     s.appearance.load();
     s.auth.init();
     s.config.init();
+    s.ringer; // start listening for calls
   }
 
   void _onAuth() {

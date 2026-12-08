@@ -14,6 +14,7 @@ import '../../design_system/appearance.dart';
 import '../../design_system/layout.dart';
 import '../chat/chat_look_sheet.dart';
 import '../updates/feature_gate.dart';
+import '../calls/ringer.dart';
 import '../updates/update_ui.dart';
 import '../home/navigation.dart';
 
@@ -370,6 +371,39 @@ class _MyProfileScreenState extends State<MyProfileScreen> {
                       _ => 'Solid surfaces and minimal animation — easier on the eyes and battery.',
                     },
                     style: tt.bodySmall,
+                  ),
+                ),
+                ListenableBuilder(
+                  listenable: s.appearance,
+                  builder: (context, _) => ListTile(
+                    key: const Key('me.ringtone'),
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.music_note_rounded),
+                    title: const Text('Ringtone'),
+                    subtitle: Text(ringtones.firstWhere((r) => r.$1 == s.appearance.ringtone, orElse: () => ringtones.first).$2),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => showModalBottomSheet<void>(
+                      context: context,
+                      showDragHandle: true,
+                      builder: (ctx) => ListenableBuilder(
+                        listenable: s.appearance,
+                        builder: (ctx, _) => SafeArea(
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            const ListTile(title: Text('Ringtone'), subtitle: Text('Tap to choose and hear it. Original Pingo sounds.')),
+                            for (final (id, label) in ringtones)
+                              ListTile(
+                                key: Key('ringtone.$id'),
+                                leading: Icon(s.appearance.ringtone == id ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded),
+                                title: Text(label),
+                                onTap: () {
+                                  s.appearance.setRingtone(id);
+                                  Ringer.preview(id);
+                                },
+                              ),
+                          ]),
+                        ),
+                      ),
+                    ).whenComplete(Ringer.stopPreview),
                   ),
                 ),
                 const SizedBox(height: Space.l),

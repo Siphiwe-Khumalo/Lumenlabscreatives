@@ -1,0 +1,2 @@
+New: ringtones! Incoming calls now ring, and callers hear a classic ring while waiting.
+Choose your ringtone in Profile: Classic phone, Rock, Hip hop, Ambient or Silent (vibrate only).
