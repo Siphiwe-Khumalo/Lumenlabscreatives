@@ -14,6 +14,7 @@ import '../../design_system/layout.dart';
 import '../groups/group_info_screen.dart';
 import 'chat_controller.dart';
 import 'chat_look_sheet.dart';
+import 'view_once.dart';
 import 'chat_search_screen.dart';
 import 'composer.dart';
 import '../updates/feature_gate.dart';
@@ -152,11 +153,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ],
                 ),
               ),
-            if (item.seq != null && !ctrl.removed)
+            if (item.seq != null && !ctrl.removed && !item.isViewOnce)
               ListTile(leading: const Icon(Icons.reply), title: const Text('Reply'), onTap: () => Navigator.pop(sheet, 'reply')),
-            if ((item.content.text ?? '').isNotEmpty)
+            if ((item.content.text ?? '').isNotEmpty && !item.isViewOnce)
               ListTile(leading: const Icon(Icons.copy_rounded), title: const Text('Copy text'), onTap: () => Navigator.pop(sheet, 'copy')),
-            if (ctrl.canEdit(item))
+            if (ctrl.canEdit(item) && !item.isViewOnce)
               ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit'), onTap: () => Navigator.pop(sheet, 'edit')),
             if (mine && item.seq != null)
               ListTile(leading: const Icon(Icons.info_outline), title: const Text('Message info'), onTap: () => Navigator.pop(sheet, 'info')),
@@ -292,6 +293,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           KeyedSubtree(
             key: key ?? ValueKey(item.clientMsgId),
             child: MessageBubble(
+              onOpenViewOnce: () => openViewOnce(context, ctrl, item),
               item: item,
               mine: mine,
               me: me,

@@ -150,6 +150,7 @@ class MessageContent {
         'file' => (text?.isNotEmpty ?? false) ? '📄 $text' : '📄 Document',
         'voice' => '🎤 Voice message',
         'video' => (text?.isNotEmpty ?? false) ? '🎬 $text' : '🎬 Video',
+        'view_once' => '👁 View once',
         'sticker' => sound ? '🔊 Sticker with sound' : '🙂 Sticker',
         'gif' => 'GIF',
         'pack' => '🗂 Sticker pack: ${text ?? ''}',
@@ -253,7 +254,16 @@ class Message {
     this.replyTo,
     this.attachment,
     this.reactions = const [],
+    this.viewOnce = false,
+    this.viewOnceKind,
+    this.viewed = false,
+    this.opened = false,
   });
+
+  /// View-once: content arrives only via ApiClient.openViewOnce, once per recipient.
+  final bool viewOnce;
+  final String? viewOnceKind; // text | image | video | voice
+  bool viewed, opened;
 
   final String conversationId, clientMsgId, senderId, envelope, type;
   final int seq, rev;
@@ -285,6 +295,10 @@ class Message {
         replyTo: j['reply_to'] == null ? null : ReplyRef.fromJson(j['reply_to'] as Map<String, dynamic>),
         attachment: j['attachment'] == null ? null : AttachmentInfo.fromJson(j['attachment'] as Map<String, dynamic>),
         reactions: [for (final r in (j['reactions'] as List?) ?? const []) Reaction.fromJson(r as Map<String, dynamic>)],
+        viewOnce: j['view_once'] == true,
+        viewOnceKind: j['view_once_kind'] as String?,
+        viewed: j['viewed'] == true,
+        opened: j['opened'] == true,
       );
 }
 

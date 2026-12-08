@@ -41,3 +41,9 @@ Future<void> saveVideo(ApiClient api, String attachmentId) => _inFlight[attachme
         _inFlight.remove(attachmentId);
       }
     }();
+
+/// Streams without saving (view-once media).
+Future<VideoPlayerController> openVideoEphemeral(ApiClient api, String attachmentId) async {
+  final s = api.attachmentStream(attachmentId);
+  return VideoPlayerController.networkUrl(s.url, httpHeaders: s.headers);
+}

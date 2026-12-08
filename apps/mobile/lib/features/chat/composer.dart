@@ -252,6 +252,25 @@ class _ComposerState extends State<Composer> {
             onPressed: disabled ? null : _attachMenu,
           ),
         if (ctrl.editing == null)
+          IconButton(
+            key: const Key('chat.viewOnce'),
+            tooltip: ctrl.viewOnceNext ? 'View once: on' : 'View once: off',
+            isSelected: ctrl.viewOnceNext,
+            onPressed: disabled ? null : ctrl.toggleViewOnce,
+            icon: Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: ctrl.viewOnceNext ? c.accent : null,
+                border: Border.all(color: ctrl.viewOnceNext ? c.accent : c.textSecondary, width: 2),
+              ),
+              child: Center(
+                child: Text('1', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: ctrl.viewOnceNext ? c.onAccent : c.textSecondary)),
+              ),
+            ),
+          ),
+        if (ctrl.editing == null)
           FeatureGate('studio', child: IconButton(
             key: const Key('chat.stickers'),
             tooltip: 'Stickers and GIFs',
@@ -272,7 +291,7 @@ class _ComposerState extends State<Composer> {
             onChanged: ctrl.onComposerChanged,
             onSubmitted: (_) => widget.onSend(),
             decoration: InputDecoration(
-              hintText: disabled ? (ctrl.conversation.canPost ? 'You can’t send messages here' : 'Only admins can post announcements') : (ctrl.editing != null ? 'Edit message' : 'Message'),
+              hintText: disabled ? (ctrl.conversation.canPost ? 'You can’t send messages here' : 'Only admins can post announcements') : (ctrl.editing != null ? 'Edit message' : (ctrl.viewOnceNext ? 'View-once message' : 'Message')),
               filled: false,
               contentPadding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 12),
               border: InputBorder.none,

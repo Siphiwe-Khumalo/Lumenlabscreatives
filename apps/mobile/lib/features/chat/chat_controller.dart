@@ -43,7 +43,12 @@ class ChatItem {
     this.state = DeliveryState.sent,
     this.replyTo,
     this.pending,
+    this.viewOnce = false,
   });
+
+  /// Sent (or being sent) as view once.
+  final bool viewOnce;
+  bool get isViewOnce => viewOnce || (message?.viewOnce ?? false);
 
   final String clientMsgId, senderId;
   MessageContent content;
@@ -277,7 +282,7 @@ class ChatController extends ChangeNotifier {
       }
       // Keep received media on this device: the server erases it once everyone has it.
       final att = m.attachment;
-      if (att != null && !att.expired && m.senderId != me && m.deletedAt == null) {
+      if (att != null && !att.expired && !m.viewOnce && m.senderId != me && m.deletedAt == null) {
         if (att.kind == 'video') {
           unawaited(saveVideo(api, att.id));
         } else {
@@ -321,18 +326,34 @@ class ChatController extends ChangeNotifier {
     return ReplyRef(seq: r!.seq!, senderId: r.senderId, content: r.content, attachmentKind: r.attachment?.kind);
   }
 
+  /// The next text/photo/video/voice note is sent as view once (toggled in the composer).
+  bool viewOnceNext = false;
+  void toggleViewOnce() {
+    viewOnceNext = !viewOnceNext;
+    if (viewOnceNext) replyingTo = null; // view-once messages can't be replies
+    _notify();
+  }
+
+  bool _takeViewOnce() {
+    final v = viewOnceNext;
+    viewOnceNext = false;
+    return v;
+  }
+
   Future<void> send(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
     if (editing != null) return _submitEdit(trimmed);
     stopTyping();
+    final vo = _takeViewOnce();
     final item = ChatItem(
       clientMsgId: _uuid.v7(),
       senderId: me,
       content: MessageContent.text(trimmed),
       createdAt: DateTime.now(),
       state: DeliveryState.sending,
-      replyTo: _takeReply(),
+      replyTo: vo ? null : _takeReply(),
+      viewOnce: vo,
     );
     items.add(item);
     _notify();
@@ -341,7 +362,9 @@ class ChatController extends ChangeNotifier {
 
   /// Sends a photo, document or voice note: upload first, then the message referencing it.
   Future<void> sendAttachment(String kind, Uint8List bytes, {String? filename, int? durationMs, String? caption, String quality = 'hd'}) async {
+    final vo = (kind == 'image' || kind == 'video' || kind == 'voice') && _takeViewOnce();
     final item = ChatItem(
+      viewOnce: vo,
       clientMsgId: _uuid.v7(),
       senderId: me,
       content: MessageContent.attachment(kind, text: (caption?.trim().isEmpty ?? true) ? null : caption!.trim()),
@@ -381,6 +404,15 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  /// Opens a view-once message for this user (only once). Media bytes are fetched directly
+  /// and never cached or saved on the device.
+  Future<({MessageContent content, AttachmentInfo? attachment})> openViewOnce(ChatItem item) async {
+    final r = await api.openViewOnce(conversation.id, item.seq!);
+    item.message?.viewed = true;
+    _notify();
+    return r;
+  }
+
   Future<void> retry(ChatItem item) async {
     item.state = item.pending != null && item.pending!.uploaded == null ? DeliveryState.uploading : DeliveryState.sending;
     _notify();
@@ -408,7 +440,7 @@ class ChatController extends ChangeNotifier {
         _notify();
       }
       final m = await api.send(conversation.id,
-          clientMsgId: item.clientMsgId, content: item.content, replyToSeq: item.replyTo?.seq, attachmentId: p?.uploaded?.id);
+          clientMsgId: item.clientMsgId, content: item.content, replyToSeq: item.replyTo?.seq, attachmentId: p?.uploaded?.id, viewOnce: item.viewOnce);
       if (conversation.isRequest) conversation.myState = 'active';
       _merge([m]);
       lastError = null;
@@ -524,6 +556,17 @@ class ChatController extends ChangeNotifier {
   void _onEvent(Map<String, dynamic> e) {
     if (e['conversation_id'] != conversation.id) return;
     switch (e['type']) {
+      case 'message.opened':
+        final seq = (e['seq'] as num).toInt();
+        final it = items.where((i) => i.seq == seq).firstOrNull;
+        if (it?.message != null) {
+          if (e['account_id'] == me) {
+            it!.message!.viewed = true;
+          } else {
+            it!.message!.opened = true;
+          }
+          _notify();
+        }
       case 'message.new' || 'message.updated':
         final m = Message.fromJson(e['message'] as Map<String, dynamic>);
         if (m.rev > _cursor + 1 && !loadingInitial) {

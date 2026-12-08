@@ -219,15 +219,26 @@ class ApiClient {
 
   /// Idempotent: retrying with the same [clientMsgId] never creates a duplicate.
   Future<Message> send(String id,
-      {required String clientMsgId, required MessageContent content, int? replyToSeq, String? attachmentId}) async {
+      {required String clientMsgId, required MessageContent content, int? replyToSeq, String? attachmentId, bool viewOnce = false}) async {
     final j = await _send('POST', '/v1/conversations/$id/messages', body: {
       'client_msg_id': clientMsgId,
       'envelope': 'plain-v0',
       'payload': base64Encode(content.encode()),
       'reply_to_seq': ?replyToSeq,
       'attachment_id': ?attachmentId,
+      if (viewOnce) 'view_once': true,
     });
     return Message.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Opens a view-once message (once). Returns its content and, for media, the attachment,
+  /// which can be downloaded only for a short time afterwards.
+  Future<({MessageContent content, AttachmentInfo? attachment})> openViewOnce(String id, int seq) async {
+    final j = await _send('POST', '/v1/conversations/$id/messages/$seq/open') as Map<String, dynamic>;
+    return (
+      content: MessageContent.decode(base64Decode(j['payload'] as String)),
+      attachment: j['attachment'] == null ? null : AttachmentInfo.fromJson(j['attachment'] as Map<String, dynamic>),
+    );
   }
 
   Future<Message> edit(String id, int seq, MessageContent content) async => Message.fromJson(await _send(

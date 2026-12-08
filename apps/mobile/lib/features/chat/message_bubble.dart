@@ -8,6 +8,7 @@ import 'media_widgets.dart';
 import '../studio/studio_screen.dart' show SharePreviewScreen;
 import '../studio/studio_widgets.dart' show StickerView;
 import 'video_widgets.dart';
+import 'view_once.dart';
 
 /// Ticks colour for "read" on the outgoing bubble (distinct from delivered, not colour-only:
 /// the accessible label and message info sheet also state it).
@@ -39,7 +40,10 @@ class MessageBubble extends StatelessWidget {
     this.onReactionDetails,
     this.highlighted = false,
     this.nameOf,
+    this.onOpenViewOnce,
   });
+
+  final VoidCallback? onOpenViewOnce;
 
   final ChatItem item;
   final bool mine, groupedWithPrevious, highlighted;
@@ -135,6 +139,8 @@ class MessageBubble extends StatelessWidget {
           ],
         ),
       );
+    } else if (item.isViewOnce) {
+      children.add(ViewOnceBody(item: item, mine: mine, foreground: fg, onOpen: onOpenViewOnce));
     } else {
       switch (content.type) {
         case 'image':
@@ -152,8 +158,10 @@ class MessageBubble extends StatelessWidget {
             VoiceNotePlayer(attachment: att, localBytes: local?.bytes, durationMs: att?.durationMs ?? local?.durationMs ?? 0, foreground: fg),
           );
       }
-      final text = content.text;
-      if (text != null && text.isNotEmpty && !(statusRef?['reaction'] is String && text.startsWith('Reacted '))) {
+      final text = item.isViewOnce ? null : content.text;
+      if (item.isViewOnce) {
+        // body already added
+      } else if (text != null && text.isNotEmpty && !(statusRef?['reaction'] is String && text.startsWith('Reacted '))) {
         children.add(
           Padding(
             padding: EdgeInsets.only(top: content.isAttachment ? Space.xs : 0),

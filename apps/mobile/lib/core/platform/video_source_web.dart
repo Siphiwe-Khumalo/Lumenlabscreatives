@@ -27,3 +27,6 @@ class _BlobVideoController extends VideoPlayerController {
 
 /// Web: no durable device storage; videos stream from the server.
 Future<void> saveVideo(ApiClient api, String attachmentId) async {}
+
+/// Web never saves media, so this is the normal player.
+Future<VideoPlayerController> openVideoEphemeral(ApiClient api, String attachmentId) => openVideo(api, attachmentId);
