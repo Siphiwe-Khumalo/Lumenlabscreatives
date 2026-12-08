@@ -1,2 +1,0 @@
-New: notifications when Pingo is closed. You will get "New message" and "Incoming call" alerts; tap a call alert to answer.
-Notifications never show message text or names, for your privacy.

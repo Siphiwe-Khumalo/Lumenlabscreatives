@@ -1,0 +1,8 @@
+New in 1.4.0:
+• Group calls: voice or video with up to 8 people. Join late from the group chat; leaving doesn't end it for others.
+• Group invite links: admins can share a link from Group info. Join with a link from New group.
+• Recent calls: the new Calls tab in Chats, with call-back buttons.
+• Pip, your AI assistant, pinned at the top of Chats (when switched on).
+• Update pop-up so you never miss a new version.
+• Polls and events in chats.
+• New look for profiles and group info; PIN app lock; two-step sign-in with an authenticator app.
