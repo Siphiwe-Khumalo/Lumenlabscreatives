@@ -122,7 +122,7 @@ class GlassCard extends StatelessWidget {
 
 /// The shared pearl-glass look: blur, a milky white tint, a bright hairline rim and a soft shadow.
 class PearlGlass extends StatelessWidget {
-  const PearlGlass({super.key, required this.child, required this.borderRadius, this.sigma = 24, this.strength = 1});
+  const PearlGlass({super.key, required this.child, required this.borderRadius, this.sigma = 6, this.strength = 1});
 
   final Widget child;
   final BorderRadius borderRadius;
@@ -140,20 +140,13 @@ class PearlGlass extends StatelessWidget {
       builder: (context, solid, _) {
         final fill = solid
             ? c.surface
-            : (dark ? Colors.white.withValues(alpha: (0.10 * strength).clamp(0, 1)) : Colors.white.withValues(alpha: (0.62 * strength).clamp(0, 0.95)));
-        final rim = dark ? Colors.white.withValues(alpha: 0.20) : Colors.white.withValues(alpha: 0.85);
+            : (dark ? Colors.white.withValues(alpha: (0.06 * strength).clamp(0, 1)) : Colors.white.withValues(alpha: (0.34 * strength).clamp(0, 0.95)));
+        final rim = Colors.transparent; // clear glass: no outline
         final box = DecoratedBox(
           decoration: BoxDecoration(
             color: fill,
             borderRadius: borderRadius,
             border: Border.all(color: solid ? c.glassStroke : rim, width: solid ? 1 : 1.2),
-            gradient: solid
-                ? null
-                : LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Colors.white.withValues(alpha: dark ? 0.10 : 0.35), Colors.white.withValues(alpha: 0)],
-                  ),
           ),
           child: ClipRRect(borderRadius: borderRadius, child: child),
         );
@@ -275,7 +268,7 @@ class _FloatingGlassState extends State<FloatingGlass> {
           child: ClipRRect(
             borderRadius: r,
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4), // clear glass: barely blurred
               child: CustomPaint(
                 foregroundPainter: _RimPainter(r, hover: _hover),
                 child: DecoratedBox(
@@ -283,7 +276,7 @@ class _FloatingGlassState extends State<FloatingGlass> {
                   decoration: BoxDecoration(
                     color: widget.fill == c.accent
                         ? c.accent.withValues(alpha: 0.88)
-                        : Colors.white.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.16 : 0.62),
+                        : Colors.white.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.08 : 0.30),
                   ),
                   child: widget.child,
                 ),
