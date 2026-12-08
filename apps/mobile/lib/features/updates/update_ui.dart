@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import 'app_config.dart';
 import 'installer.dart';
@@ -64,7 +65,7 @@ class UpdateGate extends StatelessWidget {
       );
 }
 
-Future<void> showUpdateSheet(BuildContext context, AppConfigController config, UpdateInfo u) => showModalBottomSheet<void>(
+Future<void> showUpdateSheet(BuildContext context, AppConfigController config, UpdateInfo u) => showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,

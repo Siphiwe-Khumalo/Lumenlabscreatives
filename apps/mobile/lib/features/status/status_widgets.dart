@@ -289,7 +289,7 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
       vs = await s.api.statusViewers(item.id);
     } on ApiException catch (_) {}
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    await showGlassSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (_) => SafeArea(
@@ -740,7 +740,7 @@ class StatusTab extends StatelessWidget {
               onLongPress: isMine
                   ? null
                   : () async {
-                      final ok = await showModalBottomSheet<bool>(
+                      final ok = await showGlassSheet<bool>(
                         context: context,
                         showDragHandle: true,
                         builder: (sh) => SafeArea(

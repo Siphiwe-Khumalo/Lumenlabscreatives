@@ -5,10 +5,11 @@ import '../../core/studio_models.dart';
 import '../../design_system/appearance.dart';
 import '../studio/studio_screen.dart';
 import '../studio/studio_widgets.dart';
+import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 
 /// Per-conversation colour and wallpaper (visible only to you).
-Future<void> showChatLookSheet(BuildContext context, String conversationId) => showModalBottomSheet<void>(
+Future<void> showChatLookSheet(BuildContext context, String conversationId) => showGlassSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,

@@ -104,7 +104,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
 
   Future<void> _addPeople() async {
     var picked = <Profile>[];
-    final ok = await showModalBottomSheet<bool>(
+    final ok = await showGlassSheet<bool>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
@@ -144,7 +144,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     final mine = _c.member(me);
     if (mine == null || !_c.iAmAdmin || m.accountId == me || m.role == 'owner') return;
     final iAmOwner = mine.role == 'owner';
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showGlassSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (sheet) => SafeArea(

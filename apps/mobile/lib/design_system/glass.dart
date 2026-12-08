@@ -104,8 +104,8 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// Large panels (grouped lists, sheets) are always solid. Glass is reserved for small interactive
-/// controls (see [FloatingGlass]).
+/// Pearl glass panel: milky frosted white with a bright rim (light and dark mode alike), over
+/// the app background. Opaque with Reduce transparency.
 class GlassCard extends StatelessWidget {
   const GlassCard({super.key, required this.child, this.borderRadius, this.padding});
 
@@ -115,11 +115,123 @@ class GlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final r = borderRadius ?? BorderRadius.circular(Radii.card);
-    return DecoratedBox(
-      decoration: BoxDecoration(color: c.surface, borderRadius: r, border: Border.all(color: c.glassStroke)),
-      child: ClipRRect(borderRadius: r, child: padding == null ? child : Padding(padding: padding!, child: child)),
+    return PearlGlass(borderRadius: r, child: padding == null ? child : Padding(padding: padding!, child: child));
+  }
+}
+
+/// The shared pearl-glass look: blur, a milky white tint, a bright hairline rim and a soft shadow.
+class PearlGlass extends StatelessWidget {
+  const PearlGlass({super.key, required this.child, required this.borderRadius, this.sigma = 24, this.strength = 1});
+
+  final Widget child;
+  final BorderRadius borderRadius;
+  final double sigma;
+
+  /// 1 = standard panel; higher = more opaque (sheets that hold a lot of text).
+  final double strength;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ValueListenableBuilder<bool>(
+      valueListenable: GlassSurface.reduceTransparency,
+      builder: (context, solid, _) {
+        final fill = solid
+            ? c.surface
+            : (dark ? Colors.white.withValues(alpha: (0.10 * strength).clamp(0, 1)) : Colors.white.withValues(alpha: (0.62 * strength).clamp(0, 0.95)));
+        final rim = dark ? Colors.white.withValues(alpha: 0.20) : Colors.white.withValues(alpha: 0.85);
+        final box = DecoratedBox(
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: borderRadius,
+            border: Border.all(color: solid ? c.glassStroke : rim, width: solid ? 1 : 1.2),
+            gradient: solid
+                ? null
+                : LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Colors.white.withValues(alpha: dark ? 0.10 : 0.35), Colors.white.withValues(alpha: 0)],
+                  ),
+          ),
+          child: ClipRRect(borderRadius: borderRadius, child: child),
+        );
+        final shadow = DecoratedBox(
+          decoration: BoxDecoration(borderRadius: borderRadius, boxShadow: [
+            BoxShadow(color: (dark ? Colors.black : const Color(0xFF5B6B9A)).withValues(alpha: dark ? 0.22 : 0.10), blurRadius: 24, offset: const Offset(0, 8)),
+          ]),
+          child: solid
+              ? box
+              : ClipRRect(borderRadius: borderRadius, child: BackdropFilter(filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma), child: box)),
+        );
+        return RepaintBoundary(child: shadow);
+      },
+    );
+  }
+}
+
+/// The app background: clean pearl white (light) or soft twilight blue (dark) — flat, no blobs.
+class AmbientBackdrop extends StatelessWidget {
+  const AmbientBackdrop({super.key});
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(color: context.colors.canvas, child: const SizedBox.expand());
+}
+
+/// Bottom sheet in pearl glass (use instead of showModalBottomSheet).
+Future<T?> showGlassSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = false,
+  bool showDragHandle = true,
+  bool useSafeArea = false,
+}) =>
+    showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: isScrollControlled,
+      useSafeArea: useSafeArea,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      barrierColor: Colors.black.withValues(alpha: 0.22),
+      builder: (ctx) => _GlassSheet(handle: showDragHandle, child: builder(ctx)),
+    );
+
+class _GlassSheet extends StatelessWidget {
+  const _GlassSheet({required this.child, required this.handle});
+
+  final Widget child;
+  final bool handle;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    const r = BorderRadius.vertical(top: Radius.circular(30));
+    return ValueListenableBuilder<bool>(
+      valueListenable: GlassSurface.reduceTransparency,
+      builder: (context, solid, _) {
+        final fill = solid ? c.surface : (dark ? const Color(0xFF2A3360).withValues(alpha: 0.78) : Colors.white.withValues(alpha: 0.80));
+        final body = DecoratedBox(
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: r,
+            border: Border(top: BorderSide(color: Colors.white.withValues(alpha: dark ? 0.25 : 0.9), width: 1.2)),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (handle)
+              Container(
+                width: 40,
+                height: 5,
+                margin: const EdgeInsets.only(top: 10, bottom: 6),
+                decoration: BoxDecoration(color: c.textSecondary.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(3)),
+              ),
+            Flexible(child: child),
+          ]),
+        );
+        if (solid) return ClipRRect(borderRadius: r, child: body);
+        return ClipRRect(borderRadius: r, child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30), child: body));
+      },
     );
   }
 }
@@ -163,11 +275,16 @@ class _FloatingGlassState extends State<FloatingGlass> {
           child: ClipRRect(
             borderRadius: r,
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
               child: CustomPaint(
                 foregroundPainter: _RimPainter(r, hover: _hover),
                 child: DecoratedBox(
-                  decoration: BoxDecoration(color: const Color(0xFF1C1C1E).withValues(alpha: 0.72)),
+                  // Pearl glass: milky white, bright in both themes.
+                  decoration: BoxDecoration(
+                    color: widget.fill == c.accent
+                        ? c.accent.withValues(alpha: 0.88)
+                        : Colors.white.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.16 : 0.62),
+                  ),
                   child: widget.child,
                 ),
               ),

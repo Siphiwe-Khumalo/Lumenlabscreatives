@@ -151,7 +151,7 @@ Future<void> showCreatePoll(BuildContext context, ChatController ctrl) {
   final q = TextEditingController();
   final opts = [TextEditingController(), TextEditingController()];
   var multi = false;
-  return showModalBottomSheet<void>(
+  return showGlassSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -193,7 +193,7 @@ Future<void> showCreateEvent(BuildContext context, ChatController ctrl) {
   final title = TextEditingController(), where = TextEditingController(), desc = TextEditingController();
   var date = DateTime.now().add(const Duration(days: 1));
   var time = const TimeOfDay(hour: 18, minute: 0);
-  return showModalBottomSheet<void>(
+  return showGlassSheet<void>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,

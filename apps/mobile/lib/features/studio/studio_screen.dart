@@ -11,6 +11,7 @@ import '../../app.dart';
 import '../../core/api_client.dart';
 import '../../core/studio_models.dart';
 import '../../design_system/appearance.dart';
+import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import 'clip_screen.dart';
 import 'sticker_editor.dart';
@@ -205,7 +206,7 @@ void applyCreation(BuildContext context, StudioItem item, {String? conversationI
 Future<String?> pickConversation(BuildContext context) {
   final s = AppScope.of(context);
   final me = s.auth.accountId ?? '';
-  return showModalBottomSheet<String>(
+  return showGlassSheet<String>(
     context: context,
     showDragHandle: true,
     builder: (ctx) => SafeArea(
@@ -234,7 +235,7 @@ String _uuid() => const Uuid().v7();
 
 Future<void> showItemActions(BuildContext context, StudioItem item, {String? conversationId}) {
   final studio = StudioController.of(context);
-  return showModalBottomSheet<void>(
+  return showGlassSheet<void>(
     context: context,
     showDragHandle: true,
     builder: (ctx) {
@@ -283,7 +284,7 @@ Future<void> showItemActions(BuildContext context, StudioItem item, {String? con
               title: const Text('Add to a pack'),
               onTap: () async {
                 Navigator.pop(ctx);
-                final pack = await showModalBottomSheet<StickerPack>(
+                final pack = await showGlassSheet<StickerPack>(
                   context: context,
                   builder: (c2) => SafeArea(
                     child: ListView(shrinkWrap: true, children: [
@@ -484,7 +485,7 @@ class PackScreen extends StatelessWidget {
             onPressed: () async {
               final candidates = lib.items.where((i) => (i.kind == 'sticker' || i.kind == 'gif') && !pack.itemIds.contains(i.id)).toList();
               if (candidates.isEmpty) return toast(context, 'Make some stickers first');
-              final chosen = await showModalBottomSheet<Set<String>>(context: context, isScrollControlled: true, builder: (_) => _MultiPick(items: candidates));
+              final chosen = await showGlassSheet<Set<String>>(context: context, isScrollControlled: true, builder: (_) => _MultiPick(items: candidates));
               if (chosen == null || chosen.isEmpty) return;
               final err = await studio.run(() async {
                 for (final id in chosen) {
@@ -503,7 +504,7 @@ class PackScreen extends StatelessWidget {
                 StudioItemTile(
                   item: i,
                   selected: pack.iconItemId == i.id,
-                  onTap: () => showModalBottomSheet<void>(
+                  onTap: () => showGlassSheet<void>(
                     context: context,
                     builder: (ctx) => SafeArea(
                       child: Column(mainAxisSize: MainAxisSize.min, children: [

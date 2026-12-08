@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
 import '../../core/api_client.dart';
+import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 
@@ -20,7 +21,7 @@ const avatarCategories = <(String id, String label)>[
 
 /// Profile picture chooser: upload a photo (with crop), pick an illustrated avatar,
 /// or use the automatic initials avatar.
-Future<void> showAvatarPicker(BuildContext context) => showModalBottomSheet<void>(
+Future<void> showAvatarPicker(BuildContext context) => showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,

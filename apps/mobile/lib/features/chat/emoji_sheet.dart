@@ -4,12 +4,13 @@ import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:flutter/material.dart' as legacy show TabController;
 import 'package:material_ui/material_ui.dart';
 
+import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../studio/sticker_panel.dart';
 import 'chat_controller.dart';
 
 /// Emoji picker with categories, search and recents; tabs at the bottom switch to GIFs and stickers.
-Future<void> showEmojiSheet(BuildContext context, ChatController ctrl, TextEditingController input) => showModalBottomSheet<void>(
+Future<void> showEmojiSheet(BuildContext context, ChatController ctrl, TextEditingController input) => showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,

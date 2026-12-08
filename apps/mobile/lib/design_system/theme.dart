@@ -13,9 +13,8 @@ ThemeData buildTheme(Brightness brightness, {AccentOption? accent, AccentOption?
   // bubble colour looks the same in light and dark.
   final base = (brightness == Brightness.light ? PingoColors.light : PingoColors.dark)
       .copyWith(accent: a.tone(brightness), onAccent: a.onTone(brightness), bubbleOut: bb.light, onBubbleOut: Colors.white);
-  // Dark mode: true charcoal black, neutral (no colour tint), so the theme colour only appears
-  // on buttons, highlights and my bubbles.
-  final c = brightness == Brightness.dark ? base.copyWith(canvas: const Color(0xFF0E0E0F), surface: const Color(0xFF1B1B1D)) : base;
+  // Pearl glass: dark mode is a soft twilight blue (tokens), never black.
+  final c = base;
   final scheme = ColorScheme.fromSeed(
     seedColor: c.accent,
     brightness: brightness,

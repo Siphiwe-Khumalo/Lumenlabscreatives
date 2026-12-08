@@ -63,13 +63,12 @@ class AmbientBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return ValueListenableBuilder<bool>(
       valueListenable: GlassSurface.reduceTransparency,
       builder: (context, reduce, _) {
         if (reduce) return ColoredBox(color: c.canvas, child: child);
-        // Liquid glass keeps the same solid charcoal black as Standard; only the controls are glass.
-        return ColoredBox(color: dark ? const Color(0xFF0E0E0F) : const Color(0xFFF2F2F0), child: child ?? const SizedBox.expand());
+        // Pearl glass: soft pastel light behind everything (twilight blue in dark mode).
+        return Stack(fit: StackFit.expand, children: [const AmbientBackdrop(), ?child]);
       },
     );
   }

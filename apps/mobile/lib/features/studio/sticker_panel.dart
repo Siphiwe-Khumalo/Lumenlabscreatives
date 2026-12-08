@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/studio_models.dart';
+import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../chat/chat_controller.dart';
 import 'studio_screen.dart';
@@ -8,7 +9,7 @@ import 'studio_widgets.dart';
 
 /// Sticker & GIF picker in a chat: recent, favourites, each pack, all stickers, GIFs.
 /// Tap sends; long-press toggles favourite.
-Future<void> showStickerPanel(BuildContext context, ChatController ctrl) => showModalBottomSheet<void>(
+Future<void> showStickerPanel(BuildContext context, ChatController ctrl) => showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,

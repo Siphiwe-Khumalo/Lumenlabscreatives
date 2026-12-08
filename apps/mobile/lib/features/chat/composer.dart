@@ -127,7 +127,7 @@ class _ComposerState extends State<Composer> {
   }
 
   void _attachMenu() {
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (sheet) => SafeArea(

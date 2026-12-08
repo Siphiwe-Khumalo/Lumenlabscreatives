@@ -143,7 +143,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     HapticFeedback.selectionClick();
     final canReact = item.seq != null && !ctrl.conversation.isRequest && !ctrl.removed;
     final mine = item.senderId == ctrl.me;
-    final choice = await showModalBottomSheet<String>(
+    final choice = await showGlassSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (sheet) => SafeArea(
@@ -234,7 +234,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _info(ChatItem item) {
     final receipts = ctrl.receiptsFor(item);
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (_) => SafeArea(
@@ -263,7 +263,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   void _reactionDetails(Reaction r) {
-    showModalBottomSheet<void>(
+    showGlassSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (_) => SafeArea(
@@ -359,7 +359,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _forward(ChatItem item) async {
     final me = ctrl.me;
     final targets = _s.conversations.items.where((c) => c.canPost && !c.isRequest).toList();
-    final to = await showModalBottomSheet<Conversation>(
+    final to = await showGlassSheet<Conversation>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,

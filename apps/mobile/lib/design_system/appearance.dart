@@ -127,7 +127,7 @@ class AppearanceController extends ChangeNotifier {
 
   /// Look & feel: 'smooth' (frosted glass + fluid transitions), 'standard' (solid surfaces,
   /// platform transitions) or 'reduced' (solid, minimal motion).
-  String motion = 'standard';
+  String motion = 'smooth';
 
   /// Incoming-call ringtone: classic | rock | hiphop | ambient | silent.
   String ringtone = 'classic';
@@ -151,7 +151,7 @@ class AppearanceController extends ChangeNotifier {
   String chatWallpaper(String conversationId) => chats[conversationId]?.wallpaper ?? wallpaper;
 
   Future<void> load() async {
-    GlassSurface.reduceTransparency.value = motion != 'smooth'; // default is Standard (solid)
+    GlassSurface.reduceTransparency.value = motion != 'smooth'; // default is pearl glass
     try {
       final raw = await _store.read(key: _key);
       if (raw == null) return;
@@ -160,7 +160,9 @@ class AppearanceController extends ChangeNotifier {
       accent = (j['accent'] as String?) ?? accent;
       bubble = (j['bubble'] as String?) ?? bubble;
       wallpaper = (j['wallpaper'] as String?) ?? wallpaper;
-      motion = const {'smooth', 'standard', 'reduced'}.contains(j['motion']) ? j['motion'] as String : 'standard';
+      motion = const {'smooth', 'standard', 'reduced'}.contains(j['motion']) ? j['motion'] as String : 'smooth';
+      // 1.6.0 introduced pearl glass: everyone gets it once (they can switch back in Appearance).
+      if (j['look_v'] != 2 && motion == 'standard') motion = 'smooth';
       ringtone = const {'classic', 'rock', 'hiphop', 'ambient', 'silent'}.contains(j['ringtone']) ? j['ringtone'] as String : 'classic';
       GlassSurface.reduceTransparency.value = motion != 'smooth';
       chatTheme = j['chat_theme'] as String?;
@@ -190,6 +192,7 @@ class AppearanceController extends ChangeNotifier {
             'bubble': bubble,
             'wallpaper': wallpaper,
             'motion': motion,
+            'look_v': 2,
             'ringtone': ringtone,
             'chat_theme': ?chatTheme,
             'chats': {for (final e in chats.entries) e.key: e.value.toJson()},
@@ -291,7 +294,13 @@ class ChatWallpaper extends StatelessWidget {
             : ColoredBox(color: base),
       );
     }
-    if (!isPhotoWallpaper(id)) return CustomPaint(painter: WallpaperPainter(id, dark, base));
+    if (!isPhotoWallpaper(id)) {
+      // Pattern wallpapers sit on Pingo's soft pastel backdrop (pearl glass look).
+      if (const {'none', 'dots', 'grid', 'lines'}.contains(id) && !thumbnail) {
+        return Stack(fit: StackFit.expand, children: [const AmbientBackdrop(), CustomPaint(painter: WallpaperPainter(id, dark, Colors.transparent))]);
+      }
+      return CustomPaint(painter: WallpaperPainter(id, dark, base));
+    }
     final dpr = MediaQuery.devicePixelRatioOf(context);
     return Stack(fit: StackFit.expand, children: [
       Image.asset(photoWallpaperAsset(id),
@@ -398,11 +407,11 @@ class ChatThemePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final cs = t.colorScheme;
-    final canvas = t.brightness == Brightness.dark ? const Color(0xFF111214) : const Color(0xFFF4F4F2);
+    final canvas = t.brightness == Brightness.dark ? const Color(0xFF1C2240) : const Color(0xFFF3F5FA);
     final mine = preset?.bubble ?? cs.primary;
     final onMine = preset?.onBubble ?? cs.onPrimary;
     final bg = preset?.background(canvas, t.brightness) ?? canvas;
-    final inBubble = t.brightness == Brightness.dark ? const Color(0xFF25282C) : Colors.white;
+    final inBubble = t.brightness == Brightness.dark ? const Color(0xFF2E3760) : Colors.white;
     Widget bubble(String text, bool me) => Align(
           alignment: me ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(

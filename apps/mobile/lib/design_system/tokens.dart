@@ -25,9 +25,9 @@ class PingoColors extends ThemeExtension<PingoColors> {
   final Color accent, onAccent, bubbleOut, onBubbleOut, bubbleIn, danger, warning, success;
 
   static const light = PingoColors(
-    canvas: Color(0xFFF4F4F2),
+    canvas: Color(0xFFF3F5FA),
     surface: Color(0xFFFFFFFF),
-    glassFill: Color(0xB8FFFFFF),
+    glassFill: Color(0x9EFFFFFF),
     glassStroke: Color(0x1A000000),
     textPrimary: Color(0xFF1B1C1E),
     textSecondary: Color(0xFF5E6166),
@@ -42,17 +42,17 @@ class PingoColors extends ThemeExtension<PingoColors> {
   );
 
   static const dark = PingoColors(
-    canvas: Color(0xFF111214),
-    surface: Color(0xFF1B1D20),
-    glassFill: Color(0xB31B1D20),
+    canvas: Color(0xFF1C2240),
+    surface: Color(0xFF283055),
+    glassFill: Color(0x2EFFFFFF),
     glassStroke: Color(0x1FFFFFFF),
     textPrimary: Color(0xFFECEDEF),
-    textSecondary: Color(0xFFA2A6AD),
+    textSecondary: Color(0xFFB8BED6),
     accent: Color(0xFF9CC4E4),
     onAccent: Color(0xFF0B1E2C),
     bubbleOut: Color(0xFF2F6690),
     onBubbleOut: Color(0xFFFFFFFF),
-    bubbleIn: Color(0xFF25282C),
+    bubbleIn: Color(0xFF2E3760),
     danger: Color(0xFFFF8A80),
     warning: Color(0xFFF2C46D),
     success: Color(0xFF7FD69A),

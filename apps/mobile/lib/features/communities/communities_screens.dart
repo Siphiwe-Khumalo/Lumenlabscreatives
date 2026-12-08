@@ -522,7 +522,7 @@ class _CommunityMembersScreenState extends State<CommunityMembersScreen> {
         if (myRank >= 2) ('ban', 'Ban', Icons.block_rounded),
       ],
     ];
-    final pick = await showModalBottomSheet<String>(
+    final pick = await showGlassSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (sh) => SafeArea(

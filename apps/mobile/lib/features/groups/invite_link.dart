@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../app.dart';
 import '../../core/api_client.dart';
 import '../../core/models.dart';
+import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../home/navigation.dart';
 
@@ -14,7 +15,7 @@ final _codeRe = RegExp(r'(?:/g/|join=)?([A-Za-z0-9_-]{10,32})\s*$');
 String? parseInviteCode(String input) => _codeRe.firstMatch(input.trim())?.group(1);
 
 /// Admins: share, reset or turn off the group's invite link.
-Future<void> showInviteLinkSheet(BuildContext context, Conversation group) => showModalBottomSheet<void>(
+Future<void> showInviteLinkSheet(BuildContext context, Conversation group) => showGlassSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
