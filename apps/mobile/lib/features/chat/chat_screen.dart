@@ -21,6 +21,7 @@ import 'chat_search_screen.dart';
 import 'composer.dart';
 import '../updates/feature_gate.dart';
 import 'message_bubble.dart';
+import 'polls_events.dart';
 
 const quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
@@ -284,7 +285,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final rows = <Widget>[];
     for (var idx = ctrl.items.length - 1; idx >= 0; idx--) {
       final item = ctrl.items[idx];
-      final prev = idx > 0 ? ctrl.items[idx - 1] : null;
+      if (item.content.isBookkeeping) continue;
+      var pi = idx - 1;
+      while (pi >= 0 && ctrl.items[pi].content.isBookkeeping) {
+        pi--;
+      }
+      final prev = pi >= 0 ? ctrl.items[pi] : null;
       final key = item.seq != null ? _keys.putIfAbsent(item.seq!, GlobalKey.new) : null;
       if (item.isSystem) {
         rows.add(
@@ -304,6 +310,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               onForward: canSwipe && _canForward(item) ? () => _forward(item) : null,
               child: MessageBubble(
               onOpenViewOnce: () => openViewOnce(context, ctrl, item),
+              structuredBuilder: (it, fg) => it.content.type == 'poll' ? PollCard(ctrl: ctrl, item: it, foreground: fg, nameOf: _name) : EventCard(ctrl: ctrl, item: it, foreground: fg, nameOf: _name),
               item: item,
               mine: mine,
               me: me,

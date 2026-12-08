@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func TestWeakPasswordRejected(t *testing.T) {
@@ -155,5 +157,34 @@ func TestTwoFactorLogin(t *testing.T) {
 	}
 	if st, out = anon.do("POST", "/v1/sessions", map[string]any{"username": name, "password": "a good password", "otp": rc}); st != 401 {
 		t.Fatalf("recovery code reused: %d %v", st, out)
+	}
+}
+
+func TestPollAndEventMessages(t *testing.T) {
+	aName, bName := uniq("pl_"), uniq("pm_")
+	alice, _ := register(t, aName)
+	bob, _ := register(t, bName)
+	_, conv := alice.do("POST", "/v1/conversations", map[string]any{"kind": "direct", "username": bName})
+	id := conv["id"].(string)
+	_ = bob
+	send := func(c *client, payload string) (int, map[string]any) {
+		return c.do("POST", "/v1/conversations/"+id+"/messages", map[string]any{
+			"client_msg_id": uuid.Must(uuid.NewV7()).String(), "envelope": "plain-v0", "payload": []byte(payload),
+		})
+	}
+	if st, out := send(alice, `{"v":1,"type":"poll","q":"Lunch?","options":["Pizza","Burgers"],"multi":false}`); st != 201 && st != 200 {
+		t.Fatalf("poll: %d %v", st, out)
+	}
+	if st, _ := send(alice, `{"v":1,"type":"poll","q":"Only one option","options":["A"]}`); st != 422 {
+		t.Fatalf("one-option poll accepted: %d", st)
+	}
+	if st, _ := send(alice, `{"v":1,"type":"event","title":"Braai","at":"2026-12-20T16:00:00Z"}`); st != 201 && st != 200 {
+		t.Fatalf("event: %d", st)
+	}
+	if st, _ := send(alice, `{"v":1,"type":"event","title":""}`); st != 422 {
+		t.Fatalf("nameless event accepted: %d", st)
+	}
+	if st, _ := send(alice, `{"v":1,"type":"poll_vote","poll":1,"c":[0]}`); st != 201 && st != 200 {
+		t.Fatalf("vote: %d", st)
 	}
 }

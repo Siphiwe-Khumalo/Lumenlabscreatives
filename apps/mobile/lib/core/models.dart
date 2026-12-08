@@ -104,6 +104,19 @@ class MessageContent {
         forwarded = false;
   const MessageContent._(this.type, this.text, [this.system, this.statusRef, this.meta, this.forwarded = false]);
 
+  /// Polls, events and their replies. [data] is stored beside `v` and `type` in the payload.
+  const MessageContent.structured(this.type, Map<String, dynamic> data)
+      : text = null,
+        system = null,
+        statusRef = null,
+        meta = data,
+        forwarded = false;
+
+  static const structuredTypes = {'poll', 'poll_vote', 'event', 'event_rsvp'};
+
+  /// Votes and RSVPs are bookkeeping: never shown as chat rows.
+  bool get isBookkeeping => type == 'poll_vote' || type == 'event_rsvp';
+
   /// Copied from another chat (shown as "Forwarded").
   final bool forwarded;
 
@@ -124,7 +137,9 @@ class MessageContent {
   static const _known = {'text', 'image', 'file', 'voice', 'video'};
   static const _studio = {'sticker', 'gif', 'pack', 'creation'};
 
-  List<int> encode() => utf8.encode(jsonEncode({'v': 1, 'type': type, 'text': ?text, 'status': ?statusRef}));
+  List<int> encode() => structuredTypes.contains(type)
+      ? utf8.encode(jsonEncode({...?meta, 'v': 1, 'type': type}))
+      : utf8.encode(jsonEncode({'v': 1, 'type': type, 'text': ?text, 'status': ?statusRef}));
 
   static MessageContent decode(List<int> bytes) {
     if (bytes.isEmpty) return const MessageContent._('deleted', null);
@@ -135,6 +150,7 @@ class MessageContent {
       if (type == 'system') return MessageContent._('system', null, j);
       if (type == 'text' && j['text'] is! String) return const MessageContent._('unreadable', null);
       final fwd = j['fwd'] == true;
+      if (structuredTypes.contains(type)) return MessageContent._(type, null, null, null, j);
       if (_studio.contains(type)) return MessageContent._(type, j['text'] as String?, null, null, j, fwd);
       if (_known.contains(type)) {
         final ref = j['status'];
@@ -161,6 +177,10 @@ class MessageContent {
         'gif' => 'GIF',
         'pack' => '🗂 Sticker pack: ${text ?? ''}',
         'creation' => '🎨 ${text ?? 'Creation'}',
+        'poll' => '📊 ${meta?['q'] ?? 'Poll'}',
+        'event' => '📅 ${meta?['title'] ?? 'Event'}',
+        'poll_vote' => '📊 Vote',
+        'event_rsvp' => '📅 Reply',
         'deleted' => 'Message deleted',
         'system' => 'Group update',
         'unreadable' => 'Message could not be read',

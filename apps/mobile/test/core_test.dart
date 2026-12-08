@@ -16,7 +16,7 @@ void main() {
       expect(MessageContent.decode(c.encode()).text, 'Sawubona 👋');
     });
     test('unknown types and garbage degrade gracefully', () {
-      expect(MessageContent.decode(utf8.encode('{"v":1,"type":"poll"}')).preview, contains('Unsupported'));
+      expect(MessageContent.decode(utf8.encode('{"v":1,"type":"hologram"}')).preview, contains('Unsupported'));
       expect(MessageContent.decode([0xff, 0x00]).preview, 'Message could not be read');
     });
   });

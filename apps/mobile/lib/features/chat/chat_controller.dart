@@ -384,6 +384,33 @@ class ChatController extends ChangeNotifier {
     await _deliver(item);
   }
 
+  /// Sends a poll, event, vote or RSVP (see [MessageContent.structured]).
+  Future<void> sendStructured(String type, Map<String, dynamic> data) async {
+    final item = ChatItem(
+      clientMsgId: _uuid.v7(),
+      senderId: me,
+      content: MessageContent.structured(type, data),
+      createdAt: DateTime.now(),
+      state: DeliveryState.sending,
+    );
+    items.add(item);
+    _notify();
+    await _deliver(item);
+  }
+
+  /// Latest reply per person for a poll or event: account id -> data of their newest vote/RSVP.
+  /// Computed from the messages this device has loaded; later replies replace earlier ones.
+  Map<String, Map<String, dynamic>> repliesFor(String replyType, String key, int seq) {
+    final out = <String, Map<String, dynamic>>{};
+    for (final it in items) {
+      if (it.content.type != replyType || it.isDeleted) continue;
+      final d = it.content.meta;
+      if (d == null || d[key] != seq) continue;
+      out[it.senderId] = d;
+    }
+    return out;
+  }
+
   /// Sends a photo, document or voice note: upload first, then the message referencing it.
   Future<void> sendAttachment(String kind, Uint8List bytes, {String? filename, int? durationMs, String? caption, String quality = 'hd'}) async {
     final vo = (kind == 'image' || kind == 'video' || kind == 'voice') && _takeViewOnce();
