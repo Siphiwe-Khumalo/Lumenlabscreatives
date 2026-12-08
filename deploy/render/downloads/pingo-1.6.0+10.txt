@@ -1,0 +1,4 @@
+New in 1.6.0:
+• A fresh, brighter look: clear glass buttons and cards, frosted pop-up sheets.
+• Dark mode is now a soft twilight blue instead of black.
+• (You can switch back to solid surfaces in Profile → Appearance.)
