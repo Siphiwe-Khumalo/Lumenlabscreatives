@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/api_client.dart';
 import '../../core/attachment_cache.dart';
 import '../../core/models.dart';
+import '../../core/platform/video_source.dart';
 import '../../core/realtime_client.dart';
 
 enum DeliveryState { uploading, sending, failed, sent, delivered, read }
@@ -273,6 +274,15 @@ class ChatController extends ChangeNotifier {
         }
       } else if (initial || older || first == null || m.seq > first) {
         items.add(ChatItem.fromMessage(m));
+      }
+      // Keep received media on this device: the server erases it once everyone has it.
+      final att = m.attachment;
+      if (att != null && !att.expired && m.senderId != me && m.deletedAt == null) {
+        if (att.kind == 'video') {
+          unawaited(saveVideo(api, att.id));
+        } else {
+          unawaited(cache.save(att.id));
+        }
       }
     }
     items.sort((a, b) {

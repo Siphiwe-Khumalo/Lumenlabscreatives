@@ -24,3 +24,6 @@ class _BlobVideoController extends VideoPlayerController {
     web.URL.revokeObjectURL(_url);
   }
 }
+
+/// Web: no durable device storage; videos stream from the server.
+Future<void> saveVideo(ApiClient api, String attachmentId) async {}

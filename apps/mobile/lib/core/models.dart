@@ -185,6 +185,7 @@ class AttachmentInfo {
     this.quality = 'hd',
     this.hasOriginal = false,
     this.hasLow = false,
+    this.expired = false,
     this.originalSize,
     this.codec,
   });
@@ -194,6 +195,9 @@ class AttachmentInfo {
   final int sizeBytes;
   final int? width, height, durationMs, originalSize;
   final bool hasPreview, hasOriginal, hasLow;
+
+  /// Erased from the server by media retention; only devices that saved it still have it.
+  final bool expired;
 
   factory AttachmentInfo.fromJson(Map<String, dynamic> j) => AttachmentInfo(
         id: j['id'] as String,
@@ -208,6 +212,7 @@ class AttachmentInfo {
         quality: (j['quality'] as String?) ?? 'hd',
         hasOriginal: j['has_original'] == true,
         hasLow: j['has_low'] == true,
+        expired: j['expired'] == true,
         originalSize: (j['original_size_bytes'] as num?)?.toInt(),
         codec: j['codec'] as String?,
       );

@@ -32,7 +32,14 @@ class AttachmentImage extends StatelessWidget {
         if (snap.hasError) {
           return ColoredBox(
             color: c.surface,
-            child: Center(child: Icon(Icons.broken_image_outlined, color: c.textSecondary, semanticLabel: 'Image unavailable')),
+            child: Center(
+              child: a.expired
+                  ? Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Text('Media no longer available', textAlign: TextAlign.center, style: TextStyle(color: c.textSecondary, fontSize: 12)),
+                    )
+                  : Icon(Icons.broken_image_outlined, color: c.textSecondary, semanticLabel: 'Image unavailable'),
+            ),
           );
         }
         return ColoredBox(color: c.textSecondary.withValues(alpha: 0.08));
