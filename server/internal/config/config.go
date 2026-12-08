@@ -50,8 +50,10 @@ type Config struct {
 	S3Endpoint        string
 	S3Region          string
 	S3Bucket          string
-	S3AccessKey       string // secret
-	S3SecretKey       string // secret
+	S3AccessKey       string        // secret
+	S3SecretKey       string        // secret
+	MediaGrace        time.Duration // chat media erased this long after every member downloaded it (0 = keep)
+	MediaMaxAge       time.Duration // ...or at this age regardless
 }
 
 // Load reads configuration using getenv (os.Getenv in production; a map in tests).
@@ -108,11 +110,16 @@ func Load(getenv func(string) string) (Config, error) {
 		APKURL:          get("PINGO_ANDROID_APK_URL", ""),
 		APKSHA256:       get("PINGO_ANDROID_APK_SHA256", ""),
 		BlobStore:       get("PINGO_BLOB_STORE", "fs"),
+		MediaGrace:      durOrZero(get("PINGO_MEDIA_RETENTION_GRACE", "")),
+		MediaMaxAge:     durOrZero(get("PINGO_MEDIA_RETENTION_MAX", "720h")),
 		S3Endpoint:      get("PINGO_S3_ENDPOINT", ""),
 		S3Region:        get("PINGO_S3_REGION", ""),
 		S3Bucket:        get("PINGO_S3_BUCKET", ""),
 		S3AccessKey:     get("PINGO_S3_ACCESS_KEY", ""),
 		S3SecretKey:     get("PINGO_S3_SECRET_KEY", ""),
+	}
+	if c.MediaGrace == 0 && getenv("PINGO_MEDIA_RETENTION_GRACE") == "" && c.Env != "local" && c.Env != "test" {
+		c.MediaGrace = 48 * time.Hour // production default: phones keep media, the server doesn't
 	}
 	if c.HTTPAddr == "" { // Render and similar hosts provide PORT
 		if p := get("PORT", ""); p != "" {
@@ -198,4 +205,15 @@ func Load(getenv func(string) string) (Config, error) {
 		errs = append(errs, errors.New("PINGO_ADMIN_TOKEN: must be at least 32 characters"))
 	}
 	return c, errors.Join(errs...)
+}
+
+func durOrZero(s string) time.Duration {
+	if s == "" || s == "0" || s == "off" {
+		return 0
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d < 0 {
+		return 0
+	}
+	return d
 }

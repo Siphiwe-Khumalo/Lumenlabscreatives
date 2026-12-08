@@ -75,6 +75,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	}
 	sts := stories.NewService(pool, convs, convs, ids, hub)
 	convs.SetStatusAccess(sts)
+	convs.SetRetention(conversations.Retention{Grace: cfg.MediaGrace, Max: cfg.MediaMaxAge})
 	comms := communities.NewService(pool, convs, ids, hub)
 	convs.SetCommunityAccess(comms)
 	convs.SetProfileAccess(ids)
@@ -153,6 +154,9 @@ func (a *App) RunMaintenance(ctx context.Context) {
 			a.Calls.Sweep(ctx)
 			if n, err := a.Identity.PurgeUnverified(ctx); err == nil && n > 0 {
 				a.logger.Info("maintenance: removed unverified registrations", "count", n)
+			}
+			if _, err := a.Convs.PurgeDeliveredMedia(ctx); err != nil {
+				a.logger.Warn("maintenance: media retention failed", "err", err)
 			}
 			if n, err := a.Convs.CleanupOrphans(ctx); err != nil {
 				a.logger.Error("maintenance: cleanup attachments", "err", err)

@@ -530,6 +530,9 @@ func (s *Service) OpenAttachment(ctx context.Context, p auth.Principal, id uuid.
 			return d, errAttachmentNotFound
 		}
 	}
+	if purpose == "message" && v != VariantPreview && !isUploader {
+		s.recordDownload(ctx, id, p.AccountID)
+	}
 	key := storageKey
 	d.Mime, d.Kind = mime, kind
 	if filename != nil {

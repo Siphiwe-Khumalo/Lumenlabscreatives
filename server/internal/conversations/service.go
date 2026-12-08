@@ -45,6 +45,7 @@ type Service struct {
 	communityAccess CommunityAccess   // community images (communities module)
 	profileAccess   ProfileAccess     // profile photos (identity module)
 	studioAccess    StudioAccess      // Studio stickers, GIFs and wallpapers (studio module)
+	retention       Retention         // chat media retention (zero = keep forever)
 	bg              sync.WaitGroup    // background renditions (waited for in tests)
 	pool            *pgxpool.Pool
 	users           UserLookup
@@ -105,7 +106,9 @@ type AttachmentInfo struct {
 	OriginalMime string `json:"original_mime,omitempty"`
 	OriginalSize *int64 `json:"original_size_bytes,omitempty"`
 	HasLow       bool   `json:"has_low,omitempty"` // ≤ 480p rendition for slow networks (video)
-	Codec        string `json:"codec,omitempty"`
+	// Expired: removed from the server by media retention; only devices that saved it have it.
+	Expired bool   `json:"expired,omitempty"`
+	Codec   string `json:"codec,omitempty"`
 }
 
 // ReplyRef is the quoted original of a reply.
@@ -213,7 +216,7 @@ const msgCols = `m.conversation_id, m.seq, m.rev, m.client_msg_id, m.sender_acco
 	m.edited_at, m.deleted_at, m.deleted_by, m.reply_to_seq,
 	(r.seq IS NOT NULL), r.sender_account_id, r.payload, (r.deleted_at IS NOT NULL), ra.kind,
 	a.id, a.kind, a.mime, a.filename, a.size_bytes, a.width, a.height, a.duration_ms, (a.preview_key IS NOT NULL),
-	a.quality, a.original_mime, COALESCE(a.original_size, a.size_bytes), (a.low_key IS NOT NULL), a.codec`
+	a.quality, a.original_mime, COALESCE(a.original_size, a.size_bytes), (a.low_key IS NOT NULL), a.codec, (a.expired_at IS NOT NULL)`
 
 // msgFrom joins the viewer's membership ($1 = viewer account id) so history before the
 // viewer joined is never returned, including inside reply previews. Callers must check
@@ -256,10 +259,11 @@ func scanMessage(row pgx.CollectableRow) (Message, error) {
 	var aPreview, aLow bool
 	var aQuality, aOrigMime, aCodec *string
 	var aOrigSize *int64
+	var aExpired *bool
 	err := row.Scan(&m.ConversationID, &m.Seq, &m.Rev, &m.ClientMsgID, &sender, &m.Type, &m.Envelope, &m.Payload, &m.CreatedAt,
 		&m.EditedAt, &m.DeletedAt, &deletedBy, &replySeq, &rFound, &rSender, &rPayload, &rDeleted, &raKind,
 		&aID, &aKind, &aMime, &aFilename, &aSize, &aW, &aH, &aDur, &aPreview,
-		&aQuality, &aOrigMime, &aOrigSize, &aLow, &aCodec)
+		&aQuality, &aOrigMime, &aOrigSize, &aLow, &aCodec, &aExpired)
 	if err != nil {
 		return m, err
 	}
@@ -288,6 +292,7 @@ func scanMessage(row pgx.CollectableRow) (Message, error) {
 			m.Attachment.Filename = *aFilename
 		}
 		fillQuality(m.Attachment, aQuality, aOrigMime, aOrigSize, aLow, aCodec)
+		m.Attachment.Expired = aExpired != nil && *aExpired
 	}
 	m.Reactions = []Reaction{}
 	return m, nil
