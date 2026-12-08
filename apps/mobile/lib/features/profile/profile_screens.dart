@@ -108,50 +108,116 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _busy = false;
   String? _error;
 
-  Future<void> _message() async {
-    setState(() => _busy = true);
+  Future<Conversation?> _direct() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     final s = AppScope.of(context);
     try {
       final conv = await s.api.openDirect(widget.user.username);
       s.conversations.upsert(conv);
-      if (!mounted) return;
-      openChat(context, conv);
+      return conv;
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
+      return null;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _message() async {
+    final conv = await _direct();
+    if (conv != null && mounted) openChat(context, conv);
+  }
+
+  Future<void> _call({required bool video}) async {
+    final conv = await _direct();
+    if (conv == null || !mounted) return;
+    final s = AppScope.of(context);
+    openChat(context, conv);
+    s.calls.start(conv.id, widget.user.displayName, video: video);
+  }
+
+  Widget _action(BuildContext context, {required Key key, required IconData icon, required String label, required VoidCallback onTap}) {
+    final c = context.colors;
+    return Expanded(
+      child: Column(children: [
+        FloatingGlass(
+          key: key,
+          borderRadius: BorderRadius.circular(30),
+          fill: c.surface,
+          onTap: _busy ? null : onTap,
+          child: SizedBox(width: 60, height: 60, child: Icon(icon, color: c.textPrimary)),
+        ),
+        const SizedBox(height: 6),
+        Text(label, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.textSecondary)),
+      ]),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final u = widget.user;
     final tt = Theme.of(context).textTheme;
+    final c = context.colors;
+    final top = MediaQuery.paddingOf(context).top;
     return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: GlassAppBar(title: Text('@${u.username}')),
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
+          constraints: const BoxConstraints(maxWidth: 520),
           child: ListView(
-            padding: EdgeInsets.fromLTRB(Space.xxl, MediaQuery.paddingOf(context).top + 60 + Space.xxxl, Space.xxl, Space.xxl),
+            padding: const EdgeInsets.only(bottom: Space.xxxl),
             children: [
-              Center(child: Avatar(name: u.displayName, seed: u.id, size: 96, image: u.avatar)),
-              const SizedBox(height: Space.l),
-              Text(u.displayName, style: tt.headlineSmall, textAlign: TextAlign.center),
-              Text('@${u.username}', style: tt.bodyMedium?.copyWith(color: context.colors.textSecondary), textAlign: TextAlign.center),
-              if (u.bio.isNotEmpty) ...[
-                const SizedBox(height: Space.l),
-                Text(u.bio, style: tt.bodyLarge, textAlign: TextAlign.center),
-              ],
-              const SizedBox(height: Space.xxl),
-              if (_error != null) NoticeBanner(icon: Icons.error_outline, text: _error!, color: context.colors.danger),
-              FilledButton.icon(
-                key: const Key('profile.message'),
-                onPressed: _busy ? null : _message,
-                icon: const Icon(Icons.chat_bubble_outline),
-                label: const Text('Message'),
+              SizedBox(
+                height: 132 + top + 52,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    height: 132 + top,
+                    child: DecoratedBox(decoration: BoxDecoration(color: c.surface, borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)))),
+                  ),
+                  Positioned(
+                    top: top + 4,
+                    left: Space.s,
+                    child: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).maybePop(), icon: Icon(Icons.arrow_back_rounded, color: c.textPrimary)),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(color: c.canvas, shape: BoxShape.circle),
+                        child: Avatar(name: u.displayName, seed: u.id, size: 104, image: u.avatar),
+                      ),
+                    ),
+                  ),
+                ]),
               ),
+              const SizedBox(height: Space.m),
+              Text(u.displayName, style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5), textAlign: TextAlign.center),
+              const SizedBox(height: 2),
+              Text('@${u.username}', style: tt.bodyMedium?.copyWith(color: c.textSecondary), textAlign: TextAlign.center),
+              if (u.bio.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.xxxl, Space.m, Space.xxxl, 0),
+                  child: Text(u.bio, style: tt.bodyMedium, textAlign: TextAlign.center),
+                ),
+              const SizedBox(height: Space.xxl),
+              if (_error != null) NoticeBanner(icon: Icons.error_outline, text: _error!, color: c.danger),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.xl),
+                child: Row(children: [
+                  _action(context, key: const Key('profile.message'), icon: Icons.chat_bubble_outline_rounded, label: 'Message', onTap: _message),
+                  _action(context, key: const Key('profile.voice'), icon: Icons.call_outlined, label: 'Voice', onTap: () => _call(video: false)),
+                  _action(context, key: const Key('profile.video'), icon: Icons.videocam_outlined, label: 'Video', onTap: () => _call(video: true)),
+                ]),
+              ),
+              if (_busy) const Padding(padding: EdgeInsets.only(top: Space.xl), child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)))),
             ],
           ),
         ),

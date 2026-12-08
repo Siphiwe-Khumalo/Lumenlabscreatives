@@ -220,44 +220,70 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 Positioned(
                   right: 0,
                   bottom: 0,
-                  child: IconButton.filledTonal(tooltip: 'Change group photo', icon: const Icon(Icons.photo_camera_outlined, size: 18), onPressed: _busy ? null : _photo),
+                  child: Tooltip(message: 'Change group photo', child: FloatingGlass(borderRadius: BorderRadius.circular(18), fill: c.surface, onTap: _busy ? null : _photo, child: SizedBox(width: 36, height: 36, child: Icon(Icons.photo_camera_outlined, size: 18, color: c.textPrimary)))),
                 ),
             ]),
           ),
           const SizedBox(height: Space.m),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             Flexible(child: Text(_c.displayTitle(me), style: tt.headlineSmall, textAlign: TextAlign.center)),
-            if (admin) IconButton(tooltip: 'Rename group', icon: const Icon(Icons.edit_outlined, size: 20), onPressed: _busy ? null : _rename),
+            if (admin) Padding(padding: const EdgeInsets.only(left: Space.s), child: Tooltip(message: 'Rename group', child: FloatingGlass(borderRadius: BorderRadius.circular(18), fill: c.surface, onTap: _busy ? null : _rename, child: SizedBox(width: 36, height: 36, child: Icon(Icons.edit_outlined, size: 18, color: c.textPrimary))))),
           ]),
           Text('${members.where((m) => m.state == 'active').length} members', style: tt.bodyMedium?.copyWith(color: c.textSecondary), textAlign: TextAlign.center),
           const SizedBox(height: Space.l),
           if (admin)
-            ListTile(
-              key: const Key('group.add'),
-              leading: CircleAvatar(backgroundColor: c.accent.withValues(alpha: 0.14), child: Icon(Icons.person_add_alt_1_outlined, color: c.accent)),
-              title: const Text('Add people'),
-              onTap: _busy ? null : _addPeople,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
+              child: Center(
+                child: FloatingGlass(
+                  key: const Key('group.add'),
+                  borderRadius: BorderRadius.circular(26),
+                  fill: c.surface,
+                  onTap: _busy ? null : _addPeople,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Space.xl, vertical: 12),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.person_add_alt_1_outlined, size: 18, color: c.textPrimary),
+                      const SizedBox(width: Space.s),
+                      Text('Add people', style: tt.labelLarge?.copyWith(fontWeight: FontWeight.w700, color: c.textPrimary, fontSize: 14)),
+                    ]),
+                  ),
+                ),
+              ),
             ),
-          for (final m in members)
-            ListTile(
-              leading: Avatar(name: m.displayName, seed: m.accountId, size: 40, image: m.avatar),
-              title: Text(m.accountId == me ? '${m.displayName} (you)' : m.displayName),
-              subtitle: Text('@${m.username}${m.state == 'requested' ? ' · Invited' : ''}'),
-              trailing: m.role == 'member'
-                  ? null
-                  : Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(color: c.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(Radii.chip)),
-                      child: Text(m.role == 'owner' ? 'Owner' : 'Admin', style: tt.labelMedium?.copyWith(color: c.accent)),
-                    ),
-              onTap: admin ? () => _member(m) : null,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
+            child: GlassCard(
+              child: Column(children: [
+                for (var i = 0; i < members.length; i++) ...[
+                  if (i > 0) Divider(height: 1, thickness: 1, indent: 68, color: c.glassStroke),
+                  ListTile(
+                    leading: Avatar(name: members[i].displayName, seed: members[i].accountId, size: 40, image: members[i].avatar),
+                    title: Text(members[i].accountId == me ? '${members[i].displayName} (you)' : members[i].displayName),
+                    subtitle: Text('@${members[i].username}${members[i].state == 'requested' ? ' · Invited' : ''}'),
+                    trailing: members[i].role == 'member'
+                        ? null
+                        : Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                            decoration: BoxDecoration(color: c.accent.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(Radii.pill)),
+                            child: Text(members[i].role == 'owner' ? 'Owner' : 'Admin', style: tt.labelMedium?.copyWith(color: c.accent)),
+                          ),
+                    onTap: admin ? () => _member(members[i]) : null,
+                  ),
+                ],
+              ]),
             ),
-          const SizedBox(height: Space.l),
+          ),
           if (_c.myState == 'active')
-            ListTile(
-              leading: Icon(Icons.logout, color: c.danger),
-              title: Text('Leave group', style: TextStyle(color: c.danger)),
-              onTap: _leave,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.l),
+              child: GlassCard(
+                child: ListTile(
+                  leading: Icon(Icons.logout, color: c.danger),
+                  title: Text('Leave group', style: TextStyle(color: c.danger)),
+                  onTap: _leave,
+                ),
+              ),
             ),
         ],
       ),
