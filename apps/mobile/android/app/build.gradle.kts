@@ -49,6 +49,13 @@ android {
         }
     }
 
+    // Store native libraries compressed inside the APK (much smaller download).
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             // Without key.properties the build falls back to the debug key (local testing only —

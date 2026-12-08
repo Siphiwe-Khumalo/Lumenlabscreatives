@@ -36,5 +36,3 @@ services:
         value: ""
       - key: PINGO_STUN_URLS           # public STUN for calls (no TURN on Render; see guide)
         value: stun:stun.l.google.com:19302
-      - key: PINGO_ANDROID_APK_URL     # e.g. your GitHub release asset URL
-        sync: false
