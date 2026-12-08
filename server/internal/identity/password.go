@@ -39,6 +39,9 @@ func ValidatePassword(pw string) error {
 	if n < minPasswordLen || len(pw) > maxPasswordLen {
 		return &apperr.Error{Status: 422, Code: "invalid_password", Detail: "Passwords must be 8–256 characters."}
 	}
+	if isCommonPassword(pw) {
+		return &apperr.Error{Status: 422, Code: "weak_password", Detail: "That password is too common. Choose something harder to guess."}
+	}
 	return nil
 }
 

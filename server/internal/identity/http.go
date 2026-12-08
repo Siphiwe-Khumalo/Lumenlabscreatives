@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"github.com/google/uuid"
 	"net/http"
 	"strconv"
 
@@ -102,6 +103,48 @@ func (s *Service) Routes(mux *http.ServeMux, trustProxy, rateLimits bool) {
 			httpx.JSON(w, st, body)
 		}))
 	}
+	mux.HandleFunc("GET /v1/me/devices", authed(func(r *http.Request, p auth.Principal) (int, any, error) {
+		d, err := s.Devices(r.Context(), p)
+		return 200, map[string]any{"devices": d}, err
+	}))
+	mux.HandleFunc("DELETE /v1/me/devices/{id}", authed(func(r *http.Request, p auth.Principal) (int, any, error) {
+		id, err := uuid.Parse(r.PathValue("id"))
+		if err != nil {
+			return 0, nil, apperr.BadRequest("Invalid device id.")
+		}
+		return 204, nil, s.RevokeDevice(r.Context(), p, id)
+	}))
+	mux.HandleFunc("POST /v1/me/sessions/revoke-others", authed(func(r *http.Request, p auth.Principal) (int, any, error) {
+		return 204, nil, s.RevokeOtherSessions(r.Context(), p)
+	}))
+	mux.HandleFunc("GET /v1/me/2fa", authed(func(r *http.Request, p auth.Principal) (int, any, error) {
+		on, err := s.TwoFactorEnabled(r.Context(), p.AccountID)
+		return 200, map[string]any{"enabled": on}, err
+	}))
+	mux.HandleFunc("POST /v1/me/2fa/setup", authed(func(r *http.Request, p auth.Principal) (int, any, error) {
+		out, err := s.BeginTwoFactor(r.Context(), p)
+		return 200, out, err
+	}))
+	mux.HandleFunc("POST /v1/me/2fa/enable", authed(func(r *http.Request, p auth.Principal) (int, any, error) {
+		var in struct {
+			Code string `json:"code"`
+		}
+		if err := httpx.Decode(nil, r, &in); err != nil {
+			return 0, nil, err
+		}
+		codes, err := s.ConfirmTwoFactor(r.Context(), p, in.Code)
+		return 200, map[string]any{"recovery_codes": codes}, err
+	}))
+	mux.HandleFunc("POST /v1/me/2fa/disable", authed(func(r *http.Request, p auth.Principal) (int, any, error) {
+		var in struct {
+			Password string `json:"password"`
+			Code     string `json:"code"`
+		}
+		if err := httpx.Decode(nil, r, &in); err != nil {
+			return 0, nil, err
+		}
+		return 204, nil, s.DisableTwoFactor(r.Context(), p, in.Password, in.Code)
+	}))
 	mux.HandleFunc("POST /v1/me/password", authed(func(r *http.Request, p auth.Principal) (int, any, error) {
 		var in struct {
 			Current string `json:"current_password"`
@@ -135,12 +178,13 @@ func (s *Service) Routes(mux *http.ServeMux, trustProxy, rateLimits bool) {
 			Username string `json:"username"`
 			Password string `json:"password"`
 			Platform string `json:"platform"`
+			OTP      string `json:"otp"`
 		}
 		if err := httpx.Decode(w, r, &in); err != nil {
 			httpx.Error(w, r, err)
 			return
 		}
-		t, err := s.Login(r.Context(), in.Username, in.Password, in.Platform)
+		t, err := s.Login(r.Context(), in.Username, in.Password, in.Platform, in.OTP)
 		if err != nil {
 			httpx.Error(w, r, err)
 			return
