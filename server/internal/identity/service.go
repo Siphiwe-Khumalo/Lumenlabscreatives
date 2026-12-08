@@ -209,7 +209,7 @@ var errRefreshNotFound = errors.New("refresh token not found")
 var errBadCredentials = &apperr.Error{Status: 401, Code: "invalid_credentials", Detail: "Username, email or password is incorrect"}
 
 // Login verifies a password (identifier = username or email) and creates a device session.
-func (s *Service) Login(ctx context.Context, username, password, platform string) (Tokens, error) {
+func (s *Service) Login(ctx context.Context, username, password, platform, otp string) (Tokens, error) {
 	var accountID uuid.UUID
 	var phc, verification string
 	var err error
@@ -232,6 +232,12 @@ func (s *Service) Login(ctx context.Context, username, password, platform string
 	if err != nil {
 		return Tokens{}, err
 	}
+	if locked, lerr := s.loginLocked(ctx, accountID); lerr != nil {
+		return Tokens{}, lerr
+	} else if locked {
+		_, _ = s.hasher.Verify(password, s.dummyHash) // same cost as a real attempt
+		return Tokens{}, apperr.RateLimited()
+	}
 	ok, err := s.hasher.Verify(password, phc)
 	if err != nil {
 		return Tokens{}, err
@@ -242,6 +248,21 @@ func (s *Service) Login(ctx context.Context, username, password, platform string
 	}
 	if verification == "pending" {
 		return Tokens{}, &apperr.Error{Status: 403, Code: "email_unverified", Detail: "Verify your email to finish creating your account"}
+	}
+	if on, terr := s.TwoFactorEnabled(ctx, accountID); terr != nil {
+		return Tokens{}, terr
+	} else if on {
+		if strings.TrimSpace(otp) == "" {
+			return Tokens{}, errOTPRequired // password was right; ask for the code (not counted as a failure)
+		}
+		good, cerr := s.checkSecondFactor(ctx, accountID, otp)
+		if cerr != nil {
+			return Tokens{}, cerr
+		}
+		if !good {
+			s.event(ctx, s.pool, accountID, "login_failed", normPlatform(platform))
+			return Tokens{}, errOTPInvalid
+		}
 	}
 	s.event(ctx, s.pool, accountID, "login", normPlatform(platform))
 	var out Tokens

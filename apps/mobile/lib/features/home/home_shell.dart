@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,7 +13,7 @@ import '../chat/chat_screen.dart';
 import '../groups/invite_link.dart';
 import '../conversations/conversations_screen.dart';
 import '../communities/communities_screens.dart';
-import '../profile/profile_screens.dart';
+import '../profile/my_profile.dart';
 import '../updates/feature_gate.dart';
 import '../status/status_widgets.dart';
 
@@ -28,6 +30,7 @@ class _HomeShellState extends State<HomeShell> {
   late AppServices _s;
   bool _init = false;
   int _tab = 0;
+  final _pages = PageController();
 
   @override
   void didChangeDependencies() {
@@ -57,20 +60,50 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _s.conversations.removeListener(_syncSelection);
+    _pages.dispose();
     super.dispose();
   }
 
-  Widget _tabBody(bool wide) => IndexedStack(index: _tab, children: [
+  List<Widget> _tabs(bool wide) => [
         ConversationsScreen(embedded: wide),
         const _StatusPage(),
         const FeatureGate('communities', otherwise: FeatureUnavailable(name: 'Communities'), child: CommunitiesTab()),
         const MyProfileScreen(),
-      ]);
+      ];
+
+  /// Phones: the sections sit side by side and can be swiped between (the pill nav stays for
+  /// tapping). Wide screens keep a plain stack, since the right pane is the conversation.
+  Widget _tabBody(bool wide) {
+    if (wide) return IndexedStack(index: _tab, children: _tabs(true));
+    // Mouse and trackpad drags swipe too (touch does by default), so desktop browsers narrower
+    // than the two-pane breakpoint behave like a phone.
+    return ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(dragDevices: {PointerDeviceKind.touch, PointerDeviceKind.mouse, PointerDeviceKind.trackpad, PointerDeviceKind.stylus}),
+      child: PageView(
+      controller: _pages,
+      onPageChanged: (i) {
+        if (i != _tab) HapticFeedback.selectionClick();
+        setState(() => _tab = i);
+      },
+      children: [for (final t in _tabs(false)) _KeepAlive(child: t)],
+    ));
+  }
+
+  void _goTo(int i) {
+    setState(() => _tab = i);
+    if (!_pages.hasClients) return;
+    final reduced = AppScope.of(context).appearance.motion == 'reduced' || MediaQuery.disableAnimationsOf(context);
+    if (reduced) {
+      _pages.jumpToPage(i);
+    } else {
+      _pages.animateToPage(i, duration: Motion.slow, curve: Curves.easeOutCubic);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final wide = isWide(context);
-    final nav = PillNav(index: _tab, onChanged: (i) => setState(() => _tab = i));
+    final nav = PillNav(index: _tab, onChanged: _goTo);
     if (!wide) {
       return Scaffold(
         extendBody: true,
@@ -104,6 +137,26 @@ class _HomeShellState extends State<HomeShell> {
         ),
       ]),
     );
+  }
+}
+
+class _KeepAlive extends StatefulWidget {
+  const _KeepAlive({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeepAlive> createState() => _KeepAliveState();
+}
+
+class _KeepAliveState extends State<_KeepAlive> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
 
@@ -152,9 +205,9 @@ class PillNav extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.m),
         child: DecoratedBox(
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(34), boxShadow: Brand.shadow(context)),
-          child: GlassSurface(
+          child: FloatingGlass(
           borderRadius: BorderRadius.circular(34),
-          border: Border.all(color: c.glassStroke),
+          fill: c.glassFill,
           child: Container(
           height: 66,
           padding: const EdgeInsets.all(7),

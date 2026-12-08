@@ -557,9 +557,12 @@ type SendInput struct {
 
 // plainContent is the plain-v0 content schema (see apps/mobile/lib/core/models.dart).
 type plainContent struct {
-	V    int     `json:"v"`
-	Type string  `json:"type"`
-	Text *string `json:"text"`
+	V       int      `json:"v"`
+	Type    string   `json:"type"`
+	Text    *string  `json:"text"`
+	Q       string   `json:"q"`       // poll question
+	Options []string `json:"options"` // poll options
+	Title   string   `json:"title"`   // event name
 }
 
 // parsePlain validates a plain-v0 payload and returns its type and searchable text.
@@ -587,6 +590,24 @@ func parsePlain(payload []byte) (typ, text string, err error) {
 		if strings.TrimSpace(text) == "" || utf8.RuneCountInString(text) > 64 {
 			return "", "", apperr.Invalid("invalid_payload", "Shared item needs a name")
 		}
+	case "poll": // a question with 2-8 options; votes are separate poll_vote messages
+		q := strings.TrimSpace(c.Q)
+		if q == "" || utf8.RuneCountInString(q) > 120 || len(c.Options) < 2 || len(c.Options) > 8 {
+			return "", "", apperr.Invalid("invalid_payload", "A poll needs a question and 2 to 8 options")
+		}
+		for _, o := range c.Options {
+			if strings.TrimSpace(o) == "" || utf8.RuneCountInString(o) > 60 {
+				return "", "", apperr.Invalid("invalid_payload", "Poll options must be 1 to 60 characters")
+			}
+		}
+		text = q
+	case "event":
+		t := strings.TrimSpace(c.Title)
+		if t == "" || utf8.RuneCountInString(t) > 80 {
+			return "", "", apperr.Invalid("invalid_payload", "An event needs a name of up to 80 characters")
+		}
+		text = t
+	case "poll_vote", "event_rsvp": // small follow-ups that point at a poll or event message
 	default:
 		return "", "", apperr.Invalid("unsupported_content", "Unsupported message type")
 	}
@@ -629,7 +650,7 @@ func (s *Service) Send(ctx context.Context, p auth.Principal, convID uuid.UUID, 
 	if in.ViewOnce && in.ReplyToSeq != nil {
 		return Message{}, false, apperr.Invalid("view_once_unsupported", "View-once messages can't be replies")
 	}
-	if (typ == "text" || typ == "pack" || typ == "creation") != (in.AttachmentID == nil) {
+	if (typ == "text" || typ == "pack" || typ == "creation" || typ == "poll" || typ == "event" || typ == "poll_vote" || typ == "event_rsvp") != (in.AttachmentID == nil) {
 		return Message{}, false, apperr.Invalid("attachment_mismatch", "Attachment messages need exactly one attachment; text messages none")
 	}
 

@@ -133,14 +133,18 @@ class _CommunitiesTabState extends State<CommunitiesTab> {
               padding: const EdgeInsets.fromLTRB(Space.xl, Space.l, Space.m, Space.s),
               child: Row(children: [
                 Expanded(child: Text('Communities', style: TextStyle(color: c.textPrimary, fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -1))),
-                IconButton.filled(
-                  key: const Key('communities.create'),
-                  tooltip: 'Create community',
-                  onPressed: () => openPage<Community>(context, (_) => const CreateCommunityScreen()).then((cm) {
-                    _load();
-                    if (cm != null && context.mounted) _open(cm);
-                  }),
-                  icon: const Icon(Icons.add_rounded),
+                Tooltip(
+                  message: 'Create community',
+                  child: FloatingGlass(
+                    key: const Key('communities.create'),
+                    borderRadius: BorderRadius.circular(23),
+                    fill: c.surface,
+                    onTap: () => openPage<Community>(context, (_) => const CreateCommunityScreen()).then((cm) {
+                      _load();
+                      if (cm != null && context.mounted) _open(cm);
+                    }),
+                    child: SizedBox(width: 46, height: 46, child: Icon(Icons.add_rounded, color: c.textPrimary)),
+                  ),
                 ),
               ]),
             ),

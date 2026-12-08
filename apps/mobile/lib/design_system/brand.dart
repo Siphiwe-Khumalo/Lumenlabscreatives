@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'glass.dart';
 import 'tokens.dart';
 
 /// The Pingo mark: a speech bubble with a "ping" dot on a teal gradient tile.
@@ -55,12 +56,23 @@ class PingoWordmark extends StatelessWidget {
 /// The neutral canvas behind every route (scaffolds are transparent). Deliberately plain:
 /// depth comes from layered surfaces, soft shadows and selective glass, not colour washes.
 class AmbientBackground extends StatelessWidget {
-  const AmbientBackground({super.key, required this.child});
+  const AmbientBackground({super.key, this.child});
 
-  final Widget child;
+  final Widget? child;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(color: context.colors.canvas, child: child);
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ValueListenableBuilder<bool>(
+      valueListenable: GlassSurface.reduceTransparency,
+      builder: (context, reduce, _) {
+        if (reduce) return ColoredBox(color: c.canvas, child: child);
+        // Liquid glass keeps the same solid charcoal black as Standard; only the controls are glass.
+        return ColoredBox(color: dark ? const Color(0xFF0E0E0F) : const Color(0xFFF2F2F0), child: child ?? const SizedBox.expand());
+      },
+    );
+  }
 }
 
 /// Page transitions that give every route its own ambient backdrop (scaffolds are transparent).

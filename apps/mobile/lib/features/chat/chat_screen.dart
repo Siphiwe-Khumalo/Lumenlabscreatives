@@ -21,6 +21,7 @@ import 'chat_search_screen.dart';
 import 'composer.dart';
 import '../updates/feature_gate.dart';
 import 'message_bubble.dart';
+import 'polls_events.dart';
 
 const quickReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
@@ -284,7 +285,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final rows = <Widget>[];
     for (var idx = ctrl.items.length - 1; idx >= 0; idx--) {
       final item = ctrl.items[idx];
-      final prev = idx > 0 ? ctrl.items[idx - 1] : null;
+      if (item.content.isBookkeeping) continue;
+      var pi = idx - 1;
+      while (pi >= 0 && ctrl.items[pi].content.isBookkeeping) {
+        pi--;
+      }
+      final prev = pi >= 0 ? ctrl.items[pi] : null;
       final key = item.seq != null ? _keys.putIfAbsent(item.seq!, GlobalKey.new) : null;
       if (item.isSystem) {
         rows.add(
@@ -304,6 +310,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               onForward: canSwipe && _canForward(item) ? () => _forward(item) : null,
               child: MessageBubble(
               onOpenViewOnce: () => openViewOnce(context, ctrl, item),
+              structuredBuilder: (it, fg) => it.content.type == 'poll' ? PollCard(ctrl: ctrl, item: it, foreground: fg, nameOf: _name) : EventCard(ctrl: ctrl, item: it, foreground: fg, nameOf: _name),
               item: item,
               mine: mine,
               me: me,
@@ -369,6 +376,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return x.year == y.year && x.month == y.month && x.day == y.day;
   }
 
+  /// A round glass icon button for the conversation header (solid in Standard).
+  Widget _glassBtn(PingoColors c, String tooltip, IconData icon, VoidCallback onTap, {Key? key}) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: Tooltip(
+          message: tooltip,
+          child: Semantics(
+            button: true,
+            label: tooltip,
+            excludeSemantics: true,
+            child: FloatingGlass(
+              key: key,
+              borderRadius: BorderRadius.circular(19),
+              fill: c.textPrimary.withValues(alpha: 0.06),
+              onTap: onTap,
+              child: SizedBox(width: 38, height: 38, child: Icon(icon, color: c.textPrimary, size: 20)),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     // Per-conversation colours: the chat's own accent/bubble colour if the user picked one.
@@ -413,12 +440,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               child: Row(
                 children: [
                   if (canPop)
-                    IconButton(
-                      tooltip: 'Back',
-                      style: IconButton.styleFrom(backgroundColor: c.textPrimary.withValues(alpha: 0.06)),
-                      onPressed: () => Navigator.of(context).maybePop(),
-                      icon: Icon(Icons.arrow_back_rounded, color: c.textPrimary),
-                    )
+                    _glassBtn(c, 'Back', Icons.arrow_back_rounded, () => Navigator.of(context).maybePop())
                   else
                     const SizedBox(width: Space.m),
                   const SizedBox(width: Space.s),
@@ -472,38 +494,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Search in chat',
-                    icon: Icon(Icons.search_rounded, color: c.textPrimary),
-                    onPressed: _openSearch,
-                  ),
+                  _glassBtn(c, 'Search in chat', Icons.search_rounded, _openSearch),
                   if (!conv.isChannel && conv.myState == 'active')
                     FeatureGate('calls', child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    IconButton(
-                      key: const Key('chat.voiceCall'),
-                      tooltip: 'Voice call',
-                      icon: Icon(Icons.call_outlined, color: c.textPrimary),
-                      onPressed: () => _s.calls.start(conv.id, conv.displayTitle(ctrl.me), video: false),
-                    ),
-                    IconButton(
-                      key: const Key('chat.videoCall'),
-                      tooltip: 'Video call',
-                      icon: Icon(Icons.videocam_outlined, color: c.textPrimary),
-                      onPressed: () => _s.calls.start(conv.id, conv.displayTitle(ctrl.me), video: true),
-                    ),
+                    _glassBtn(c, 'Voice call', Icons.call_outlined, () => _s.calls.start(conv.id, conv.displayTitle(ctrl.me), video: false), key: const Key('chat.voiceCall')),
+                    _glassBtn(c, 'Video call', Icons.videocam_outlined, () => _s.calls.start(conv.id, conv.displayTitle(ctrl.me), video: true), key: const Key('chat.videoCall')),
                     ])),
-                  FeatureGate('customisation', child: IconButton(
-                    key: const Key('chat.look'),
-                    tooltip: 'Chat theme and wallpaper',
-                    icon: Icon(Icons.palette_outlined, color: c.textPrimary),
-                    onPressed: () => showChatLookSheet(context, conv.id),
-                  )),
+                  FeatureGate('customisation', child: _glassBtn(c, 'Chat theme and wallpaper', Icons.palette_outlined, () => showChatLookSheet(context, conv.id), key: const Key('chat.look'))),
                   if (conv.isGroup && !conv.isChannel)
-                    IconButton(
-                      tooltip: 'Group info',
-                      icon: Icon(Icons.info_outline_rounded, color: c.textPrimary),
-                      onPressed: _openInfo,
-                    ),
+                    _glassBtn(c, 'Group info', Icons.info_outline_rounded, _openInfo),
                 ],
               ),
             ),

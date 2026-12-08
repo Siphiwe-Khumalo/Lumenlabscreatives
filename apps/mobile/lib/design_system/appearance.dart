@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'glass.dart';
 import 'package:material_ui/material_ui.dart';
 
+
 /// A refined accent colour with light- and dark-theme tones (contrast-checked by
 /// tools/check_contrast.py: on-colour text ≥ 4.5:1 on both).
 @immutable
@@ -126,7 +127,7 @@ class AppearanceController extends ChangeNotifier {
 
   /// Look & feel: 'smooth' (frosted glass + fluid transitions), 'standard' (solid surfaces,
   /// platform transitions) or 'reduced' (solid, minimal motion).
-  String motion = 'smooth';
+  String motion = 'standard';
 
   /// Incoming-call ringtone: classic | rock | hiphop | ambient | silent.
   String ringtone = 'classic';
@@ -150,6 +151,7 @@ class AppearanceController extends ChangeNotifier {
   String chatWallpaper(String conversationId) => chats[conversationId]?.wallpaper ?? wallpaper;
 
   Future<void> load() async {
+    GlassSurface.reduceTransparency.value = motion != 'smooth'; // default is Standard (solid)
     try {
       final raw = await _store.read(key: _key);
       if (raw == null) return;
@@ -158,7 +160,7 @@ class AppearanceController extends ChangeNotifier {
       accent = (j['accent'] as String?) ?? accent;
       bubble = (j['bubble'] as String?) ?? bubble;
       wallpaper = (j['wallpaper'] as String?) ?? wallpaper;
-      motion = const {'smooth', 'standard', 'reduced'}.contains(j['motion']) ? j['motion'] as String : 'smooth';
+      motion = const {'smooth', 'standard', 'reduced'}.contains(j['motion']) ? j['motion'] as String : 'standard';
       ringtone = const {'classic', 'rock', 'hiphop', 'ambient', 'silent'}.contains(j['ringtone']) ? j['ringtone'] as String : 'classic';
       GlassSurface.reduceTransparency.value = motion != 'smooth';
       chatTheme = j['chat_theme'] as String?;
@@ -420,7 +422,7 @@ class ChatThemePreview extends StatelessWidget {
     return Semantics(
       label: 'Preview of ${preset?.name ?? 'default'} chat theme',
       child: Container(
-        height: 132,
+        height: 148,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18), border: Border.all(color: cs.outlineVariant)),
         child: ExcludeSemantics(

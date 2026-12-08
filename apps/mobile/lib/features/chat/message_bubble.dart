@@ -41,9 +41,13 @@ class MessageBubble extends StatelessWidget {
     this.highlighted = false,
     this.nameOf,
     this.onOpenViewOnce,
+    this.structuredBuilder,
   });
 
   final VoidCallback? onOpenViewOnce;
+
+  /// Builds the card for polls and events (needs the chat controller, so the screen supplies it).
+  final Widget Function(ChatItem item, Color foreground)? structuredBuilder;
 
   final ChatItem item;
   final bool mine, groupedWithPrevious, highlighted;
@@ -163,6 +167,8 @@ class MessageBubble extends StatelessWidget {
           if (att != null) children.add(StickerView(attachment: att, sound: content.sound, size: 160));
         case 'pack' || 'creation':
           children.add(_SharedCard(content: content, foreground: fg));
+        case 'poll' || 'event':
+          children.add(structuredBuilder?.call(item, fg) ?? Text(content.preview, style: tt.bodyLarge?.copyWith(color: fg)));
         case 'voice':
           children.add(
             VoiceNotePlayer(attachment: att, localBytes: local?.bytes, durationMs: att?.durationMs ?? local?.durationMs ?? 0, foreground: fg),
@@ -178,7 +184,7 @@ class MessageBubble extends StatelessWidget {
             child: Text(text, style: tt.bodyLarge?.copyWith(color: fg)),
           ),
         );
-      } else if (!content.isAttachment && content.type != 'pack' && content.type != 'creation') {
+      } else if (!content.isAttachment && content.type != 'pack' && content.type != 'creation' && content.type != 'poll' && content.type != 'event') {
         children.add(
           Text(
             content.preview,

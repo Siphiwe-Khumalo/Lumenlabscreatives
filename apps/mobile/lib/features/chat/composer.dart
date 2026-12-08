@@ -8,6 +8,7 @@ import '../../core/models.dart';
 import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import 'chat_controller.dart';
+import 'polls_events.dart';
 import '../studio/sticker_panel.dart';
 import '../updates/feature_gate.dart';
 import 'voice_recorder.dart';
@@ -131,7 +132,25 @@ class _ComposerState extends State<Composer> {
       context: context,
       showDragHandle: true,
       builder: (sheet) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            key: const Key('attach.poll'),
+            leading: const Icon(Icons.poll_outlined),
+            title: const Text('Poll'),
+            onTap: () {
+              Navigator.pop(sheet);
+              showCreatePoll(context, ctrl);
+            },
+          ),
+          ListTile(
+            key: const Key('attach.event'),
+            leading: const Icon(Icons.event_outlined),
+            title: const Text('Event'),
+            onTap: () {
+              Navigator.pop(sheet);
+              showCreateEvent(context, ctrl);
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.photo_outlined),
             title: const Text('Photo'),
@@ -178,7 +197,7 @@ class _ComposerState extends State<Composer> {
               _pickDocument();
             },
           ),
-        ]),
+        ])),
       ),
     );
   }
@@ -332,9 +351,9 @@ class _ComposerState extends State<Composer> {
         padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.m, Space.m),
         child: DecoratedBox(
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(30), boxShadow: Brand.shadow(context)),
-          child: GlassSurface(
+          child: FloatingGlass(
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: c.glassStroke),
+            fill: c.glassFill,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               ?modeBar,
               Padding(padding: const EdgeInsets.fromLTRB(Space.xs, Space.xs, Space.xs, Space.xs), child: row),
