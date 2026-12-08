@@ -265,7 +265,7 @@ class _FloatingGlassState extends State<FloatingGlass> {
         final r = widget.borderRadius;
         if (solid) {
           final box = DecoratedBox(
-            decoration: BoxDecoration(color: widget.fill ?? c.surface, borderRadius: r, border: Border.all(color: c.glassStroke)),
+            decoration: BoxDecoration(color: widget.fill ?? c.surface, borderRadius: r),
             child: ClipRRect(borderRadius: r, child: widget.child),
           );
           return widget.onTap == null ? box : GestureDetector(behavior: HitTestBehavior.opaque, onTap: widget.onTap, child: box);
@@ -321,27 +321,10 @@ class _RimPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Soft frosted button: no outline or bright rim, just a faint sheen on hover.
+    if (!hover) return;
     final rr = radius.toRRect(Offset.zero & size);
-    final outer = Path()..addRRect(rr);
-    canvas.save();
-    canvas.clipRRect(rr);
-    // inner glow
-    canvas.drawRRect(rr, Paint()..style = PaintingStyle.stroke..strokeWidth = 12..color = Colors.white.withValues(alpha: 0.08)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
-    // top-left specular (outer minus the same shape nudged down-right)
-    final tl = Path.combine(PathOperation.difference, outer, Path()..addRRect(rr.shift(const Offset(1, 1))));
-    canvas.drawPath(tl, Paint()..color = Colors.white.withValues(alpha: hover ? 0.75 : 0.5));
-    // bottom-right reflection
-    final br = Path.combine(PathOperation.difference, outer, Path()..addRRect(rr.shift(const Offset(-1, -1))));
-    canvas.drawPath(br, Paint()..color = Colors.white.withValues(alpha: 0.15));
-    canvas.restore();
-    // crisp continuous white edge, a little brighter along the bottom (light catching the lip)
-    canvas.drawRRect(
-      rr.deflate(0.6),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withValues(alpha: hover ? 0.85 : 0.62), Colors.white.withValues(alpha: 0.96)]).createShader(Offset.zero & size),
-    );
+    canvas.drawRRect(rr, Paint()..color = Colors.white.withValues(alpha: 0.10));
   }
 
   @override
