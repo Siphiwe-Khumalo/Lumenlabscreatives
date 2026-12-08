@@ -25,7 +25,9 @@ eval(helpers + `
     const box = await a.locator('flt-glass-pane').boundingBox();
     await a.waitForTimeout(2500); await a.screenshot({ path: OUT + '/90-emoji.png' }); await a.mouse.click(26, 497); await a.waitForTimeout(800); await a.screenshot({ path: OUT + '/90b-emoji-tapped.png' });
     await a.waitForTimeout(500);
-    await a.keyboard.press('Escape'); await a.waitForTimeout(600);
+    await a.mouse.click(30, 497); await a.waitForTimeout(400);
+    await a.mouse.click(200, 150); await a.waitForTimeout(800); // tap above the sheet to close it
+    await a.screenshot({ path: OUT + '/90c-after.png' });
     const val = await a.locator('flt-semantics-host').getByRole('textbox', { name: 'Message' }).first().inputValue().catch(() => '');
     console.log('  message box now:', JSON.stringify(val));
     if (!/\\p{Extended_Pictographic}/u.test(val)) throw new Error('no emoji inserted');

@@ -1,0 +1,7 @@
+New in 1.5.0:
+• Emoji picker with categories and search (tap the smiley in the message box).
+• Nicknames: tap a name at the top of a chat → Nickname. Only you see it.
+• Incoming calls ring full screen, even when Pingo is closed.
+• Calls keep going when you leave Pingo ("Call in progress" notification).
+• More reliable message and call notifications. Test them in Profile → Calls & sounds.
+• Full-screen update screen so nobody misses a new version.
