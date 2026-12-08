@@ -130,6 +130,15 @@ class AppConfigController extends ChangeNotifier {
 
   void dismiss() {
     dismissedOptional = true;
+    updateOpen = false;
+    notifyListeners();
+  }
+
+  /// The update pop-up is showing its download/install panel.
+  bool updateOpen = false;
+
+  void openUpdate() {
+    updateOpen = true;
     notifyListeners();
   }
 

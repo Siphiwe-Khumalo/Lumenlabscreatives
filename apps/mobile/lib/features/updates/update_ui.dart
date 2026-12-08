@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import 'app_config.dart';
 import 'installer.dart';
@@ -19,30 +18,71 @@ class UpdateGate extends StatelessWidget {
           if (u == null) return const SizedBox.shrink();
           if (u.mandatory) return _Required(config: config, info: u);
           if (config.dismissedOptional) return const SizedBox.shrink();
-          return Align(
-            alignment: Alignment.topCenter,
-            child: SafeArea(
+          // A pop-up each time Pingo opens (and after logging in) until they update; "Later"
+          // hides it until the next launch.
+          final tt = Theme.of(context).textTheme;
+          if (config.updateOpen) {
+            // The download/install panel, inside the pop-up (this layer sits above the app's
+            // navigator, so it can't open a separate sheet).
+            return Stack(children: [
+              const ModalBarrier(color: Color(0x88000000), dismissible: false),
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(Space.l),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: Material(
+                      color: context.colors.surface,
+                      borderRadius: BorderRadius.circular(28),
+                      elevation: 8,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(Space.xl),
+                        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          _UpdateBody(config: config, info: u, onLater: config.dismiss),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ]);
+          }
+          return Stack(children: [
+            const ModalBarrier(color: Color(0x88000000), dismissible: false),
+            Center(
               child: Padding(
-                padding: const EdgeInsets.all(Space.m),
+                padding: const EdgeInsets.all(Space.xl),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: GlassSurface(
-                    borderRadius: BorderRadius.circular(22),
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Material(
+                    key: const Key('update.popup'),
+                    color: context.colors.surface,
+                    borderRadius: BorderRadius.circular(28),
+                    elevation: 8,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(Space.l, Space.m, Space.s, Space.m),
-                      child: Row(children: [
-                        Icon(Icons.system_update_rounded, color: context.colors.accent),
-                        const SizedBox(width: Space.m),
-                        Expanded(child: Text('Pingo ${u.latest.version} is available', style: Theme.of(context).textTheme.titleSmall)),
-                        TextButton(key: const Key('update.view'), onPressed: () => showUpdateSheet(context, config, u), child: const Text('View')),
-                        IconButton(tooltip: 'Later', onPressed: config.dismiss, icon: const Icon(Icons.close_rounded)),
+                      padding: const EdgeInsets.fromLTRB(Space.xl, Space.xl, Space.xl, Space.l),
+                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Icon(Icons.system_update_rounded, size: 48, color: context.colors.accent),
+                        const SizedBox(height: Space.m),
+                        Text('Update available', textAlign: TextAlign.center, style: tt.titleLarge),
+                        const SizedBox(height: Space.s),
+                        Text('Pingo ${u.latest.version} is ready with new features and fixes. Your chats stay as they are.',
+                            textAlign: TextAlign.center, style: tt.bodyMedium?.copyWith(color: context.colors.textSecondary)),
+                        const SizedBox(height: Space.l),
+                        FilledButton(
+                          key: const Key('update.view'),
+                          onPressed: config.openUpdate,
+                          child: const Text('Update now'),
+                        ),
+                        const SizedBox(height: Space.xs),
+                        TextButton(key: const Key('update.later'), onPressed: config.dismiss, child: const Text('Later')),
                       ]),
                     ),
                   ),
                 ),
               ),
             ),
-          );
+          ]);
         },
       );
 }
@@ -75,11 +115,12 @@ class _Required extends StatelessWidget {
 }
 
 class _UpdateBody extends StatefulWidget {
-  const _UpdateBody({required this.config, required this.info, this.required = false});
+  const _UpdateBody({required this.config, required this.info, this.required = false, this.onLater});
 
   final AppConfigController config;
   final UpdateInfo info;
   final bool required;
+  final VoidCallback? onLater; // null = pop the sheet
 
   @override
   State<_UpdateBody> createState() => _UpdateBodyState();
@@ -136,7 +177,7 @@ class _UpdateBodyState extends State<_UpdateBody> {
         icon: const Icon(Icons.download_rounded),
         label: Text(android ? 'Download & install${l.size == null ? '' : ' (${(l.size! / 1048576).toStringAsFixed(1)} MB)'}' : 'Update'),
       ),
-      if (!widget.required) TextButton(onPressed: () => Navigator.maybePop(context), child: const Text('Later')),
+      if (!widget.required) TextButton(onPressed: widget.onLater ?? () => Navigator.maybePop(context), child: const Text('Later')),
     ]);
   }
 }
