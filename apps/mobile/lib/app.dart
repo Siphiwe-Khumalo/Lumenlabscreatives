@@ -8,6 +8,7 @@ import 'core/models.dart';
 import 'core/presence_controller.dart';
 import 'core/realtime_client.dart';
 import 'design_system/theme.dart';
+import 'design_system/tokens.dart';
 import 'design_system/widgets.dart';
 import 'features/calls/call_controller.dart';
 import 'features/calls/call_screen.dart';
@@ -141,6 +142,10 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
           darkTheme: withMotion(buildTheme(Brightness.dark, accent: s.appearance.accentOption, bubble: s.appearance.bubbleOption), s.appearance.motion),
           themeMode: s.appearance.mode,
           builder: (context, child) => Stack(children: [
+            // Pingo's own background behind every screen (scaffolds are see-through so glass and
+            // wallpapers work). Without it, Android shows the system window colour (black when the
+            // phone is in dark mode), making light mode unreadable.
+            Positioned.fill(child: ColoredBox(color: Theme.of(context).extension<PingoColors>()!.canvas)),
             if (child != null)
               s.appearance.motion == 'reduced' ? MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child) : child,
             Positioned.fill(child: UpdateGate(config: s.config)),
