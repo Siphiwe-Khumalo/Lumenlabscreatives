@@ -418,19 +418,20 @@ String describeSystem(Map<String, dynamic> e, String Function(String accountId) 
     'title_changed' => '$actor renamed the group to “${e['title']}”',
     'photo_changed' => e['removed'] == true ? '$actor removed the group photo' : '$actor changed the group photo',
     'role_changed' => e['role'] == 'admin' ? '$actor made ${list(targets)} an admin' : '$actor removed ${list(targets)} as admin',
+    'joined_via_link' => '$actor joined using the invite link',
     'call' => _describeCall(e, actor),
     _ => 'Group updated',
   };
 }
 
 String _describeCall(Map<String, dynamic> e, String caller) {
-  final kind = e['video'] == true ? 'Video call' : 'Voice call';
+  final kind = e['group'] == true ? (e['video'] == true ? 'Group video call' : 'Group call') : (e['video'] == true ? 'Video call' : 'Voice call');
   final d = (e['duration_s'] as num?)?.toInt();
   String dur(int s) => s >= 3600 ? '${s ~/ 3600}h ${(s % 3600) ~/ 60}m' : '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
   return switch (e['outcome']) {
     'completed' => d == null ? '📞 $kind' : '📞 $kind · ${dur(d)}',
-    'missed' => '📵 Missed ${kind.toLowerCase()} from $caller',
-    'declined' => '📵 $kind declined',
+    'missed' => e['group'] == true ? '📵 Nobody joined $caller’s ${kind.toLowerCase()}' : '📵 Missed ${kind.toLowerCase()} from $caller',
+    'declined' => e['group'] == true ? '📵 Nobody joined the ${kind.toLowerCase()}' : '📵 $kind declined',
     'busy' => '📵 $kind — busy',
     'cancelled' => '📵 Cancelled ${kind.toLowerCase()}',
     _ => '📵 $kind failed',

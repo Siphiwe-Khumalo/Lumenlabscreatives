@@ -1,6 +1,7 @@
 // Package calls implements voice/video call signalling over the realtime hub. Media flows
 // over WebRTC (DTLS-SRTP), peer-to-peer or through a TURN relay; the server never sees it.
-// Calls are 1:1 today; the participants table and per-participant signalling are ready for groups.
+// 1:1 calls and small group calls (mesh: each phone connects to every other phone, up to
+// MaxGroupCall people); in group calls signals are addressed to one participant ("to").
 package calls
 
 import (
@@ -25,12 +26,13 @@ import (
 
 const (
 	RingTimeout  = 45 * time.Second
+	MaxGroupCall = 8
 	maxSignalLen = 64 << 10
 	turnTTL      = 12 * time.Hour
 )
 
 type Conversations interface {
-	CallPeers(ctx context.Context, convID, account uuid.UUID) ([]uuid.UUID, error)
+	CallPeers(ctx context.Context, convID, account uuid.UUID) (peers []uuid.UUID, group bool, err error)
 	RecordCall(ctx context.Context, p auth.Principal, convID uuid.UUID, fields map[string]any)
 }
 
@@ -81,6 +83,8 @@ type Call struct {
 	CallerID       uuid.UUID     `json:"caller_id"`
 	CallerDevice   uuid.UUID     `json:"caller_device"`
 	Video          bool          `json:"video"`
+	Group          bool          `json:"group"`
+	CallerLeft     bool          `json:"caller_left"`
 	State          string        `json:"state"`
 	Outcome        *string       `json:"outcome,omitempty"`
 	CreatedAt      time.Time     `json:"created_at"`
@@ -112,8 +116,8 @@ func (s *Service) ICEServers(p auth.Principal) []ICEServer {
 
 func (s *Service) load(ctx context.Context, id uuid.UUID) (Call, error) {
 	var c Call
-	err := s.pool.QueryRow(ctx, `SELECT id, conversation_id, caller_id, caller_device, video, state, outcome, created_at, answered_at, ended_at
-		FROM calls WHERE id = $1`, id).Scan(&c.ID, &c.ConversationID, &c.CallerID, &c.CallerDevice, &c.Video, &c.State, &c.Outcome, &c.CreatedAt, &c.AnsweredAt, &c.EndedAt)
+	err := s.pool.QueryRow(ctx, `SELECT id, conversation_id, caller_id, caller_device, video, is_group, caller_left_at IS NOT NULL, state, outcome, created_at, answered_at, ended_at
+		FROM calls WHERE id = $1`, id).Scan(&c.ID, &c.ConversationID, &c.CallerID, &c.CallerDevice, &c.Video, &c.Group, &c.CallerLeft, &c.State, &c.Outcome, &c.CreatedAt, &c.AnsweredAt, &c.EndedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, errNF
 	}
@@ -148,6 +152,29 @@ func (c Call) participant(account uuid.UUID) *Participant {
 	return nil
 }
 
+// present: who is in the call right now (the caller unless they left, plus joined participants).
+func (c Call) present() []uuid.UUID {
+	var ids []uuid.UUID
+	if !c.CallerLeft {
+		ids = append(ids, c.CallerID)
+	}
+	for _, p := range c.Participants {
+		if p.State == "joined" {
+			ids = append(ids, p.AccountID)
+		}
+	}
+	return ids
+}
+
+// inCall reports whether this device is in the call.
+func (c Call) inCall(p auth.Principal) bool {
+	if p.AccountID == c.CallerID {
+		return !c.CallerLeft && p.DeviceID == c.CallerDevice
+	}
+	me := c.participant(p.AccountID)
+	return me != nil && me.State == "joined" && me.DeviceID != nil && *me.DeviceID == p.DeviceID
+}
+
 // member: the caller or an invited participant. Everyone else gets "not found".
 func (s *Service) get(ctx context.Context, p auth.Principal, id uuid.UUID) (Call, error) {
 	c, err := s.load(ctx, id)
@@ -162,7 +189,7 @@ func (s *Service) get(ctx context.Context, p auth.Principal, id uuid.UUID) (Call
 
 func (s *Service) busy(ctx context.Context, account uuid.UUID) (bool, error) {
 	var b bool
-	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM calls c WHERE c.state <> 'ended' AND (c.caller_id = $1 OR EXISTS (
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM calls c WHERE c.state <> 'ended' AND ((c.caller_id = $1 AND c.caller_left_at IS NULL) OR EXISTS (
 		SELECT 1 FROM call_participants p WHERE p.call_id = c.id AND p.account_id = $1 AND p.state = 'joined')))`, account).Scan(&b)
 	return b, err
 }
@@ -175,9 +202,20 @@ func (s *Service) Start(ctx context.Context, p auth.Principal, convID uuid.UUID,
 			return Call{}, err
 		}
 	}
-	peers, err := s.convs.CallPeers(ctx, convID, p.AccountID)
+	peers, group, err := s.convs.CallPeers(ctx, convID, p.AccountID)
 	if err != nil {
 		return Call{}, err
+	}
+	if group {
+		// A group call already going on in this chat: return it so the app joins it.
+		var live uuid.UUID
+		err := s.pool.QueryRow(ctx, `SELECT id FROM calls WHERE conversation_id = $1 AND state <> 'ended' ORDER BY created_at DESC LIMIT 1`, convID).Scan(&live)
+		if err == nil {
+			return s.load(ctx, live)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return Call{}, err
+		}
 	}
 	if b, err := s.busy(ctx, p.AccountID); err != nil || b {
 		if err == nil {
@@ -188,6 +226,9 @@ func (s *Service) Start(ctx context.Context, p auth.Principal, convID uuid.UUID,
 	id := uuid.Must(uuid.NewV7())
 	calleeBusy := false
 	for _, peer := range peers {
+		if group {
+			break // in groups a busy member simply doesn't join
+		}
 		b, err := s.busy(ctx, peer)
 		if err != nil {
 			return Call{}, err
@@ -204,8 +245,8 @@ func (s *Service) Start(ctx context.Context, p auth.Principal, convID uuid.UUID,
 		b := "busy"
 		state, outcome = "ended", &b
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO calls (id, conversation_id, caller_id, caller_device, video, state, outcome, ended_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $6 = 'ended' THEN now() END)`, id, convID, p.AccountID, p.DeviceID, video, state, outcome); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO calls (id, conversation_id, caller_id, caller_device, video, is_group, state, outcome, ended_at)
+		VALUES ($1, $2, $3, $4, $5, $8, $6, $7, CASE WHEN $6 = 'ended' THEN now() END)`, id, convID, p.AccountID, p.DeviceID, video, state, outcome, group); err != nil {
 		return Call{}, err
 	}
 	for _, peer := range peers {
@@ -254,6 +295,9 @@ func (s *Service) Accept(ctx context.Context, p auth.Principal, id uuid.UUID) (C
 	if err != nil {
 		return c, err
 	}
+	if c.Group {
+		return s.join(ctx, p, c)
+	}
 	me := c.participant(p.AccountID)
 	if me == nil {
 		return c, apperr.Forbidden("not_invited", "Only the person being called can answer")
@@ -277,6 +321,96 @@ func (s *Service) Accept(ctx context.Context, p auth.Principal, id uuid.UUID) (C
 	return c, err
 }
 
+// join: answer, join late or rejoin a group call from this device.
+func (s *Service) join(ctx context.Context, p auth.Principal, c Call) (Call, error) {
+	if c.State == "ended" {
+		return c, apperr.Conflict("call_ended", "This call has ended")
+	}
+	if c.inCall(p) {
+		return c, nil
+	}
+	if b, err := s.busy(ctx, p.AccountID); err != nil || b {
+		if err == nil && !(p.AccountID == c.CallerID && !c.CallerLeft) {
+			err = apperr.Conflict("already_in_call", "You're already in a call")
+		}
+		if err != nil {
+			return c, err
+		}
+	}
+	if len(c.present()) >= MaxGroupCall {
+		return c, apperr.Conflict("call_full", fmt.Sprintf("This call is full (%d people max)", MaxGroupCall))
+	}
+	if p.AccountID == c.CallerID {
+		if _, err := s.pool.Exec(ctx, `UPDATE calls SET caller_left_at = NULL, caller_device = $2 WHERE id = $1`, c.ID, p.DeviceID); err != nil {
+			return c, err
+		}
+	} else {
+		if c.participant(p.AccountID) == nil {
+			return Call{}, errNF
+		}
+		if _, err := s.pool.Exec(ctx, `UPDATE call_participants SET state = 'joined', device_id = $3, joined_at = now(), left_at = NULL
+			WHERE call_id = $1 AND account_id = $2`, c.ID, p.AccountID, p.DeviceID); err != nil {
+			return c, err
+		}
+		if c.State == "ringing" {
+			if _, err := s.pool.Exec(ctx, `UPDATE calls SET state = 'active', answered_at = now() WHERE id = $1 AND state = 'ringing'`, c.ID); err != nil {
+				return c, err
+			}
+			s.stopTimer(c.ID)
+		}
+	}
+	c, err := s.load(ctx, c.ID)
+	if err == nil {
+		s.hub.Notify(c.accounts(), map[string]any{"type": "call.update", "call": c})
+	}
+	return c, err
+}
+
+// groupHangup: in a group call one person leaving doesn't end it for everyone.
+func (s *Service) groupHangup(ctx context.Context, p auth.Principal, c Call, reason string) (Call, error) {
+	isCaller := p.AccountID == c.CallerID
+	if c.State == "ringing" {
+		if isCaller {
+			return s.finish(ctx, p, c.ID, "cancelled", c.State)
+		}
+		if _, err := s.pool.Exec(ctx, `UPDATE call_participants SET state = 'declined' WHERE call_id = $1 AND account_id = $2 AND state = 'invited'`, c.ID, p.AccountID); err != nil {
+			return c, err
+		}
+		var waiting bool
+		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM call_participants WHERE call_id = $1 AND state = 'invited')`, c.ID).Scan(&waiting); err != nil {
+			return c, err
+		}
+		if !waiting {
+			return s.finish(ctx, p, c.ID, "declined", c.State)
+		}
+	} else {
+		if isCaller {
+			if _, err := s.pool.Exec(ctx, `UPDATE calls SET caller_left_at = now() WHERE id = $1`, c.ID); err != nil {
+				return c, err
+			}
+		} else if _, err := s.pool.Exec(ctx, `UPDATE call_participants SET state = CASE WHEN state = 'joined' THEN 'left' ELSE 'declined' END, left_at = now()
+			WHERE call_id = $1 AND account_id = $2 AND state IN ('joined','invited')`, c.ID, p.AccountID); err != nil {
+			return c, err
+		}
+		n, err := s.load(ctx, c.ID)
+		if err != nil {
+			return n, err
+		}
+		if len(n.present()) < 2 {
+			out := "completed"
+			if reason == "failed" && n.AnsweredAt == nil {
+				out = "failed"
+			}
+			return s.finish(ctx, p, c.ID, out, c.State)
+		}
+	}
+	n, err := s.load(ctx, c.ID)
+	if err == nil {
+		s.hub.Notify(n.accounts(), map[string]any{"type": "call.update", "call": n})
+	}
+	return n, err
+}
+
 // Decline (callee), Cancel (caller while ringing) and End (anyone in an active call).
 func (s *Service) Hangup(ctx context.Context, p auth.Principal, id uuid.UUID, reason string) (Call, error) {
 	c, err := s.get(ctx, p, id)
@@ -285,6 +419,9 @@ func (s *Service) Hangup(ctx context.Context, p auth.Principal, id uuid.UUID, re
 	}
 	if c.State == "ended" {
 		return c, nil // idempotent
+	}
+	if c.Group {
+		return s.groupHangup(ctx, p, c, reason)
 	}
 	outcome := "completed"
 	switch {
@@ -313,7 +450,7 @@ func (s *Service) finish(ctx context.Context, p auth.Principal, id uuid.UUID, ou
 		return c, err
 	}
 	s.hub.Notify(c.accounts(), map[string]any{"type": "call.update", "call": c})
-	fields := map[string]any{"call_id": c.ID, "video": c.Video, "outcome": outcome, "caller": c.CallerID}
+	fields := map[string]any{"call_id": c.ID, "video": c.Video, "outcome": outcome, "caller": c.CallerID, "group": c.Group}
 	if c.AnsweredAt != nil && c.EndedAt != nil {
 		fields["duration_s"] = int(c.EndedAt.Sub(*c.AnsweredAt).Seconds())
 	}
@@ -325,6 +462,7 @@ func (s *Service) finish(ctx context.Context, p auth.Principal, id uuid.UUID, ou
 type SignalInput struct {
 	Kind string          `json:"kind"` // offer | answer | ice | media | restart
 	Data json.RawMessage `json:"data"`
+	To   *uuid.UUID      `json:"to,omitempty"` // group calls: the participant this is for (media: everyone)
 }
 
 // Signal relays negotiation data to the other joined participants. Only the caller's device
@@ -346,7 +484,22 @@ func (s *Service) Signal(ctx context.Context, p auth.Principal, id uuid.UUID, in
 		return apperr.Conflict("call_not_active", "The call isn't connected")
 	}
 	var targets []uuid.UUID
-	if p.AccountID == c.CallerID {
+	if c.Group {
+		if !c.inCall(p) {
+			return apperr.Forbidden("other_device", "You're not in this call")
+		}
+		for _, x := range c.present() {
+			if x != p.AccountID && (in.To == nil || *in.To == x) {
+				targets = append(targets, x)
+			}
+		}
+		if in.To != nil && len(targets) == 0 {
+			return nil // they just left: drop it
+		}
+		if in.To == nil && in.Kind != "media" {
+			return apperr.Invalid("invalid_signal", "Group call signals need a recipient")
+		}
+	} else if p.AccountID == c.CallerID {
 		if p.DeviceID != c.CallerDevice {
 			return apperr.Forbidden("other_device", "This call is on another device")
 		}
@@ -391,6 +544,7 @@ func (s *Service) Active(ctx context.Context, p auth.Principal) (*Call, error) {
 	var id uuid.UUID
 	err := s.pool.QueryRow(ctx, `SELECT c.id FROM calls c WHERE c.state <> 'ended' AND (c.caller_id = $1 OR EXISTS
 		(SELECT 1 FROM call_participants x WHERE x.call_id = c.id AND x.account_id = $1 AND x.state IN ('invited','joined')))
+		AND NOT (c.caller_id = $1 AND c.caller_left_at IS NOT NULL)
 		ORDER BY c.created_at DESC LIMIT 1`, p.AccountID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

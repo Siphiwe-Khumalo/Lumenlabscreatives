@@ -89,7 +89,7 @@ class FakeSignalling implements CallSignalling {
   }
 
   @override
-  Future<void> callSignal(String id, String kind, Map<String, dynamic> data) async => sent.add('signal $kind');
+  Future<void> callSignal(String id, String kind, Map<String, dynamic> data, {String? to}) async => sent.add(to == null ? "signal $kind" : "signal $kind to=$to");
   @override
   Future<Map<String, dynamic>> iceServers() async => {'ice_servers': []};
 }
@@ -222,4 +222,94 @@ void main() {
     await d.resumeRinging(() async => {'call': null});
     expect(d.phase, CallPhase.idle);
   });
+
+  group('group calls (mesh)', () {
+    Map<String, dynamic> gcall(String state, Map<String, String> parts, {String caller = 'a', bool callerLeft = false}) => {
+          'id': 'g1',
+          'conversation_id': 'grp',
+          'caller_id': caller,
+          'caller_left': callerLeft,
+          'group': true,
+          'video': false,
+          'state': state,
+          'participants': [for (final e in parts.entries) {'account_id': e.key, 'state': e.value, if (e.value == 'joined') 'device_id': 'dev-${e.key}'}],
+        };
+
+    test('caller offers to each person who joins; leaving people are dropped', () async {
+      final engines = <FakeEngine>[];
+      final gs = _GroupSignalling(gcall('ringing', {'b': 'invited', 'c': 'invited'}));
+      final c = CallController(signalling: gs, events: events.stream, myAccount: () => 'a', myDevice: () => 'dev-a', engineFactory: () {
+        final e = FakeEngine();
+        engines.add(e);
+        return e;
+      });
+      await c.start('grp', 'Crew', video: false);
+      expect(c.phase, CallPhase.outgoing);
+      expect(engines.single.log, isNot(contains(startsWith('connect')))); // the shared mic has no connection of its own
+      events.add({'type': 'call.update', 'call': gcall('active', {'b': 'joined', 'c': 'invited'})});
+      await pump();
+      await pump();
+      expect(c.phase, CallPhase.connecting);
+      expect(gs.sent, contains('signal offer to=b'));
+      events.add({'type': 'call.update', 'call': gcall('active', {'b': 'joined', 'c': 'joined'})});
+      await pump();
+      await pump();
+      expect(gs.sent, contains('signal offer to=c'));
+      expect(c.peers.keys, unorderedEquals(['b', 'c']));
+      events.add({'type': 'call.signal', 'call_id': 'g1', 'from': 'b', 'kind': 'answer', 'data': {'type': 'answer', 'sdp': 'x'}});
+      await pump();
+      final eb = c.peers['b'] as FakeEngine;
+      expect(eb.log, contains('setAnswer'));
+      eb.onConnectionState!('connected');
+      expect(c.phase, CallPhase.connected);
+      events.add({'type': 'call.update', 'call': gcall('active', {'b': 'left', 'c': 'joined'})});
+      await pump();
+      expect(c.peers.keys, ['c']);
+      expect(eb.log.last, 'close');
+      await c.hangUp();
+      expect(c.endedReason, 'left');
+      expect(gs.sent.last, 'end');
+    });
+
+    test('joining a call already going on: answers offers from people with smaller ids', () async {
+      final gs = _GroupSignalling(gcall('active', {'b': 'joined', 'z': 'invited'}));
+      final c = CallController(signalling: gs, events: events.stream, myAccount: () => 'z', myDevice: () => 'dev-z', engineFactory: FakeEngine.new);
+      gs.afterAccept = gcall('active', {'b': 'joined', 'z': 'joined'});
+      await c.start('grp', 'Crew', video: false);
+      expect(gs.sent, contains('accept'));
+      expect(gs.sent.where((x) => x.startsWith('signal offer')), isEmpty); // 'a' and 'b' offer to 'z'
+      events.add({'type': 'call.signal', 'call_id': 'g1', 'from': 'a', 'kind': 'offer', 'data': {'type': 'offer', 'sdp': 'o'}});
+      await pump();
+      await pump();
+      expect(gs.sent, contains('signal answer to=a'));
+    });
+
+    test('incoming group call shows the group name and who is calling', () async {
+      final c = make('b', 'dev-b')
+        ..titleFor = ((_) => 'Crew')
+        ..peerNameFor = ((_, acc) => acc == 'a' ? 'Ann' : null);
+      events.add({'type': 'call.incoming', 'call': gcall('ringing', {'b': 'invited'})});
+      await pump();
+      expect(c.phase, CallPhase.incoming);
+      expect(c.peerName, 'Crew');
+      expect(c.callerName, 'Ann');
+    });
+  });
+}
+
+class _GroupSignalling extends FakeSignalling {
+  _GroupSignalling(this.initial);
+  Map<String, dynamic> initial;
+  Map<String, dynamic>? afterAccept;
+  @override
+  Future<Map<String, dynamic>> startCall(String c, {required bool video}) async {
+    sent.add('start $c');
+    return {'call': initial, 'ice_servers': []};
+  }
+
+  @override
+  Future<Map<String, dynamic>> acceptCall(String id) async {
+    sent.add('accept');
+    return {'call': afterAccept ?? initial};
+  }
 }

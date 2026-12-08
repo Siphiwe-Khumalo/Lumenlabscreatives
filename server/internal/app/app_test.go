@@ -101,6 +101,8 @@ func TestMain(m *testing.M) {
 	}
 	testCfg.MediaDir = mediaDir
 	cfg.MediaDir = mediaDir
+	cfg.AIModelOverride = theAI
+	cfg.AIDailyLimit = 3
 	a, err := app.New(cfg, testPool, slog.New(slog.NewJSONHandler(logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	if err != nil {
 		panic(err)

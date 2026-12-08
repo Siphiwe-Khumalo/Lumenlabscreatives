@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"pingo/server/internal/ai"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -131,6 +132,16 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	comms.Routes(mux, ids, cfg.RateLimits)
 	std.Routes(mux, ids, cfg.RateLimits)
 	cls.Routes(mux, ids, cfg.RateLimits)
+	var model ai.Completer
+	if cfg.AnthropicAPIKey != "" {
+		model = ai.NewClaude(cfg.AnthropicAPIKey, cfg.AIModel)
+	}
+	if m, ok := cfg.AIModelOverride.(ai.Completer); ok {
+		model = m
+	}
+	pip := ai.NewService(pool, model, cfg.AIDailyLimit, logger)
+	pip.Flags = cfgSvc
+	pip.Routes(mux, ids, cfg.RateLimits)
 	cfgSvc.Routes(mux, ids)
 	pusher.Routes(mux, ids)
 	cls.Flags, std.Flags, comms.Flags = cfgSvc, cfgSvc, cfgSvc
@@ -156,6 +167,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 		mux.Handle("/download", dl)
 		mux.Handle("/download/", dl)
 	}
+	mux.HandleFunc("GET /g/{code}", invitePage(cfg.DownloadsDir != "" || cfg.APKURL != ""))
 	h := httpx.CORS(mux, cfg.AllowedOrigins)
 	h = httpx.Middleware(h, logger)
 	return &App{Handler: h, Identity: ids, Convs: convs, Calls: cls, Config: cfgSvc, Push: pusher, Stories: sts, Mail: mailer, Hub: hub, logger: logger}, nil

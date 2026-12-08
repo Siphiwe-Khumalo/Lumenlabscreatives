@@ -11,6 +11,9 @@ import '../home/navigation.dart';
 import '../status/status_widgets.dart';
 import '../groups/conversation_avatar.dart';
 import '../groups/new_group_screen.dart';
+import '../ai/pip_screen.dart';
+import '../calls/recent_calls.dart';
+import '../updates/feature_gate.dart';
 import '../profile/profile_screens.dart';
 
 class ConversationsScreen extends StatefulWidget {
@@ -23,7 +26,7 @@ class ConversationsScreen extends StatefulWidget {
   State<ConversationsScreen> createState() => _ConversationsScreenState();
 }
 
-enum _Filter { all, unread, groups, requests }
+enum _Filter { all, unread, groups, calls, requests }
 
 class _ConversationsScreenState extends State<ConversationsScreen> {
   final _filter = TextEditingController();
@@ -134,7 +137,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         boxShadow: Brand.shadow(context, strength: 0.8),
       ),
       child: ListenableBuilder(
-        listenable: Listenable.merge([s.conversations, s.selectedChat, s.status, s.presence]),
+        listenable: Listenable.merge([s.conversations, s.selectedChat, s.status, s.presence, s.config]),
         builder: (context, _) {
           final ctrl = s.conversations;
           final me = s.auth.accountId ?? '';
@@ -148,9 +151,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               _Filter.unread => cv.unreadCount > 0,
               _Filter.groups => cv.isGroup,
               _Filter.requests => cv.isRequest,
+              _Filter.calls => false,
             };
           }).toList();
           final selected = widget.embedded ? s.selectedChat.value?.id : null;
+          final showPip = _mode == _Filter.all && q.isEmpty && s.config.on('pingo_ai');
           Widget chip(_Filter f, String label, [int? count]) {
             final on = _mode == f;
             return Padding(
@@ -179,7 +184,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           }
 
           Widget body;
-          if (ctrl.items.isEmpty && ctrl.loading) {
+          if (_mode == _Filter.calls) {
+            body = const RecentCalls();
+          } else if (ctrl.items.isEmpty && ctrl.loading) {
             body = const Center(child: CircularProgressIndicator());
           } else if (ctrl.items.isEmpty) {
             body = EmptyState(
@@ -203,8 +210,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               onRefresh: () async => await Future.wait([ctrl.load(), s.status.load()]),
               child: ListView.builder(
                 padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.s, 120),
-                itemCount: items.length,
+                itemCount: items.length + (showPip ? 1 : 0),
                 itemBuilder: (context, i) {
+                  if (showPip) {
+                    if (i == 0) return const _PipTile();
+                    i--;
+                  }
                   final cv = items[i];
                   final peer = cv.isGroup ? null : cv.peer(me);
                   return _ConversationTile(
@@ -226,12 +237,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             ),
             SizedBox(
               height: 52,
-              child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: 8), children: [
+              child: SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: 8), child: Row(children: [
                 chip(_Filter.all, 'All'),
                 chip(_Filter.unread, 'Unread', ctrl.items.where((cv) => cv.unreadCount > 0).length),
                 chip(_Filter.groups, 'Groups'),
+                FeatureGate('calls', child: chip(_Filter.calls, 'Calls')),
                 chip(_Filter.requests, 'Requests', requests),
-              ]),
+              ])),
             ),
             Expanded(child: body),
           ]);
@@ -247,6 +259,24 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           Expanded(child: sheet),
         ]),
       ),
+    );
+  }
+}
+
+/// Pinned at the top of Chats: opens Pip, the AI assistant.
+class _PipTile extends StatelessWidget {
+  const _PipTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return ListTile(
+      key: const Key('home.pip'),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      leading: CircleAvatar(radius: 24, backgroundColor: c.accent.withValues(alpha: 0.15), child: Icon(Icons.auto_awesome_rounded, color: c.accent)),
+      title: const Text('Pip', style: TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: const Text('Your AI assistant — ask anything', maxLines: 1, overflow: TextOverflow.ellipsis),
+      onTap: () => openPage<void>(context, (_) => const PipScreen()),
     );
   }
 }

@@ -99,7 +99,7 @@ func TestUpdatesAndFeatureFlags(t *testing.T) {
 	conv := befriend(t, a, b)
 	_, cfg := a.do("GET", "/v1/app/config?platform=android&build=1", nil)
 	fl := cfg["flags"].(map[string]any)
-	if fl["calls"] != true || fl["pingo_ai"] != false || fl["studio"] != true {
+	if fl["calls"] != true || fl["pingo_ai"] != true || fl["experimental"] != false || fl["studio"] != true {
 		t.Fatalf("defaults: %v", fl)
 	}
 	adminDo(t, testAdminToken, "PUT", "/v1/admin/flags/calls", map[string]any{"enabled": false})

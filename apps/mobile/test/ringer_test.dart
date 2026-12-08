@@ -23,7 +23,7 @@ class FakeSignalling implements CallSignalling {
   @override
   Future<Map<String, dynamic>> endCall(String id, {String? reason}) async => {};
   @override
-  Future<void> callSignal(String id, String kind, Map<String, dynamic> data) async {}
+  Future<void> callSignal(String id, String kind, Map<String, dynamic> data, {String? to}) async {}
   @override
   Future<Map<String, dynamic>> iceServers() async => {};
 }

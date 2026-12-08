@@ -1,3 +1,4 @@
+import 'invite_link.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
@@ -63,6 +64,14 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
       body: ListView(
         padding: EdgeInsets.only(top: top + Space.m, bottom: Space.xxxl),
         children: [
+          ListTile(
+            key: const Key('group.joinWithLink'),
+            leading: const Icon(Icons.link_rounded),
+            title: const Text('Join with a link'),
+            subtitle: const Text('Someone shared a group link with you'),
+            onTap: () => Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const JoinGroupScreen())),
+          ),
+          const Divider(),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.l),
             child: TextField(

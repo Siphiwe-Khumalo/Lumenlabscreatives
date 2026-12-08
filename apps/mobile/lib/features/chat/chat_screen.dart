@@ -477,7 +477,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     icon: Icon(Icons.search_rounded, color: c.textPrimary),
                     onPressed: _openSearch,
                   ),
-                  if (!conv.isGroup && conv.myState == 'active')
+                  if (!conv.isChannel && conv.myState == 'active')
                     FeatureGate('calls', child: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(
                       key: const Key('chat.voiceCall'),

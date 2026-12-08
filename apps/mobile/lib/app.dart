@@ -53,6 +53,12 @@ class AppServices {
           if (c.id == conv) return c.member(account)?.displayName;
         }
         return null;
+      }
+      ..titleFor = (conv) {
+        for (final c in conversations.items) {
+          if (c.id == conv) return c.displayTitle(api.session?.accountId ?? '');
+        }
+        return null;
       };
     var contacts = 0;
     conversations.addListener(() {

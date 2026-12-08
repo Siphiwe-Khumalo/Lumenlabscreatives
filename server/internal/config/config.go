@@ -38,6 +38,10 @@ type Config struct {
 	ResendAPIKey      string // secret: environment only, never logged
 	MailFrom          string // e.g. "Pingo <onboarding@resend.dev>"
 	GiphyAPIKey       string // secret, optional: enables GIF search (GIPHY); empty = local GIFs only
+	AnthropicAPIKey   string // secret, optional: enables Pip, the AI assistant (Claude API)
+	AIModel           string // Claude model id for Pip
+	AIDailyLimit      int    // Pip messages per account per day
+	AIModelOverride   any    // tests only: a fake ai.Completer
 	STUNURLs          string // comma-separated stun: URLs handed to call clients
 	TURNURLs          string // comma-separated turn:/turns: URLs (coturn)
 	TURNSecret        string // secret: coturn static-auth-secret for short-lived TURN credentials
@@ -104,6 +108,9 @@ func Load(getenv func(string) string) (Config, error) {
 		ResendAPIKey:    get("PINGO_RESEND_API_KEY", ""),
 		MailFrom:        get("PINGO_MAIL_FROM", ""),
 		GiphyAPIKey:     get("PINGO_GIPHY_API_KEY", ""),
+		AnthropicAPIKey: get("ANTHROPIC_API_KEY", ""),
+		AIModel:         get("PINGO_AI_MODEL", "claude-opus-5-5"),
+		AIDailyLimit:    num("PINGO_AI_DAILY_LIMIT", 50),
 		STUNURLs:        get("PINGO_STUN_URLS", ""),
 		TURNURLs:        get("PINGO_TURN_URLS", ""),
 		TURNSecret:      get("PINGO_TURN_SECRET", ""),

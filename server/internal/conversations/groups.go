@@ -384,22 +384,27 @@ func (s *Service) SetRole(ctx context.Context, p auth.Principal, convID, target 
 	return s.Get(ctx, p, convID)
 }
 
-// CallPeers returns the other active members of a 1:1 conversation the caller may call.
-// Group calls are not enabled yet (the calls schema supports them).
-func (s *Service) CallPeers(ctx context.Context, convID, account uuid.UUID) ([]uuid.UUID, error) {
+// MaxGroupCall is the most people in one group call (mesh WebRTC: every phone sends its
+// audio/video to every other phone, so this must stay small).
+const MaxGroupCall = 8
+
+// CallPeers returns who to ring: the other member of a 1:1 chat, or the other active
+// members of a group (group=true).
+func (s *Service) CallPeers(ctx context.Context, convID, account uuid.UUID) ([]uuid.UUID, bool, error) {
 	mem, err := requireMember(ctx, s.pool, convID, account, false)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if mem.State != "active" {
-		return nil, apperr.Forbidden("not_accepted", "Accept this chat before calling")
+		return nil, false, apperr.Forbidden("not_accepted", "Accept this chat before calling")
 	}
-	if mem.Kind != "direct" {
-		return nil, apperr.Invalid("group_calls_unavailable", "Group calls aren't available yet")
+	group := mem.Kind != "direct"
+	if group && mem.Kind != "group" {
+		return nil, false, apperr.Invalid("calls_unavailable", "Calls aren't available here")
 	}
 	rows, err := s.pool.Query(ctx, `SELECT account_id, state FROM conversation_members WHERE conversation_id = $1 AND account_id <> $2`, convID, account)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var peers []uuid.UUID
 	for rows.Next() {
@@ -407,16 +412,25 @@ func (s *Service) CallPeers(ctx context.Context, convID, account uuid.UUID) ([]u
 		var st string
 		if err := rows.Scan(&id, &st); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, false, err
 		}
 		if st != "active" {
-			rows.Close()
-			return nil, apperr.Forbidden("not_accepted", "They haven't accepted your message request yet")
+			if !group && st == "requested" {
+				rows.Close()
+				return nil, false, apperr.Forbidden("not_accepted", "They haven't accepted your message request yet")
+			}
+			continue // groups: only ring people who are in the group
 		}
 		peers = append(peers, id)
 	}
 	rows.Close()
-	return peers, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	if len(peers) == 0 {
+		return nil, false, apperr.Invalid("nobody_to_call", "There's nobody else in this chat to call")
+	}
+	return peers, group, nil
 }
 
 // RecordCall adds a call entry (missed/declined/completed…) to the conversation history.

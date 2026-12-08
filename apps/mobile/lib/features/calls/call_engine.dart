@@ -10,6 +10,9 @@ abstract class CallEngine {
   /// Opens camera/mic (asks permission) and the local preview. Throws if denied.
   Future<void> prepare({required bool video});
 
+  /// Group calls: one connection per person, all sharing [primary]'s camera/mic.
+  Future<void> prepareShared(CallEngine primary, {required bool video}) => prepare(video: video);
+
   /// Creates the peer connection with the local tracks.
   Future<void> connect({required List<Map<String, dynamic>> iceServers});
   Future<Map<String, dynamic>> createOffer({bool iceRestart = false});
@@ -48,6 +51,18 @@ class WebRtcEngine extends CallEngine {
       });
 
   bool _video = false;
+  bool _ownsLocal = true;
+
+  @override
+  Future<void> prepareShared(CallEngine primary, {required bool video}) async {
+    if (primary is! WebRtcEngine || primary._local == null) return prepare(video: video);
+    _ownsLocal = false;
+    _video = primary._video;
+    _local = primary._local;
+    _lr = primary._lr;
+    _rr = RTCVideoRenderer();
+    await _rr!.initialize();
+  }
 
   @override
   Future<void> prepare({required bool video}) async {
@@ -180,15 +195,19 @@ class WebRtcEngine extends CallEngine {
 
   @override
   Future<void> close() async {
-    for (final t in _local?.getTracks() ?? const <MediaStreamTrack>[]) {
-      await t.stop();
+    if (_ownsLocal) {
+      for (final t in _local?.getTracks() ?? const <MediaStreamTrack>[]) {
+        await t.stop();
+      }
+      await _local?.dispose();
     }
-    await _local?.dispose();
     await _pc?.close();
-    _lr?.srcObject = null;
     _rr?.srcObject = null;
-    await _lr?.dispose();
     await _rr?.dispose();
+    if (_ownsLocal) {
+      _lr?.srcObject = null;
+      await _lr?.dispose();
+    }
     _pc = null;
     _local = null;
     _lr = _rr = null;

@@ -1,0 +1,205 @@
+package app_test
+
+import (
+	"context"
+	"io"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"pingo/server/internal/ai"
+)
+
+// ---- Pip (fake model; the real Claude API is never called in tests) ----
+
+type fakeAI struct {
+	mu     sync.Mutex
+	system string
+	turns  []ai.Turn
+	stop   string
+}
+
+var theAI = &fakeAI{}
+
+func (f *fakeAI) Complete(_ context.Context, system string, turns []ai.Turn) (string, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.system, f.turns = system, turns
+	if f.stop == "refusal" {
+		return "", "refusal", nil
+	}
+	return "Echo: " + turns[len(turns)-1].Text, "end_turn", nil
+}
+
+func TestPipAssistant(t *testing.T) {
+	u := newUser(t, "pip_")
+	st, s := u.do("GET", "/v1/ai/status", nil)
+	if st != 200 || s["available"] != true || s["name"] != "Pip" || jsonNum(s["daily_limit"]) != "3" {
+		t.Fatalf("status: %d %v", st, s)
+	}
+	secret := "my private question zebra-42"
+	st, r := u.do("POST", "/v1/ai/chat", map[string]any{"messages": []map[string]any{
+		{"role": "assistant", "text": "dropped: must start with the user"},
+		{"role": "user", "text": "hi"}, {"role": "assistant", "text": "Hello!"}, {"role": "user", "text": secret},
+	}})
+	if st != 200 || r["text"] != "Echo: "+secret || jsonNum(r["used_today"]) != "1" {
+		t.Fatalf("chat: %d %v", st, r)
+	}
+	theAI.mu.Lock()
+	if len(theAI.turns) != 3 || theAI.turns[0].Role != "user" || !strings.Contains(theAI.system, "Pip") || strings.Contains(theAI.system, u.name) {
+		t.Fatalf("model got %v / identity leaked", theAI.turns)
+	}
+	theAI.stop = "refusal"
+	theAI.mu.Unlock()
+	if _, r := u.do("POST", "/v1/ai/chat", map[string]any{"messages": []map[string]any{{"role": "user", "text": "x"}}}); r["refused"] != true || r["text"] == "" {
+		t.Fatalf("refusal: %v", r)
+	}
+	theAI.mu.Lock()
+	theAI.stop = ""
+	theAI.mu.Unlock()
+	if st, _ := u.do("POST", "/v1/ai/chat", map[string]any{"messages": []map[string]any{{"role": "user", "text": "   "}}}); st != 422 {
+		t.Fatalf("empty: %d", st)
+	}
+	u.do("POST", "/v1/ai/chat", map[string]any{"messages": []map[string]any{{"role": "user", "text": "3"}}})
+	if st, r := u.do("POST", "/v1/ai/chat", map[string]any{"messages": []map[string]any{{"role": "user", "text": "4"}}}); st != 429 {
+		t.Fatalf("daily limit not enforced: %d %v", st, r)
+	}
+	if strings.Contains(logBuf.String(), secret) {
+		t.Fatal("Pip conversation leaked into logs")
+	}
+}
+
+// ---- group invite links ----
+
+func TestGroupInviteLinks(t *testing.T) {
+	owner, member, joiner, other := newUser(t, "gi_o"), newUser(t, "gi_m"), newUser(t, "gi_j"), newUser(t, "gi_x")
+	g := newGroup(t, owner, "Invite crew", member)
+	if st, _ := member.do("POST", "/v1/conversations/"+g+"/invite", nil); st != 403 {
+		t.Fatalf("non-admin made link: %d", st)
+	}
+	if st, _ := other.do("POST", "/v1/conversations/"+g+"/invite", nil); st != 404 {
+		t.Fatalf("outsider made link: %d", st)
+	}
+	_, o := owner.do("POST", "/v1/conversations/"+g+"/invite", nil)
+	code, _ := o["code"].(string)
+	if len(code) < 20 {
+		t.Fatalf("code: %v", o)
+	}
+	if _, o2 := owner.do("POST", "/v1/conversations/"+g+"/invite", nil); o2["code"] != code {
+		t.Fatal("link changed without reset")
+	}
+	st, pv := joiner.do("GET", "/v1/invites/"+code, nil)
+	if st != 200 || pv["title"] != "Invite crew" || jsonNum(pv["member_count"]) != "2" || pv["already_member"] != false {
+		t.Fatalf("preview: %d %v", st, pv)
+	}
+	st, c := joiner.do("POST", "/v1/invites/"+code+"/join", nil)
+	if st != 200 || c["id"] != g {
+		t.Fatalf("join: %d %v", st, c)
+	}
+	if m := memberIDs(c)[joiner.id]; m == nil || m["state"] != "active" {
+		t.Fatalf("joiner not active: %v", m)
+	}
+	if st, _ := joiner.send(g, "hello all", nil); st != 201 {
+		t.Fatalf("joiner can't post: %d", st)
+	}
+	// Reset kills the old link.
+	_, o3 := owner.do("POST", "/v1/conversations/"+g+"/invite?reset=1", nil)
+	if o3["code"] == code {
+		t.Fatal("reset kept code")
+	}
+	if st, _ := other.do("POST", "/v1/invites/"+code+"/join", nil); st != 404 {
+		t.Fatalf("old link still works: %d", st)
+	}
+	if st, _ := owner.do("DELETE", "/v1/conversations/"+g+"/invite", nil); st != 204 {
+		t.Fatalf("revoke: %d", st)
+	}
+	if st, _ := other.do("GET", "/v1/invites/"+o3["code"].(string), nil); st != 404 {
+		t.Fatal("revoked link works")
+	}
+	// The public page never shows the group name.
+	resp, body := getPage(t, "/g/"+code)
+	if resp != 200 || strings.Contains(body, "Invite crew") || !strings.Contains(body, "invited") {
+		t.Fatalf("page: %d", resp)
+	}
+}
+
+// ---- group calls (mesh) ----
+
+func TestGroupCalls(t *testing.T) {
+	a, b, c, d := newUser(t, "gc_a"), newUser(t, "gc_b"), newUser(t, "gc_c"), newUser(t, "gc_d")
+	g := newGroup(t, a, "Call crew", b, c, d)
+	wsA, wsB, wsC := dialWS(t, a.token), dialWS(t, b.token), dialWS(t, c.token)
+	st, out := a.do("POST", "/v1/calls", map[string]any{"conversation_id": g})
+	if st != 201 {
+		t.Fatalf("start: %d %v", st, out)
+	}
+	call := out["call"].(map[string]any)
+	id := call["id"].(string)
+	if call["group"] != true || len(call["participants"].([]any)) != 3 {
+		t.Fatalf("group call: %v", call)
+	}
+	for _, ws := range []*wsConn{wsB, wsC} {
+		if ws.waitFor(3*time.Second, callEvent("call.incoming", id, "ringing")) == nil {
+			t.Fatal("member not rung")
+		}
+	}
+	// d declines; the call keeps ringing for the others.
+	if _, o := d.do("POST", "/v1/calls/"+id+"/decline", nil); o["call"].(map[string]any)["state"] != "ringing" {
+		t.Fatalf("one decline ended the group call: %v", o)
+	}
+	if st, _ := b.do("POST", "/v1/calls/"+id+"/accept", nil); st != 200 {
+		t.Fatal("b accept")
+	}
+	if wsA.waitFor(3*time.Second, callEvent("call.update", id, "active")) == nil {
+		t.Fatal("not active")
+	}
+	// Pressing call in the group again joins the live call instead of starting another.
+	_, o := c.do("POST", "/v1/calls", map[string]any{"conversation_id": g})
+	if o["call"].(map[string]any)["id"] != id {
+		t.Fatalf("second start made a new call: %v", o)
+	}
+	if st, _ := c.do("POST", "/v1/calls/"+id+"/accept", nil); st != 200 {
+		t.Fatal("c join")
+	}
+	// Addressed signals reach only their recipient.
+	if st, _ := b.do("POST", "/v1/calls/"+id+"/signal", map[string]any{"kind": "offer", "to": c.id, "data": map[string]any{"sdp": "b->c"}}); st != 204 {
+		t.Fatalf("signal: %d", st)
+	}
+	if e := wsC.waitFor(3*time.Second, func(e map[string]any) bool { return e["type"] == "call.signal" && e["from"] == b.id }); e == nil {
+		t.Fatal("c didn't get b's offer")
+	}
+	if wsA.waitFor(500*time.Millisecond, func(e map[string]any) bool { return e["type"] == "call.signal" && e["from"] == b.id }) != nil {
+		t.Fatal("a got a signal meant for c")
+	}
+	if st, _ := b.do("POST", "/v1/calls/"+id+"/signal", map[string]any{"kind": "offer", "data": map[string]any{}}); st != 422 {
+		t.Fatalf("unaddressed offer: %d", st)
+	}
+	if st, _ := d.do("POST", "/v1/calls/"+id+"/signal", map[string]any{"kind": "ice", "to": a.id, "data": map[string]any{}}); st != 403 {
+		t.Fatalf("non-joined signalled: %d", st)
+	}
+	// The caller leaves: the call goes on for b and c.
+	if _, o := a.do("POST", "/v1/calls/"+id+"/end", nil); o["call"].(map[string]any)["state"] != "active" || o["call"].(map[string]any)["caller_left"] != true {
+		t.Fatalf("caller leaving ended the call: %v", o)
+	}
+	// a can start/join again (they're not "busy").
+	if _, o := a.do("POST", "/v1/calls", map[string]any{"conversation_id": g}); o["call"].(map[string]any)["id"] != id {
+		t.Fatal("a can't find live call")
+	}
+	b.do("POST", "/v1/calls/"+id+"/end", nil)
+	// Only c left → the call ends.
+	if wsC.waitFor(3*time.Second, callEvent("call.update", id, "ended")) == nil {
+		t.Fatal("call didn't end when one person remained")
+	}
+}
+
+func getPage(t *testing.T, path string) (int, string) {
+	t.Helper()
+	resp, err := server.Client().Get(server.URL + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}

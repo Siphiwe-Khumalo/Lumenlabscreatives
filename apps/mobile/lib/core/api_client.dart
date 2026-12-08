@@ -311,6 +311,25 @@ class ApiClient {
 
   Future<void> leave(String id) => _send('POST', '/v1/conversations/$id/leave');
 
+  // --- Group invite links ---
+
+  Future<String> groupInviteCode(String id, {bool reset = false}) async =>
+      ((await _send('POST', '/v1/conversations/$id/invite${reset ? '?reset=1' : ''}')) as Map)['code'] as String;
+  Future<void> revokeGroupInvite(String id) => _send('DELETE', '/v1/conversations/$id/invite');
+  Future<Map<String, dynamic>> previewInvite(String code) async =>
+      (await _send('GET', '/v1/invites/${Uri.encodeComponent(code)}') as Map).cast<String, dynamic>();
+  Future<Conversation> joinByInvite(String code) async =>
+      Conversation.fromJson(await _send('POST', '/v1/invites/${Uri.encodeComponent(code)}/join') as Map<String, dynamic>);
+
+  /// The shareable link for an invite code (served by the Pingo server).
+  String inviteLink(String code) => '${baseUrl.toString().replaceAll(RegExp(r'/+$'), '')}/g/$code';
+
+  // --- Pip, the AI assistant ---
+
+  Future<Map<String, dynamic>> aiStatus() async => (await _send('GET', '/v1/ai/status') as Map).cast<String, dynamic>();
+  Future<Map<String, dynamic>> aiChat(List<Map<String, String>> messages) async =>
+      (await _send('POST', '/v1/ai/chat', body: {'messages': messages}) as Map).cast<String, dynamic>();
+
   // --- Communities (Phase 4C) ---
 
   Future<List<Community>> myCommunities() async =>
@@ -529,7 +548,11 @@ class ApiClient {
   Future<Map<String, dynamic>> declineCall(String id) async => await _send('POST', '/v1/calls/$id/decline') as Map<String, dynamic>;
   Future<Map<String, dynamic>> endCall(String id, {String? reason}) async =>
       await _send('POST', '/v1/calls/$id/end${reason == null ? '' : '?reason=$reason'}') as Map<String, dynamic>;
-  Future<void> callSignal(String id, String kind, Map<String, dynamic> data) => _send('POST', '/v1/calls/$id/signal', body: {'kind': kind, 'data': data});
+  /// [to]: group calls address each signal to one participant.
+  Future<void> callSignal(String id, String kind, Map<String, dynamic> data, {String? to}) =>
+      _send('POST', '/v1/calls/$id/signal', body: {'kind': kind, 'data': data, 'to': ?to});
+  Future<List<Map<String, dynamic>>> callHistory() async =>
+      [for (final c in ((await _send('GET', '/v1/calls')) as Map)['calls'] as List) (c as Map).cast<String, dynamic>()];
   Future<Map<String, dynamic>> callIceServers() async => await _send('GET', '/v1/calls/ice-servers') as Map<String, dynamic>;
   Future<Map<String, dynamic>> activeCall() async => await _send('GET', '/v1/calls/active') as Map<String, dynamic>;
 

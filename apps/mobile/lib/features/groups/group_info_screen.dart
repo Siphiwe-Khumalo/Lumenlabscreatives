@@ -10,6 +10,7 @@ import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import 'conversation_avatar.dart';
+import 'invite_link.dart';
 import 'people_picker.dart';
 
 /// Group details: photo, name, members and admin actions. Every action is re-checked by the server.
@@ -237,6 +238,14 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               leading: CircleAvatar(backgroundColor: c.accent.withValues(alpha: 0.14), child: Icon(Icons.person_add_alt_1_outlined, color: c.accent)),
               title: const Text('Add people'),
               onTap: _busy ? null : _addPeople,
+            ),
+          if (admin && !_c.isChannel)
+            ListTile(
+              key: const Key('group.inviteLink'),
+              leading: CircleAvatar(backgroundColor: c.accent.withValues(alpha: 0.14), child: Icon(Icons.link_rounded, color: c.accent)),
+              title: const Text('Invite with a link'),
+              subtitle: const Text('Share a link anyone can use to join'),
+              onTap: () => showInviteLinkSheet(context, _c),
             ),
           for (final m in members)
             ListTile(

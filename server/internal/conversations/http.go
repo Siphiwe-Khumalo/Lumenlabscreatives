@@ -190,6 +190,39 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator, rateLimits bo
 		return http.StatusOK, c, err
 	}))
 
+	mux.HandleFunc("POST /v1/conversations/{id}/invite", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
+		id, err := conv(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		if err := limited(mutateLimit, p); err != nil {
+			return 0, nil, err
+		}
+		code, err := s.InviteCode(r.Context(), p, id, r.URL.Query().Get("reset") == "1")
+		return http.StatusOK, map[string]any{"code": code}, err
+	}))
+	mux.HandleFunc("DELETE /v1/conversations/{id}/invite", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
+		id, err := conv(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		return http.StatusNoContent, nil, s.RevokeInvite(r.Context(), p, id)
+	}))
+	mux.HandleFunc("GET /v1/invites/{code}", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
+		if err := limited(mutateLimit, p); err != nil { // stops code guessing
+			return 0, nil, err
+		}
+		v, err := s.PreviewInvite(r.Context(), p, r.PathValue("code"))
+		return http.StatusOK, v, err
+	}))
+	mux.HandleFunc("POST /v1/invites/{code}/join", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
+		if err := limited(mutateLimit, p); err != nil {
+			return 0, nil, err
+		}
+		c, err := s.JoinByInvite(r.Context(), p, r.PathValue("code"))
+		return http.StatusOK, c, err
+	}))
+
 	mux.HandleFunc("DELETE /v1/conversations/{id}/members/{account}", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
 		id, err := conv(r)
 		if err != nil {

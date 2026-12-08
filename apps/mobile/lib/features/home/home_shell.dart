@@ -8,6 +8,7 @@ import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import '../chat/chat_screen.dart';
+import '../groups/invite_link.dart';
 import '../conversations/conversations_screen.dart';
 import '../communities/communities_screens.dart';
 import '../profile/profile_screens.dart';
@@ -35,7 +36,17 @@ class _HomeShellState extends State<HomeShell> {
     _init = true;
     _s = AppScope.of(context);
     _s.conversations.addListener(_syncSelection);
+    // Opened from a shared group link in the browser (/?join=CODE): offer to join.
+    final join = _joinParamUsed ? null : Uri.base.queryParameters['join'];
+    if (join != null && join.isNotEmpty) {
+      _joinParamUsed = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => JoinGroupScreen(initial: join)));
+      });
+    }
   }
+
+  static bool _joinParamUsed = false;
 
   /// Drop the selection when that conversation disappears (left, removed, declined).
   void _syncSelection() {
