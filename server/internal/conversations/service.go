@@ -138,6 +138,11 @@ type Message struct {
 	ReplyTo        *ReplyRef       `json:"reply_to,omitempty"`
 	Attachment     *AttachmentInfo `json:"attachment,omitempty"`
 	Reactions      []Reaction      `json:"reactions"`
+	// View-once: Payload is withheld everywhere except POST …/open (once per recipient).
+	ViewOnce     bool   `json:"view_once,omitempty"`
+	ViewOnceKind string `json:"view_once_kind,omitempty"` // text | image | video | voice
+	Viewed       bool   `json:"viewed,omitempty"`         // the viewer has opened it
+	Opened       bool   `json:"opened,omitempty"`         // a recipient has opened it (for the sender)
 }
 
 // Conversation is the caller's view of a conversation.
@@ -216,7 +221,10 @@ const msgCols = `m.conversation_id, m.seq, m.rev, m.client_msg_id, m.sender_acco
 	m.edited_at, m.deleted_at, m.deleted_by, m.reply_to_seq,
 	(r.seq IS NOT NULL), r.sender_account_id, r.payload, (r.deleted_at IS NOT NULL), ra.kind,
 	a.id, a.kind, a.mime, a.filename, a.size_bytes, a.width, a.height, a.duration_ms, (a.preview_key IS NOT NULL),
-	a.quality, a.original_mime, COALESCE(a.original_size, a.size_bytes), (a.low_key IS NOT NULL), a.codec, (a.expired_at IS NOT NULL)`
+	a.quality, a.original_mime, COALESCE(a.original_size, a.size_bytes), (a.low_key IS NOT NULL), a.codec, (a.expired_at IS NOT NULL),
+	m.view_once,
+	EXISTS (SELECT 1 FROM message_views v WHERE v.conversation_id = m.conversation_id AND v.seq = m.seq AND v.account_id = me.account_id),
+	EXISTS (SELECT 1 FROM message_views v WHERE v.conversation_id = m.conversation_id AND v.seq = m.seq AND v.account_id IS DISTINCT FROM m.sender_account_id)`
 
 // msgFrom joins the viewer's membership ($1 = viewer account id) so history before the
 // viewer joined is never returned, including inside reply previews. Callers must check
@@ -260,10 +268,11 @@ func scanMessage(row pgx.CollectableRow) (Message, error) {
 	var aQuality, aOrigMime, aCodec *string
 	var aOrigSize *int64
 	var aExpired *bool
+	var viewed, opened bool
 	err := row.Scan(&m.ConversationID, &m.Seq, &m.Rev, &m.ClientMsgID, &sender, &m.Type, &m.Envelope, &m.Payload, &m.CreatedAt,
 		&m.EditedAt, &m.DeletedAt, &deletedBy, &replySeq, &rFound, &rSender, &rPayload, &rDeleted, &raKind,
 		&aID, &aKind, &aMime, &aFilename, &aSize, &aW, &aH, &aDur, &aPreview,
-		&aQuality, &aOrigMime, &aOrigSize, &aLow, &aCodec, &aExpired)
+		&aQuality, &aOrigMime, &aOrigSize, &aLow, &aCodec, &aExpired, &m.ViewOnce, &viewed, &opened)
 	if err != nil {
 		return m, err
 	}
@@ -295,6 +304,14 @@ func scanMessage(row pgx.CollectableRow) (Message, error) {
 		m.Attachment.Expired = aExpired != nil && *aExpired
 	}
 	m.Reactions = []Reaction{}
+	if m.ViewOnce {
+		m.Viewed, m.Opened = viewed, opened
+		m.ViewOnceKind = "text"
+		if m.Attachment != nil {
+			m.ViewOnceKind = m.Attachment.Kind
+		}
+		m.Payload = []byte(`{"v":1,"type":"view_once"}`) // never in history or realtime
+	}
 	return m, nil
 }
 
@@ -535,6 +552,7 @@ type SendInput struct {
 	Payload      []byte     `json:"payload"`
 	ReplyToSeq   *int64     `json:"reply_to_seq,omitempty"`
 	AttachmentID *uuid.UUID `json:"attachment_id,omitempty"`
+	ViewOnce     bool       `json:"view_once,omitempty"`
 }
 
 // plainContent is the plain-v0 content schema (see apps/mobile/lib/core/models.dart).
@@ -605,6 +623,12 @@ func (s *Service) Send(ctx context.Context, p auth.Principal, convID uuid.UUID, 
 	if err != nil {
 		return Message{}, false, err
 	}
+	if in.ViewOnce && typ != "text" && typ != "image" && typ != "video" && typ != "voice" {
+		return Message{}, false, apperr.Invalid("view_once_unsupported", "Only texts, photos, videos and voice notes can be view once")
+	}
+	if in.ViewOnce && in.ReplyToSeq != nil {
+		return Message{}, false, apperr.Invalid("view_once_unsupported", "View-once messages can't be replies")
+	}
 	if (typ == "text" || typ == "pack" || typ == "creation") != (in.AttachmentID == nil) {
 		return Message{}, false, apperr.Invalid("attachment_mismatch", "Attachment messages need exactly one attachment; text messages none")
 	}
@@ -633,9 +657,12 @@ func (s *Service) Send(ctx context.Context, p auth.Principal, convID uuid.UUID, 
 		}
 		if in.ReplyToSeq != nil {
 			var mt string
-			var deleted bool
-			err := tx.QueryRow(ctx, `SELECT msg_type, deleted_at IS NOT NULL FROM messages WHERE conversation_id = $1 AND seq = $2 AND seq >= $3`,
-				convID, *in.ReplyToSeq, mem.JoinedSeq).Scan(&mt, &deleted)
+			var deleted, vo bool
+			err := tx.QueryRow(ctx, `SELECT msg_type, deleted_at IS NOT NULL, view_once FROM messages WHERE conversation_id = $1 AND seq = $2 AND seq >= $3`,
+				convID, *in.ReplyToSeq, mem.JoinedSeq).Scan(&mt, &deleted, &vo)
+			if err == nil && vo {
+				return apperr.Invalid("invalid_reply", "You can't reply to a view-once message")
+			}
 			if errors.Is(err, pgx.ErrNoRows) || (err == nil && mt != "user") {
 				return apperr.Invalid("invalid_reply", "The message you replied to is not available")
 			}
@@ -677,9 +704,9 @@ func (s *Service) Send(ctx context.Context, p auth.Principal, convID uuid.UUID, 
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO messages (conversation_id, seq, rev, sender_account_id, sender_device_id, client_msg_id, envelope, payload, size_bytes,
-			reply_to_seq, attachment_id, search_text) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+			reply_to_seq, attachment_id, search_text, view_once) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
 			convID, seq, rev, p.AccountID, p.DeviceID, in.ClientMsgID, in.Envelope, in.Payload, len(in.Payload),
-			in.ReplyToSeq, in.AttachmentID, nullIfEmpty(text)); err != nil {
+			in.ReplyToSeq, in.AttachmentID, viewOnceSearch(in.ViewOnce, text), in.ViewOnce); err != nil {
 			return err
 		}
 		if in.AttachmentID != nil {
@@ -906,4 +933,11 @@ func (s *Service) Connections(ctx context.Context, accountID uuid.UUID) ([]uuid.
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
+func viewOnceSearch(viewOnce bool, text string) *string {
+	if viewOnce {
+		return nil // never searchable
+	}
+	return nullIfEmpty(text)
 }

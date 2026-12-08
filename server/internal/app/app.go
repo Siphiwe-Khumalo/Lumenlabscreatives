@@ -161,6 +161,9 @@ func (a *App) RunMaintenance(ctx context.Context) {
 			if n, err := a.Identity.PurgeUnverified(ctx); err == nil && n > 0 {
 				a.logger.Info("maintenance: removed unverified registrations", "count", n)
 			}
+			if _, err := a.Convs.PurgeViewOnce(ctx); err != nil {
+				a.logger.Warn("maintenance: view-once purge failed", "err", err)
+			}
 			if _, err := a.Convs.PurgeDeliveredMedia(ctx); err != nil {
 				a.logger.Warn("maintenance: media retention failed", "err", err)
 			}

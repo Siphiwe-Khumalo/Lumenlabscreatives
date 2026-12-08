@@ -259,6 +259,19 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator, rateLimits bo
 		return http.StatusOK, m, err
 	}))
 
+	mux.HandleFunc("POST /v1/conversations/{id}/messages/{seq}/open", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
+		id, err := conv(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		seq, err := pathSeq(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		out, err := s.OpenViewOnce(r.Context(), p, id, seq)
+		return 200, out, err
+	}))
+
 	mux.HandleFunc("GET /v1/conversations/{id}/messages/{seq}", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
 		id, err := conv(r)
 		if err != nil {

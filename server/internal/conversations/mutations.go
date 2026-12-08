@@ -44,6 +44,11 @@ func (s *Service) Edit(ctx context.Context, p auth.Principal, convID uuid.UUID, 
 	if err != nil {
 		return Message{}, err
 	}
+	var vo bool
+	_ = s.pool.QueryRow(ctx, `SELECT view_once FROM messages WHERE conversation_id = $1 AND seq = $2`, convID, seq).Scan(&vo)
+	if vo {
+		return Message{}, apperr.Invalid("view_once_unsupported", "View-once messages can't be edited")
+	}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		mem, err := requireActive(ctx, tx, convID, p.AccountID, false)
 		if err != nil {

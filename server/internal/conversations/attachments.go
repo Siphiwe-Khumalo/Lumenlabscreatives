@@ -530,6 +530,11 @@ func (s *Service) OpenAttachment(ctx context.Context, p auth.Principal, id uuid.
 			return d, errAttachmentNotFound
 		}
 	}
+	if purpose == "message" {
+		if vo, ok := s.viewOnceMediaAllowed(ctx, p.AccountID, id); vo && !ok {
+			return d, errAttachmentNotFound // view-once: only right after opening, never the sender
+		}
+	}
 	if purpose == "message" && v != VariantPreview && !isUploader {
 		s.recordDownload(ctx, id, p.AccountID)
 	}
