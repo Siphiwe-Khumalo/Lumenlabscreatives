@@ -49,7 +49,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_ctrl != null) return;
     _s = AppScope.of(context);
     _s.conversations.openConversationId = widget.conversation.id;
-    _ctrl = ChatController(api: _s.api, realtime: _s.realtime, conversation: widget.conversation, cache: _s.cache)..loadInitial();
+    _ctrl = ChatController(api: _s.api, realtime: _s.realtime, conversation: widget.conversation, cache: _s.cache, outbox: _s.outbox)..loadInitial();
     _ctrl!.visible = true;
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(() {

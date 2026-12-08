@@ -5,6 +5,7 @@ import 'core/attachment_cache.dart';
 import 'core/auth_controller.dart';
 import 'design_system/appearance.dart';
 import 'core/models.dart';
+import 'core/outbox.dart';
 import 'core/presence_controller.dart';
 import 'core/realtime_client.dart';
 import 'design_system/theme.dart';
@@ -36,6 +37,7 @@ class AppServices {
   AppServices({required this.api, RealtimeClient? realtime}) : realtime = realtime ?? RealtimeClient(api) {
     auth = AuthController(api);
     conversations = ConversationsController(api, this.realtime);
+    this.realtime.onConnected.listen((_) => outbox.flush().then((_) => conversations.load()));
     status = StatusController(api, this.realtime);
     presence = PresenceController(api, this.realtime);
     calls = CallController(
@@ -67,6 +69,9 @@ class AppServices {
   late final PresenceController presence;
   late final CallController calls;
   late final config = AppConfigController(api);
+
+  /// Texts written offline; flushed at start-up and whenever the connection returns.
+  late final outbox = Outbox(api);
   late final cache = AttachmentCache(api);
   /// Theme mode, accent, bubble colour, wallpaper and per-chat looks (user's choice).
   final appearance = AppearanceController();
@@ -103,10 +108,12 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
     if (s.auth.status == AuthStatus.signedIn) {
       s.realtime.start();
       s.config.loadFlags();
+      s.outbox.flush();
       s.conversations.load();
       s.status.load();
     } else if (s.auth.status == AuthStatus.signedOut) {
       s.realtime.stop();
+      s.outbox.reset();
       s.conversations.items = [];
       s.selectedChat.value = null;
       s.status.groups = [];

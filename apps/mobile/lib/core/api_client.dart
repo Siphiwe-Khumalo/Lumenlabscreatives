@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'local_cache.dart';
 import 'models.dart';
 import 'studio_models.dart';
 import 'session_store.dart';
@@ -188,10 +189,34 @@ class ApiClient {
 
   // --- Conversations ---
 
+  /// Offline copies (Android/iOS): the chat list and each chat's latest page are saved after
+  /// every successful load and used when there's no connection.
+  LocalCache offlineCache = LocalCache.instance;
+  bool offline = false;
+
+  Future<dynamic> _cached(String key, String path) async {
+    try {
+      final j = await _send('GET', path);
+      offline = false;
+      unawaited(offlineCache.write(key, jsonEncode(j)).catchError((_) {}));
+      return j;
+    } on ApiException catch (e) {
+      if (!e.isNetwork) rethrow;
+      final raw = await offlineCache.read(key);
+      if (raw == null) rethrow;
+      offline = true;
+      return jsonDecode(raw);
+    }
+  }
+
   Future<List<Conversation>> conversations() async {
-    final j = await _send('GET', '/v1/conversations') as Map<String, dynamic>;
+    final j = await _cached('conversations', '/v1/conversations') as Map<String, dynamic>;
     return [for (final c in j['conversations'] as List) Conversation.fromJson(c as Map<String, dynamic>)];
   }
+
+  /// The newest page of a chat (cached for offline reading).
+  Future<List<Message>> latestMessages(String id, {required int beforeSeq, int limit = 50}) async =>
+      _messages(await _cached('msgs_$id', '/v1/conversations/$id/messages?before_seq=$beforeSeq&limit=$limit'));
 
   Future<Conversation> conversation(String id) async =>
       Conversation.fromJson(await _send('GET', '/v1/conversations/$id') as Map<String, dynamic>);

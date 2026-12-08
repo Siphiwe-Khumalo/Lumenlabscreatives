@@ -84,6 +84,8 @@ class AuthController extends ChangeNotifier {
 
   Future<void> logout() async {
     await api.logout();
+    // Saved chats and the outbox belong to this account: remove them from the device.
+    await api.offlineCache.clear().catchError((_) {});
     profile = null;
     status = AuthStatus.signedOut;
     notifyListeners();

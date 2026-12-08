@@ -54,6 +54,7 @@ class ViewOnceBody extends StatelessWidget {
     return Semantics(
       button: canOpen,
       label: 'View-once ${viewOnceLabel(kind).toLowerCase()}. $status',
+      onTap: canOpen ? onOpen : null,
       excludeSemantics: true,
       child: InkWell(
         key: Key('viewOnce.${item.seq ?? item.clientMsgId}'),

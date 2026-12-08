@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/api_client.dart';
 import '../../core/attachment_cache.dart';
 import '../../core/models.dart';
+import '../../core/outbox.dart';
 import '../../core/platform/video_source.dart';
 import '../../core/realtime_client.dart';
 
@@ -84,11 +85,20 @@ class ChatItem {
 /// and reactions missed while offline are applied, not just new messages.
 /// Pending sends live in memory only — durable offline queueing is Phase 5 (OFFLINE_SYNC).
 class ChatController extends ChangeNotifier {
-  ChatController({required this.api, required this.realtime, required this.conversation, AttachmentCache? cache})
+  ChatController({required this.api, required this.realtime, required this.conversation, AttachmentCache? cache, this.outbox})
       : cache = cache ?? AttachmentCache(api) {
     _subs.add(realtime.events.listen(_onEvent));
-    _subs.add(realtime.onConnected.listen((_) => _catchUp()));
+    _subs.add(realtime.onConnected.listen((_) async {
+      await _catchUp();
+      // Back online: send what was queued while offline (same client_msg_id: no duplicates).
+      for (final i in List.of(items)) {
+        if (i.message == null && i.pending == null && i.state == DeliveryState.sending) unawaited(_deliver(i));
+      }
+    }));
   }
+
+  /// Durable offline queue for texts (null in tests that don't need it).
+  final Outbox? outbox;
 
   final ApiClient api;
   final RealtimeClient realtime;
@@ -172,8 +182,22 @@ class ChatController extends ChangeNotifier {
 
   Future<void> loadInitial() async {
     try {
-      final page = await api.messages(conversation.id, beforeSeq: conversation.headSeq + 1, limit: pageSize);
+      final page = await api.latestMessages(conversation.id, beforeSeq: conversation.headSeq + 1, limit: pageSize);
       _merge(page, initial: true);
+      // Messages written offline (possibly before the app was restarted) show as waiting.
+      final outbox = this.outbox;
+      if (outbox != null) {
+        for (final e in await outbox.forConversation(conversation.id)) {
+          if (items.any((i) => i.clientMsgId == e.clientMsgId)) continue;
+          items.add(ChatItem(
+              clientMsgId: e.clientMsgId,
+              senderId: me,
+              content: MessageContent.text(e.text),
+              createdAt: e.createdAt,
+              state: DeliveryState.sending,
+              viewOnce: e.viewOnce));
+        }
+      }
       hasOlder = page.length == pageSize && (page.firstOrNull?.seq ?? 1) > conversation.myJoinedSeq;
       error = null;
       _ack();
@@ -422,6 +446,17 @@ class ChatController extends ChangeNotifier {
   String? lastError;
 
   Future<void> _deliver(ChatItem item) async {
+    // Texts go through the durable outbox: kept on the device until the server has them.
+    final queued = item.pending == null && outbox != null && item.content.type == 'text';
+    if (queued) {
+      await outbox!.add(OutboxEntry(
+          conversationId: conversation.id,
+          clientMsgId: item.clientMsgId,
+          text: item.content.text ?? '',
+          createdAt: item.createdAt,
+          replyToSeq: item.replyTo?.seq,
+          viewOnce: item.viewOnce));
+    }
     try {
       final p = item.pending;
       if (p != null && p.uploaded == null) {
@@ -442,9 +477,18 @@ class ChatController extends ChangeNotifier {
       final m = await api.send(conversation.id,
           clientMsgId: item.clientMsgId, content: item.content, replyToSeq: item.replyTo?.seq, attachmentId: p?.uploaded?.id, viewOnce: item.viewOnce);
       if (conversation.isRequest) conversation.myState = 'active';
+      if (queued) unawaited(outbox!.remove(item.clientMsgId));
       _merge([m]);
       lastError = null;
     } on ApiException catch (e) {
+      if (queued && e.isNetwork) {
+        // Offline: stays queued (clock icon) and is sent automatically when back online.
+        item.state = DeliveryState.sending;
+        lastError = null;
+        _notify();
+        return;
+      }
+      if (queued) unawaited(outbox!.remove(item.clientMsgId));
       item.state = DeliveryState.failed;
       // Validation failures (bad file type, too large) won't succeed on retry: say why.
       lastError = e.isNetwork ? null : e.message;
