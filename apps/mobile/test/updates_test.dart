@@ -7,7 +7,10 @@ import 'package:http/testing.dart';
 import 'package:pingo/core/api_client.dart';
 import 'package:pingo/core/models.dart';
 import 'package:pingo/core/session_store.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pingo/design_system/theme.dart';
 import 'package:pingo/features/updates/app_config.dart';
+import 'package:pingo/features/updates/update_ui.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -76,5 +79,25 @@ void main() {
     await c2.loadFlags(); // fails quietly
     expect(c2.on('calls'), isFalse);
     c2.dispose();
+  });
+
+  testWidgets('update pop-up: shows on launch, Update now opens the install panel, Later hides it', (tester) async {
+    updateResponse = {'update_available': true, 'mandatory': false, 'latest': rel('1.4.0', 8), 'history': [rel('1.4.0', 8)]};
+    final c = AppConfigController(api(), platformOverride: 'android', buildOverride: 7);
+    await tester.runAsync(c.checkUpdate);
+    await tester.pumpWidget(MaterialApp(
+      theme: buildTheme(Brightness.light),
+      home: const Scaffold(body: Text('home')),
+      builder: (context, child) => Stack(children: [child!, Positioned.fill(child: UpdateGate(config: c))]), // above the navigator, as in the app
+    ));
+    expect(find.text('Update available'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('update.view')));
+    await tester.pump();
+    expect(find.byKey(const Key('update.install')), findsOneWidget);
+    await tester.tap(find.text('Later'));
+    await tester.pump();
+    expect(find.text('Update available'), findsNothing);
+    expect(find.byKey(const Key('update.install')), findsNothing);
+    c.dispose();
   });
 }
