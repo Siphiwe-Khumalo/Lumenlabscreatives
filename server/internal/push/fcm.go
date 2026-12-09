@@ -27,6 +27,10 @@ type Message struct {
 	Title string
 	Body  string
 	TTL   time.Duration
+	// Private is shown only on the phone (e.g. caller name); sent sealed with the device key,
+	// never in plaintext. Devices without a key get nothing of it.
+	Private map[string]any
+	sealed  string
 }
 
 // Sender delivers to one device token. ErrUnregistered means the token is dead (delete it).
@@ -147,7 +151,7 @@ func (f *FCM) Send(ctx context.Context, token string, m Message) error {
 	}
 	msg := map[string]any{
 		"token": token,
-		"data":  map[string]string{"kind": m.Kind}, // no content, no identifiers
+		"data":  pushData(m), // no plaintext content or identifiers
 		"apns":  map[string]any{"headers": map[string]string{"apns-priority": "10", "apns-collapse-id": m.Kind}},
 	}
 	if m.Kind == "message" || m.Kind == "test" {
@@ -179,3 +183,14 @@ func (f *FCM) Send(ctx context.Context, token string, m Message) error {
 	}
 	return nil
 }
+
+func pushData(m Message) map[string]string {
+	d := map[string]string{"kind": m.Kind}
+	if m.sealed != "" {
+		d["p"] = m.sealed // ciphertext only the device can open
+	}
+	return d
+}
+
+// DataForTest exposes the data block a device receives (tests only).
+func DataForTest(m Message) map[string]string { return pushData(m) }

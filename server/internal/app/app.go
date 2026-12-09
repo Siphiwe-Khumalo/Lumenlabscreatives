@@ -3,11 +3,14 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"pingo/server/internal/ai"
+	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pingo/server/internal/appconfig"
@@ -82,6 +85,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 		pushSender = push.Log{L: logger}
 	}
 	pusher := push.NewService(pool, hub, pushSender, logger)
+	pusher.CallLabel = func(call any) (string, string) { return callLabel(pool, call) }
 	convs := conversations.NewService(pool, ids, pusher, blobs, cfg.MaxMessageBytes, cfg.MaxUploadBytes)
 	hub.EnableTyping(convs)
 	ff := transcode.New(cfg.FFmpeg)
@@ -207,4 +211,44 @@ func (a *App) RunMaintenance(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// callLabel names an incoming call for the ringing screen: who is calling (or which group) and
+// whether it's voice or video. Only ever sent sealed to the callee's phone.
+func callLabel(pool *pgxpool.Pool, call any) (string, string) {
+	b, err := json.Marshal(call)
+	if err != nil {
+		return "", ""
+	}
+	var c struct {
+		CallerID       uuid.UUID `json:"caller_id"`
+		ConversationID uuid.UUID `json:"conversation_id"`
+		Group          bool      `json:"group"`
+		Video          bool      `json:"video"`
+	}
+	if json.Unmarshal(b, &c) != nil {
+		return "", ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var caller, title string
+	_ = pool.QueryRow(ctx, `SELECT display_name FROM accounts WHERE id = $1`, c.CallerID).Scan(&caller)
+	kind := "Voice call"
+	if c.Video {
+		kind = "Video call"
+	}
+	if c.Group {
+		_ = pool.QueryRow(ctx, `SELECT COALESCE(title, '') FROM conversations WHERE id = $1`, c.ConversationID).Scan(&title)
+		if title == "" {
+			title = "Group call"
+		}
+		if caller != "" {
+			return title, caller + " · group " + strings.ToLower(kind)
+		}
+		return title, "Group " + strings.ToLower(kind)
+	}
+	if caller == "" {
+		return "", ""
+	}
+	return caller, kind
 }

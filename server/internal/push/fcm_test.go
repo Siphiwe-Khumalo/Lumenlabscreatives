@@ -2,6 +2,9 @@ package push
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/base64"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -79,5 +82,29 @@ func TestFCMSend(t *testing.T) {
 	}
 	if _, err := NewFCM(`{"project_id":"x"}`); err == nil {
 		t.Fatal("incomplete credentials accepted")
+	}
+}
+
+func TestSealRoundTrip(t *testing.T) {
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i)
+	}
+	sealed, err := seal(key, map[string]any{"t": "Lerato Nkosi", "b": "Voice call"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(sealed, "Lerato") {
+		t.Fatal("name visible in the push")
+	}
+	raw, _ := base64.StdEncoding.DecodeString(sealed)
+	block, _ := aes.NewCipher(key)
+	gcm, _ := cipher.NewGCM(block)
+	plain, err := gcm.Open(nil, raw[:12], raw[12:], nil)
+	if err != nil || !strings.Contains(string(plain), `"t":"Lerato Nkosi"`) {
+		t.Fatalf("open: %v %s", err, plain)
+	}
+	if d := pushData(Message{Kind: "call", sealed: sealed}); d["p"] != sealed || len(d) != 2 {
+		t.Fatalf("data: %v", d)
 	}
 }

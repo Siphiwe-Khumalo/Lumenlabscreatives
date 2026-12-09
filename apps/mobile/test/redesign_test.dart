@@ -61,9 +61,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hey, Rethabile'), findsOneWidget);
-    expect(find.text('Add story'), findsOneWidget);
-    expect(find.text('Thandi'), findsWidgets); // story label + chat row
-    expect(find.bySemanticsLabel(RegExp(r'^Thandi, new status')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Create a story')), findsOneWidget);
+    expect(find.text('Thandi'), findsWidgets); // chat row
+    expect(find.bySemanticsLabel(RegExp(r'^Thandi, new story')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^Thandi\. Online\.')), findsOneWidget, reason: 'online contact gets the presence dot');
     expect(find.byType(PillNav), findsOneWidget);
 

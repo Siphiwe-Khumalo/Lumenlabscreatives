@@ -2,6 +2,7 @@ package push
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -31,9 +32,13 @@ type Service struct {
 	pool   *pgxpool.Pool
 	hub    Hub
 	sender Sender // nil = push disabled (no credentials configured)
-	log    *slog.Logger
-	mu     sync.Mutex
-	recent map[string]time.Time // throttle: one "new message" push per account per 15 s
+
+	// CallLabel names an incoming call for the ringing screen (caller or group name, "voice
+	// call"/"video call"). Sent sealed to each device; set by the app.
+	CallLabel func(call any) (title, body string)
+	log       *slog.Logger
+	mu        sync.Mutex
+	recent    map[string]time.Time // throttle: one "new message" push per account per 15 s
 }
 
 func NewService(pool *pgxpool.Pool, hub Hub, sender Sender, log *slog.Logger) *Service {
@@ -71,6 +76,11 @@ func (s *Service) Notify(ids []uuid.UUID, event any) {
 		}
 	case "call.incoming":
 		msg = Message{Kind: "call", Title: "Pingo", Body: "Incoming call", TTL: 45 * time.Second}
+		if s.CallLabel != nil {
+			if t, b := s.CallLabel(ev["call"]); t != "" {
+				msg.Private = map[string]any{"t": t, "b": b}
+			}
+		}
 		for _, id := range ids {
 			if !s.hub.Connected(id) {
 				targets = append(targets, id)
@@ -152,7 +162,7 @@ func (s *Service) send(accounts []uuid.UUID, m Message) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	// Only devices still signed in: a logged-out phone gets nothing.
-	rows, err := s.pool.Query(ctx, `SELECT t.device_id, t.token FROM push_tokens t WHERE t.account_id = ANY($1)
+	rows, err := s.pool.Query(ctx, `SELECT t.device_id, t.token, t.seal_key FROM push_tokens t WHERE t.account_id = ANY($1)
 		AND EXISTS (SELECT 1 FROM sessions x WHERE x.device_id = t.device_id AND x.revoked_at IS NULL)`, accounts)
 	if err != nil {
 		return
@@ -160,17 +170,24 @@ func (s *Service) send(accounts []uuid.UUID, m Message) {
 	type tok struct {
 		dev   uuid.UUID
 		token string
+		key   []byte
 	}
 	list, _ := pgx.CollectRows(rows, func(r pgx.CollectableRow) (tok, error) {
 		var t tok
-		return t, r.Scan(&t.dev, &t.token)
+		return t, r.Scan(&t.dev, &t.token, &t.key)
 	})
 	for _, t := range list {
 		// At most one "new message" alert per device every 15 s (a burst of messages = one buzz).
 		if m.Kind == "message" && !s.allow("m:"+t.dev.String(), 15*time.Second) {
 			continue
 		}
-		if err := s.sender.Send(ctx, t.token, m); errors.Is(err, ErrUnregistered) {
+		dm := m
+		if m.Private != nil && len(t.key) == 32 {
+			if sealed, err := seal(t.key, m.Private); err == nil {
+				dm.sealed = sealed
+			}
+		}
+		if err := s.sender.Send(ctx, t.token, dm); errors.Is(err, ErrUnregistered) {
 			_, _ = s.pool.Exec(ctx, `DELETE FROM push_tokens WHERE device_id = $1`, t.dev)
 		} else if err != nil {
 			s.log.Warn("push failed", "kind", m.Kind, "err", err) // never logs tokens
@@ -184,6 +201,7 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator) {
 		var in struct {
 			Platform string `json:"platform"`
 			Token    string `json:"token"`
+			Key      string `json:"key"` // base64, 32 bytes: seals caller names for this device
 		}
 		if err := httpx.Decode(w, r, &in); err != nil {
 			httpx.Error(w, r, err)
@@ -193,9 +211,19 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator) {
 			httpx.Error(w, r, apperr.Invalid("invalid_token", "Invalid push token"))
 			return
 		}
-		_, err := s.pool.Exec(r.Context(), `INSERT INTO push_tokens (device_id, account_id, platform, token) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (device_id) DO UPDATE SET account_id = EXCLUDED.account_id, platform = EXCLUDED.platform, token = EXCLUDED.token, updated_at = now()`,
-			p.DeviceID, p.AccountID, in.Platform, in.Token)
+		var key []byte
+		if in.Key != "" {
+			k, err := base64.StdEncoding.DecodeString(in.Key)
+			if err != nil || len(k) != 32 {
+				httpx.Error(w, r, apperr.Invalid("invalid_key", "Invalid notification key"))
+				return
+			}
+			key = k
+		}
+		_, err := s.pool.Exec(r.Context(), `INSERT INTO push_tokens (device_id, account_id, platform, token, seal_key) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (device_id) DO UPDATE SET account_id = EXCLUDED.account_id, platform = EXCLUDED.platform, token = EXCLUDED.token,
+			  seal_key = COALESCE(EXCLUDED.seal_key, push_tokens.seal_key), updated_at = now()`,
+			p.DeviceID, p.AccountID, in.Platform, in.Token, key)
 		if err != nil {
 			httpx.Error(w, r, err)
 			return

@@ -2,6 +2,10 @@ package app_test
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/base64"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +16,7 @@ import (
 type fakePush struct {
 	mu   sync.Mutex
 	sent []string
+	data []map[string]string
 }
 
 func (f *fakePush) Name() string { return "fake" }
@@ -19,6 +24,7 @@ func (f *fakePush) Send(_ context.Context, token string, m push.Message) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sent = append(f.sent, token+"|"+m.Kind+"|"+m.Body)
+	f.data = append(f.data, push.DataForTest(m))
 	return nil
 }
 func (f *fakePush) list() []string {
@@ -80,5 +86,50 @@ func TestPushOnlyWhenOffline(t *testing.T) {
 	b.do("DELETE", "/v1/devices/push-token", nil)
 	if st, _ := b.do("POST", "/v1/devices/push-test", nil); st != 409 && st != 429 {
 		t.Fatalf("test push without token: %d", st)
+	}
+}
+
+func TestCallPushCarriesSealedCallerName(t *testing.T) {
+	fp := &fakePush{}
+	theApp.Push.SetSender(fp)
+	defer theApp.Push.SetSender(nil)
+	a, b := newUser(t, "pca_"), newUser(t, "pcb_")
+	conv := befriend(t, a, b)
+	key := "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" // bytes 0..31
+	if st, _ := b.do("PUT", "/v1/devices/push-token", map[string]any{"platform": "android", "token": "b-call-token-0123456789", "key": key}); st != 200 {
+		t.Fatalf("register: %d", st)
+	}
+	if st, _ := b.do("PUT", "/v1/devices/push-token", map[string]any{"platform": "android", "token": "b-call-token-0123456789", "key": "c2hvcnQ="}); st != 422 {
+		t.Fatalf("short key accepted: %d", st)
+	}
+	_, o := a.do("POST", "/v1/calls", map[string]any{"conversation_id": conv, "video": true})
+	id := o["call"].(map[string]any)["id"].(string)
+	defer a.do("POST", "/v1/calls/"+id+"/end", nil)
+	var d map[string]string
+	for i := 0; i < 100 && d == nil; i++ {
+		fp.mu.Lock()
+		for _, x := range fp.data {
+			if x["kind"] == "call" {
+				d = x
+			}
+		}
+		fp.mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+	}
+	if d == nil || d["p"] == "" {
+		t.Fatalf("no sealed payload: %v", fp.list())
+	}
+	_, me := a.do("GET", "/v1/me", nil)
+	name := me["display_name"].(string)
+	if strings.Contains(d["p"], name) {
+		t.Fatal("caller name in plaintext")
+	}
+	k, _ := base64.StdEncoding.DecodeString(key)
+	raw, _ := base64.StdEncoding.DecodeString(d["p"])
+	block, _ := aes.NewCipher(k)
+	gcm, _ := cipher.NewGCM(block)
+	plain, err := gcm.Open(nil, raw[:12], raw[12:], nil)
+	if err != nil || !strings.Contains(string(plain), name) || !strings.Contains(string(plain), "Video call") {
+		t.Fatalf("open: %v %s", err, plain)
 	}
 }

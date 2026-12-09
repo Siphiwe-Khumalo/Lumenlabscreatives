@@ -788,3 +788,215 @@ class StatusTab extends StatelessWidget {
     );
   }
 }
+
+/// Story cards (tall previews of each friend's latest status, with their photo on top), shown at
+/// the top of the chat list. The first card creates or opens your own story.
+class StoryCards extends StatelessWidget {
+  const StoryCards({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    return ListenableBuilder(
+      listenable: s.status,
+      builder: (context, _) {
+        final mine = s.status.mine;
+        final me = s.auth.profile;
+        final others = s.status.others.where((g) => !g.muted).toList()
+          ..sort((a, b) => (a.allViewed ? 1 : 0) - (b.allViewed ? 1 : 0)); // new stories first
+        return SizedBox(
+          height: 196,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.s),
+            physics: const BouncingScrollPhysics(),
+            children: [
+              _StoryCard(
+                key: const Key('status.mine'),
+                semantics: mine == null ? 'Create a story' : 'Your story, ${mine.statuses.length} updates',
+                label: mine == null ? 'Create story' : 'Your story',
+                item: mine?.statuses.last,
+                name: me?.displayName ?? '?',
+                seed: s.auth.accountId ?? '',
+                avatar: me?.avatar,
+                create: mine == null,
+                unseen: false,
+                onTap: () => mine == null ? openStatusComposer(context) : openStatusViewer(context, [mine], 0),
+                onLongPress: () => openStatusComposer(context),
+              ),
+              for (var i = 0; i < others.length; i++)
+                _StoryCard(
+                  semantics: '${others[i].author.displayName}, ${others[i].allViewed ? 'viewed' : 'new'} story',
+                  label: others[i].author.displayName,
+                  item: others[i].statuses.last,
+                  name: others[i].author.displayName,
+                  seed: others[i].author.id,
+                  avatar: others[i].author.avatar,
+                  unseen: !others[i].allViewed,
+                  onTap: () => openStatusViewer(context, others, i),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _StoryCard extends StatefulWidget {
+  const _StoryCard({
+    super.key,
+    required this.semantics,
+    required this.label,
+    required this.item,
+    required this.name,
+    required this.seed,
+    required this.avatar,
+    required this.unseen,
+    required this.onTap,
+    this.create = false,
+    this.onLongPress,
+  });
+
+  final String semantics, label, name, seed;
+  final String? avatar;
+  final StatusItem? item;
+  final bool unseen, create;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  State<_StoryCard> createState() => _StoryCardState();
+}
+
+class _StoryCardState extends State<_StoryCard> {
+  bool _down = false;
+
+  Widget _preview(BuildContext context) {
+    final it = widget.item;
+    if (it == null) {
+      // "Create story": your photo fills the card.
+      // Scaled past the card edges so the avatar's own rounded corners are clipped away.
+      return ClipRect(
+        child: OverflowBox(
+          maxWidth: 240,
+          maxHeight: 240,
+          child: Avatar(name: widget.name, seed: widget.seed, size: 240, square: true, image: widget.avatar),
+        ),
+      );
+    }
+    if (it.kind == 'text') {
+      return Container(
+        color: Color(statusBackgrounds[(it.background ?? 0) % statusBackgrounds.length]),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.fromLTRB(10, 30, 10, 30),
+        child: Text(it.body ?? '', maxLines: 5, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13, height: 1.2)),
+      );
+    }
+    return Stack(fit: StackFit.expand, children: [
+      AttachmentImage(attachment: it.attachment, fit: BoxFit.cover),
+      if (it.kind == 'video') const Center(child: Icon(Icons.play_circle_fill_rounded, color: Colors.white70, size: 34)),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    const r = 20.0;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      child: Semantics(
+        button: true,
+        label: widget.semantics,
+        excludeSemantics: true,
+        onTap: widget.onTap,
+        child: GestureDetector(
+          onTapDown: (_) => setState(() => _down = true),
+          onTapCancel: () => setState(() => _down = false),
+          onTapUp: (_) => setState(() => _down = false),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            widget.onTap();
+          },
+          onLongPress: widget.onLongPress,
+          child: AnimatedScale(
+            scale: _down ? 0.95 : 1,
+            duration: const Duration(milliseconds: 160),
+            child: Container(
+              width: 112,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(r),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 12, offset: const Offset(0, 5))],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(r),
+                child: Stack(fit: StackFit.expand, children: [
+                  ColoredBox(color: c.surface),
+                  if (widget.create)
+                    Column(children: [
+                      Expanded(flex: 7, child: _preview(context)),
+                      Expanded(
+                        flex: 4,
+                        child: ColoredBox(
+                          color: c.surface,
+                          child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+                            Positioned(
+                              top: -17,
+                              child: Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle, border: Border.all(color: c.surface, width: 3)),
+                                child: Icon(Icons.add_rounded, color: c.onAccent, size: 20),
+                              ),
+                            ),
+                            Align(
+                              alignment: const Alignment(0, 0.55),
+                              child: Text(widget.label, style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700, fontSize: 13)),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ])
+                  else ...[
+                    _preview(context),
+                    // Scrim so the name is readable on any photo.
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x55000000), Color(0x00000000), Color(0x00000000), Color(0x99000000)],
+                          stops: [0, 0.3, 0.6, 1],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: Container(
+                        padding: const EdgeInsets.all(2.5),
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: widget.unseen ? c.accent : Colors.white54),
+                        child: Container(
+                          padding: const EdgeInsets.all(1.5),
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: c.surface),
+                          child: Avatar(name: widget.name, seed: widget.seed, size: 34, image: widget.avatar),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 10,
+                      right: 8,
+                      bottom: 10,
+                      child: Text(widget.label, maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13, height: 1.15, shadows: [Shadow(blurRadius: 6)])),
+                    ),
+                  ],
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -113,8 +113,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               );
             },
           ),
-          const StoriesStrip(onDark: false),
-          const SizedBox(height: Space.m),
+          const SizedBox(height: Space.s),
         ]),
       ),
     );
@@ -141,6 +140,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           }).toList();
           final selected = widget.embedded ? s.selectedChat.value?.id : null;
           final showPip = _mode == _Filter.all && q.isEmpty && s.config.on('pingo_ai');
+          final showStories = _mode == _Filter.all && q.isEmpty;
           Widget chip(_Filter f, String label, [int? count]) {
             final on = _mode == f;
             return Padding(
@@ -201,8 +201,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               onRefresh: () async => await Future.wait([ctrl.load(), s.status.load()]),
               child: ListView.builder(
                 padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.s, 120),
-                itemCount: items.length + (showPip ? 1 : 0),
+                itemCount: items.length + (showPip ? 1 : 0) + (showStories ? 1 : 0),
                 itemBuilder: (context, i) {
+                  if (showStories) {
+                    if (i == 0) return const StoryCards();
+                    i--;
+                  }
                   if (showPip) {
                     if (i == 0) return const _PipTile();
                     i--;

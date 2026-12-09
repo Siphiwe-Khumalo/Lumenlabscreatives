@@ -1,0 +1,5 @@
+New in 1.7.0:
+• Story cards at the top of Chats: see your friends' latest stories at a glance.
+• New profiles and group info: colour banner, a "thought" bubble (your bio), big photo, quick actions.
+• Brand-new call screen, with big Accept / Decline buttons.
+• Incoming calls show WHO is calling, even when Pingo is closed (the name is locked so only your phone can read it).

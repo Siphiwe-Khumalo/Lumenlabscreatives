@@ -65,7 +65,33 @@ object CallNotifications {
     private fun builder(ctx: Context, channel: String): Notification.Builder =
         if (Build.VERSION.SDK_INT >= 26) Notification.Builder(ctx, channel) else Notification.Builder(ctx)
 
-    fun showIncoming(ctx: Context) {
+    private const val PREFS = "pingo_push"
+
+    fun setPushKey(ctx: Context, key: String) =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("key", key).apply()
+
+    fun pushKey(ctx: Context): String? = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("key", null)
+
+    /** Opens the sealed caller label (AES-256-GCM, key made on this phone). Null if it can't. */
+    fun openSealed(ctx: Context, sealed: String?): Pair<String, String>? {
+        if (sealed.isNullOrEmpty()) return null
+        return try {
+            val key = android.util.Base64.decode(pushKey(ctx) ?: return null, android.util.Base64.DEFAULT)
+            val raw = android.util.Base64.decode(sealed, android.util.Base64.DEFAULT)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                javax.crypto.Cipher.DECRYPT_MODE,
+                javax.crypto.spec.SecretKeySpec(key, "AES"),
+                javax.crypto.spec.GCMParameterSpec(128, raw, 0, 12)
+            )
+            val json = org.json.JSONObject(String(cipher.doFinal(raw, 12, raw.size - 12), Charsets.UTF_8))
+            Pair(json.optString("t"), json.optString("b"))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun showIncoming(ctx: Context, caller: String? = null, detail: String? = null) {
         channels(ctx)
         val open = openApp(ctx, true, 1)
         val decline = PendingIntent.getBroadcast(
@@ -74,8 +100,8 @@ object CallNotifications {
         )
         val b = builder(ctx, CH_INCOMING)
             .setSmallIcon(R.drawable.ic_stat_pingo)
-            .setContentTitle("Incoming Pingo call")
-            .setContentText("Tap to answer")
+            .setContentTitle(if (caller.isNullOrBlank()) "Incoming Pingo call" else caller)
+            .setContentText(if (caller.isNullOrBlank()) "Tap to answer" else "${detail ?: "Pingo call"} · Pingo")
             .setCategory(Notification.CATEGORY_CALL)
             .setPriority(Notification.PRIORITY_MAX)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -127,7 +153,10 @@ class CallActionReceiver : BroadcastReceiver() {
 class PingoPushReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.extras?.getString("kind")) {
-            "call" -> CallNotifications.showIncoming(ctx)
+            "call" -> {
+                val label = CallNotifications.openSealed(ctx, intent.extras?.getString("p"))
+                CallNotifications.showIncoming(ctx, label?.first, label?.second)
+            }
             "call_end" -> CallNotifications.cancelIncoming(ctx)
         }
     }

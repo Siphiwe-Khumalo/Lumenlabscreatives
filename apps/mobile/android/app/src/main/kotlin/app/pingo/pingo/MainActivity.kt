@@ -53,6 +53,11 @@ class MainActivity : FlutterActivity() {
                     lockScreen(false)
                     result.success(true)
                 }
+                "getPushKey" -> result.success(CallNotifications.pushKey(this))
+                "setPushKey" -> {
+                    CallNotifications.setPushKey(this, call.argument<String>("key") ?: "")
+                    result.success(true)
+                }
                 "cancelIncoming" -> {
                     CallNotifications.cancelIncoming(this)
                     result.success(true)

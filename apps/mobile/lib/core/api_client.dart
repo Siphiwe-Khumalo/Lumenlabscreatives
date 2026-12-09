@@ -586,8 +586,9 @@ class ApiClient {
 
   // --- Push notifications ---
 
-  Future<void> registerPushToken(String platform, String token) =>
-      _send('PUT', '/v1/devices/push-token', body: {'platform': platform, 'token': token});
+  /// [key]: base64 of this phone's 32-byte notification key (seals caller names in call alerts).
+  Future<void> registerPushToken(String platform, String token, {String? key}) =>
+      _send('PUT', '/v1/devices/push-token', body: {'platform': platform, 'token': token, 'key': ?key});
   Future<void> removePushToken() => _send('DELETE', '/v1/devices/push-token');
   Future<void> testPush() => _send('POST', '/v1/devices/push-test');
 
