@@ -157,7 +157,7 @@ object CallNotifications {
             .setFullScreenIntent(open, true)
             .addAction(Notification.Action.Builder(null, "Decline", decline).build())
             .addAction(Notification.Action.Builder(null, "Answer", open).build())
-        if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(45_000)
+        if (Build.VERSION.SDK_INT >= 26) b.setTimeoutAfter(60_000)
         if (Build.VERSION.SDK_INT < 26) {
             @Suppress("DEPRECATION")
             b.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), AudioAttributes.Builder()

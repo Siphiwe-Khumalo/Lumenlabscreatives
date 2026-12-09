@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	RingTimeout  = 45 * time.Second
+	RingTimeout  = 60 * time.Second
 	MaxGroupCall = 8
 	maxSignalLen = 64 << 10
 	turnTTL      = 12 * time.Hour

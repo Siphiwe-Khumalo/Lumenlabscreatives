@@ -86,7 +86,7 @@ func (s *Service) Notify(ids []uuid.UUID, event any) {
 			}
 		}
 	case "call.incoming":
-		msg = Message{Kind: "call", Title: "Pingo", Body: "Incoming call", TTL: 45 * time.Second}
+		msg = Message{Kind: "call", Title: "Pingo", Body: "Incoming call", TTL: 60 * time.Second}
 		if s.CallLabel != nil {
 			if t, b := s.CallLabel(ev["call"]); t != "" {
 				msg.Private = map[string]any{"t": t, "b": b}

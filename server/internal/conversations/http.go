@@ -97,6 +97,7 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator, rateLimits bo
 		return nil
 	}
 	conv := func(r *http.Request) (uuid.UUID, error) { return pathUUID(r, "id", errNotFound) }
+	s.commentRoutes(mux, a, mutateLimit)
 
 	mux.HandleFunc("GET /v1/conversations", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
 		cs, err := s.List(r.Context(), p)

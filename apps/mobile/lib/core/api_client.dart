@@ -592,6 +592,15 @@ class ApiClient {
   Future<void> removePushToken() => _send('DELETE', '/v1/devices/push-token');
   Future<void> testPush() => _send('POST', '/v1/devices/push-test');
 
+  // --- Channel post comments ---
+
+  Future<Map<String, int>> commentCounts(String convId) async =>
+      ((await _send('GET', '/v1/conversations/$convId/comment-counts') as Map)['counts'] as Map).map((k, v) => MapEntry(k as String, (v as num).toInt()));
+  Future<List<Map<String, dynamic>>> postComments(String convId, int seq) async =>
+      [for (final c in ((await _send('GET', '/v1/conversations/$convId/messages/$seq/comments')) as Map)['comments'] as List) (c as Map).cast<String, dynamic>()];
+  Future<void> addPostComment(String convId, int seq, String body) => _send('POST', '/v1/conversations/$convId/messages/$seq/comments', body: {'body': body});
+  Future<void> deletePostComment(String convId, int seq, String id) => _send('DELETE', '/v1/conversations/$convId/messages/$seq/comments/$id');
+
   // --- Status reactions & comments ---
 
   Future<Map<String, dynamic>> statusSocial(String id) async => (await _send('GET', '/v1/status/$id/social') as Map).cast<String, dynamic>();

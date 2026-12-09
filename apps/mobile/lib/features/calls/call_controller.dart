@@ -395,7 +395,7 @@ class CallController extends ChangeNotifier {
         if (c['group'] == true) {
           // Others may already be talking; stop ringing after a while (they can still join from the chat).
           _groupRingTimer?.cancel();
-          _groupRingTimer = Timer(const Duration(seconds: 45), () {
+          _groupRingTimer = Timer(const Duration(seconds: 60), () {
             if (phase == CallPhase.incoming) _end('missed_group');
           });
         }

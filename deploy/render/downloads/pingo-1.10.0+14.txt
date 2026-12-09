@@ -1,0 +1,4 @@
+New in 1.10.0:
+• Comment on channel posts in communities (even announcement channels).
+• Calls ring for 60 seconds before counting as missed.
+• Names on group call tiles are easier to read.

@@ -297,6 +297,135 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         : (names.length == 2 ? '${names[0]} and ${names[1]} are typing…' : 'Several people are typing…');
   }
 
+  Map<String, int>? _commentCounts;
+  bool _countsLoading = false;
+
+  void _loadCommentCounts() {
+    if (_countsLoading) return;
+    _countsLoading = true;
+    _s.api.commentCounts(ctrl.conversation.id).then((m) {
+      if (mounted) setState(() => _commentCounts = m);
+    }).catchError((_) {}).whenComplete(() => _countsLoading = false);
+  }
+
+  Widget _commentChip(int seq, bool mine) {
+    if (_commentCounts == null) _loadCommentCounts();
+    final n = _commentCounts?['$seq'] ?? 0;
+    final c = context.colors;
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 6, right: 6, bottom: 6),
+        child: Semantics(
+          button: true,
+          label: n == 0 ? 'Comment on this post' : '$n comment${n == 1 ? '' : 's'}',
+          excludeSemantics: true,
+          onTap: () => _openPostComments(seq),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => _openPostComments(seq),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(color: c.surface.withValues(alpha: 0.85), borderRadius: BorderRadius.circular(16)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.mode_comment_outlined, size: 14, color: c.accent),
+                const SizedBox(width: 5),
+                Text(n == 0 ? 'Comment' : '$n comment${n == 1 ? '' : 's'}', style: TextStyle(color: c.accent, fontWeight: FontWeight.w700, fontSize: 12.5)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openPostComments(int seq) async {
+    final convId = ctrl.conversation.id;
+    final input = TextEditingController();
+    await showGlassSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: SizedBox(
+            height: MediaQuery.sizeOf(ctx).height * 0.6,
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.all(Space.m),
+                child: Text('Comments', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              ),
+              Expanded(
+                child: FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _s.api.postComments(convId, seq),
+                  builder: (ctx, snap) {
+                    if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+                    final list = snap.data ?? const [];
+                    if (list.isEmpty) return const Center(child: Text('No comments yet. Be the first!'));
+                    return ListView(children: [
+                      for (final c in list)
+                        ListTile(
+                          leading: Avatar(name: c['name'] as String? ?? '?', seed: c['author_id'] as String, size: 36, image: c['avatar'] as String?),
+                          title: Text(c['name'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                          subtitle: Text(c['body'] as String? ?? ''),
+                          trailing: c['can_delete'] == true
+                              ? IconButton(
+                                  tooltip: 'Delete comment',
+                                  icon: const Icon(Icons.delete_outline_rounded),
+                                  onPressed: () async {
+                                    await _s.api.deletePostComment(convId, seq, c['id'] as String).catchError((_) {});
+                                    set(() {});
+                                  },
+                                )
+                              : null,
+                        ),
+                    ]);
+                  },
+                ),
+              ),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.m, Space.xs, Space.m, Space.m),
+                  child: Row(children: [
+                    Expanded(
+                      child: TextField(
+                        controller: input,
+                        maxLength: 1000,
+                        minLines: 1,
+                        maxLines: 4,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(hintText: 'Write a comment…', counterText: ''),
+                      ),
+                    ),
+                    const SizedBox(width: Space.s),
+                    IconButton.filled(
+                      tooltip: 'Post comment',
+                      icon: const Icon(Icons.arrow_upward_rounded),
+                      onPressed: () async {
+                        final t = input.text.trim();
+                        if (t.isEmpty) return;
+                        try {
+                          await _s.api.addPostComment(convId, seq, t);
+                          input.clear();
+                          set(() {});
+                        } on ApiException catch (e) {
+                          if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(e.message)));
+                        }
+                      },
+                    ),
+                  ]),
+                ),
+              ),
+            ]),
+          ),
+        );
+      }),
+    );
+    input.dispose();
+    if (mounted) setState(() => _commentCounts = null); // refresh counts
+  }
+
   /// Flattens items into rows newest-first (the list is reversed), with date separators.
   List<Widget> _rows() {
     final conv = ctrl.conversation;
@@ -321,6 +450,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       } else {
         final mine = item.senderId == me;
         final canSwipe = item.seq != null && !item.isDeleted && !ctrl.removed;
+        // Channels: comments under each post (shown below the post).
+        if (conv.isChannel && item.seq != null && !item.isDeleted) rows.add(_commentChip(item.seq!, mine));
         rows.add(
           KeyedSubtree(
             key: key ?? ValueKey(item.clientMsgId),

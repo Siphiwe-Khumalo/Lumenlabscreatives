@@ -328,3 +328,42 @@ func TestStatusReactionsAndComments(t *testing.T) {
 		t.Fatalf("long comment: %d", st)
 	}
 }
+
+func TestChannelComments(t *testing.T) {
+	owner, member, outsider := newUser(t, "cc_o"), newUser(t, "cc_m"), newUser(t, "cc_x")
+	st, c := owner.do("POST", "/v1/communities", map[string]any{"handle": uniq("news"), "name": "Res News", "visibility": "public"})
+	if st != 201 {
+		t.Fatalf("create: %d %v", st, c)
+	}
+	ann := channel(c, "announcements")
+	if st, _ := member.do("POST", "/v1/communities/"+c["id"].(string)+"/join", nil); st != 200 {
+		t.Fatalf("join: %d", st)
+	}
+	_, post := owner.send(ann, "Water off on Friday 💧", nil)
+	seq := jsonNum(post["seq"])
+	base := "/v1/conversations/" + ann + "/messages/" + seq + "/comments"
+	// Members can comment on announcements even though only admins post.
+	st, cm := member.do("POST", base, map[string]any{"body": "Thanks for the heads up"})
+	if st != 201 {
+		t.Fatalf("comment: %d %v", st, cm)
+	}
+	if st, _ := outsider.do("POST", base, map[string]any{"body": "hi"}); st != 404 {
+		t.Fatalf("outsider commented: %d", st)
+	}
+	_, list := owner.do("GET", base, nil)
+	cs := list["comments"].([]any)
+	if len(cs) != 1 || cs[0].(map[string]any)["can_delete"] != true || cs[0].(map[string]any)["name"] == "" {
+		t.Fatalf("list: %v", list)
+	}
+	_, counts := member.do("GET", "/v1/conversations/"+ann+"/comment-counts", nil)
+	if jsonNum(counts["counts"].(map[string]any)[seq]) != "1" {
+		t.Fatalf("counts: %v", counts)
+	}
+	if st, _ := member.do("POST", "/v1/conversations/"+ann+"/messages/999999/comments", map[string]any{"body": "x"}); st != 404 {
+		t.Fatalf("comment on missing post: %d", st)
+	}
+	// The owner (channel admin) can remove any comment.
+	if st, _ := owner.do("DELETE", base+"/"+cm["id"].(string), nil); st != 204 {
+		t.Fatalf("admin delete: %d", st)
+	}
+}

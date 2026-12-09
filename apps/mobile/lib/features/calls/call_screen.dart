@@ -94,11 +94,10 @@ class _CallScreenState extends State<_CallScreen> with SingleTickerProviderState
   }
 
   Widget _tile(String id, RTCVideoRenderer? r, String name, bool showVideo, {bool mirror = false, bool connected = true}) {
-    final col = context.colors;
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: ColoredBox(
-        color: col.surface,
+        color: Colors.white.withValues(alpha: 0.10), // dark glass: white names stay readable
         child: Stack(fit: StackFit.expand, children: [
           if (showVideo && r != null)
             RTCVideoView(r, mirror: mirror, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover)
