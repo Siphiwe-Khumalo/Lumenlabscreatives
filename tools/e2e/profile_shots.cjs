@@ -43,7 +43,7 @@ eval(helpers + `
       await p.getByRole('button', { name: 'Join group' }).click();
       await p.getByRole('button', { name: 'Join group' }).waitFor({ state: 'detached', timeout: T });
     }
-    await a.getByRole('button', { name: 'Group info' }).click({ force: true });
+    await a.getByRole('button', { name: 'More options' }).click({ force: true }); await a.getByText('Group info', { exact: true }).click();
     await a.waitForTimeout(1500);
     await a.screenshot({ path: OUT + '/h2-group.png' });
     await back(a); await a.waitForTimeout(600); await back(a); await a.waitForTimeout(600);

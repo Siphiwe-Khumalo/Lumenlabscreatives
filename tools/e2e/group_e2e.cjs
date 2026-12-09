@@ -29,7 +29,7 @@ eval(helpers + `
     await b.getByRole('button', { name: 'Join group' }).waitFor({ state: 'detached', timeout: T });
 
     step('Alice shares the invite link; Carol joins with it');
-    await a.getByRole('button', { name: 'Group info' }).click({ force: true });
+    await a.getByRole('button', { name: 'More options' }).click({ force: true }); await a.getByText('Group info', { exact: true }).click();
     await a.getByRole('button', { name: /Invite with a link/ }).click();
     await a.getByRole('button', { name: 'Copy link' }).click();
     await a.waitForTimeout(800);

@@ -306,7 +306,7 @@ async function verifyEmail(page, email) {
     await b.screenshot({ path: path.join(OUT, '07-bob-group-dark.png') });
 
     step('search: Bob searches the group for "snacks" and jumps to the result');
-    await b.getByRole('button', { name: 'Search in chat' }).click({ force: true }); // list content scrolls under the glass app bar
+    await b.getByRole('button', { name: 'More options' }).click({ force: true }); await b.getByText('Search in chat', { exact: true }).click(); // list content scrolls under the glass app bar
     await type(b, 'Search messages', 'snacks');
     await waitForSnapshot(b, /1 result/);
     await b.screenshot({ path: path.join(OUT, '08-bob-search-dark.png') });
@@ -314,7 +314,7 @@ async function verifyEmail(page, email) {
     await bubble(b, 'You', answer);
 
     step('admin: Alice removes Carol; Carol loses access live');
-    await a.getByRole('button', { name: 'Group info' }).click({ force: true }); // list content scrolls under the glass app bar
+    await a.getByRole('button', { name: 'More options' }).click({ force: true }); await a.getByText('Group info', { exact: true }).click(); // list content scrolls under the glass app bar
     await a.getByText(carol.name).first().click();
     await a.getByRole('button', { name: 'Remove from group' }).click();
     await waitForSnapshot(c, /no longer a member/);

@@ -393,6 +393,46 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return x.year == y.year && x.month == y.month && x.day == y.day;
   }
 
+  /// "More" menu in the chat header: search, chat theme, profile / group info.
+  Widget _moreMenu(PingoColors c, Conversation conv) {
+    final look = _s.config.on('customisation');
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: PopupMenuButton<String>(
+        key: const Key('chat.more'),
+        tooltip: 'More options',
+        position: PopupMenuPosition.under,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        onSelected: (v) => switch (v) {
+          'search' => _openSearch(),
+          'look' => showChatLookSheet(context, conv.id),
+          _ => _openInfo(),
+        },
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: 'search', child: ListTile(leading: Icon(Icons.search_rounded), title: Text('Search in chat'), contentPadding: EdgeInsets.zero)),
+          if (look)
+            const PopupMenuItem(
+                value: 'look', child: ListTile(leading: Icon(Icons.palette_outlined), title: Text('Chat theme and wallpaper'), contentPadding: EdgeInsets.zero)),
+          if (!conv.isChannel)
+            PopupMenuItem(
+              value: 'info',
+              child: ListTile(
+                leading: Icon(conv.isGroup ? Icons.info_outline_rounded : Icons.person_outline_rounded),
+                title: Text(conv.isGroup ? 'Group info' : 'View profile'),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+        ],
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(color: c.textPrimary.withValues(alpha: 0.06), shape: BoxShape.circle),
+          child: Icon(Icons.more_horiz_rounded, color: c.textPrimary, size: 22),
+        ),
+      ),
+    );
+  }
+
   /// A round glass icon button for the conversation header (solid in Standard).
   Widget _glassBtn(PingoColors c, String tooltip, IconData icon, VoidCallback onTap, {Key? key}) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -475,7 +515,19 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                 borderRadius: conv.isGroup ? BorderRadius.circular(14) : null,
                                 color: c.surface,
                               ),
-                              child: ConversationAvatar(conversation: conv, me: me, size: 40),
+                              child: Stack(clipBehavior: Clip.none, children: [
+                                ConversationAvatar(conversation: conv, me: me, size: 40),
+                                if (peerOnline)
+                                  Positioned(
+                                    right: -1,
+                                    bottom: -1,
+                                    child: Container(
+                                      width: 13,
+                                      height: 13,
+                                      decoration: BoxDecoration(color: Brand.online, shape: BoxShape.circle, border: Border.all(color: c.surface, width: 2.5)),
+                                    ),
+                                  ),
+                              ]),
                             ),
                             const SizedBox(width: Space.m),
                             Expanded(
@@ -511,15 +563,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  _glassBtn(c, 'Search in chat', Icons.search_rounded, _openSearch),
                   if (!conv.isChannel && conv.myState == 'active')
                     FeatureGate('calls', child: Row(mainAxisSize: MainAxisSize.min, children: [
                     _glassBtn(c, 'Voice call', Icons.call_outlined, () => _s.calls.start(conv.id, conv.displayTitle(ctrl.me), video: false), key: const Key('chat.voiceCall')),
                     _glassBtn(c, 'Video call', Icons.videocam_outlined, () => _s.calls.start(conv.id, conv.displayTitle(ctrl.me), video: true), key: const Key('chat.videoCall')),
                     ])),
-                  FeatureGate('customisation', child: _glassBtn(c, 'Chat theme and wallpaper', Icons.palette_outlined, () => showChatLookSheet(context, conv.id), key: const Key('chat.look'))),
-                  if (conv.isGroup && !conv.isChannel)
-                    _glassBtn(c, 'Group info', Icons.info_outline_rounded, _openInfo),
+                  _moreMenu(c, conv),
                 ],
               ),
             ),
@@ -543,7 +592,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                 if (ctrl.loadingInitial)
                                   const Center(child: CircularProgressIndicator())
                                 else if (ctrl.items.isEmpty)
-                                  EmptyState(icon: Icons.waving_hand_outlined, title: 'Say hello', body: 'Send the first message to $title.')
+                                  _SayHello(name: title.split(' ').first, enabled: conv.myState == 'active' && !conv.isChannel, onSend: (t) => ctrl.send(t))
                                 else
                                   ListView.builder(
                                     controller: _scroll,
@@ -650,6 +699,53 @@ class _RequestBar extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// New chat: a wave and one-tap South African greetings.
+class _SayHello extends StatelessWidget {
+  const _SayHello({required this.name, required this.onSend, required this.enabled});
+
+  final String name;
+  final bool enabled;
+  final void Function(String text) onSend;
+
+  static const greetings = ['Howzit! 👋', 'Sawubona 🙏', 'Hola 😎', 'Dumela ✌️', 'Eish, long time 😅', 'Hey you ✨'];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final tt = Theme.of(context).textTheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(Space.xl),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('👋', style: TextStyle(fontSize: 56)),
+          const SizedBox(height: Space.m),
+          Text('Say hi to $name', style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800), textAlign: TextAlign.center),
+          const SizedBox(height: 4),
+          Text('Tap a greeting to send it', style: tt.bodyMedium?.copyWith(color: c.textSecondary)),
+          const SizedBox(height: Space.l),
+          if (enabled)
+            Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+              for (final g in greetings)
+                Semantics(
+                  button: true,
+                  label: 'Send $g',
+                  excludeSemantics: true,
+                  onTap: () => onSend(g),
+                  child: ActionChip(
+                  label: Text(g, style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w600)),
+                  backgroundColor: c.surface,
+                  side: BorderSide(color: c.accent.withValues(alpha: 0.35)),
+                  shape: const StadiumBorder(),
+                  onPressed: () => onSend(g),
+                  ),
+                ),
+            ]),
+        ]),
       ),
     );
   }

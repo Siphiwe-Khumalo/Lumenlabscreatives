@@ -175,19 +175,18 @@ class EncryptionPill extends StatelessWidget {
         label: message,
         excludeSemantics: true,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: Space.m, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: Color.alphaBlend(c.warning.withValues(alpha: 0.10), c.surface).withValues(alpha: 0.92),
+            color: Color.alphaBlend(c.warning.withValues(alpha: 0.08), c.surface).withValues(alpha: 0.85),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: c.warning.withValues(alpha: 0.35)),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.lock_open_rounded, size: 14, color: c.warning),
-            const SizedBox(width: 6),
+            Icon(Icons.lock_open_rounded, size: 12, color: c.warning),
+            const SizedBox(width: 5),
             Flexible(
-              child: Text('Development build · not end-to-end encrypted yet',
+              child: Text('Not end-to-end encrypted yet',
                   maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.warning, fontWeight: FontWeight.w500)),
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.warning, fontWeight: FontWeight.w600)),
             ),
           ]),
         ),

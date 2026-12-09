@@ -462,13 +462,14 @@ class DateSeparator extends StatelessWidget {
       padding: const EdgeInsets.only(top: Space.l, bottom: Space.xs),
       child: Center(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           decoration: BoxDecoration(
-            color: context.colors.surface.withValues(alpha: 0.85),
-            borderRadius: BorderRadius.circular(14),
+            color: context.colors.surface.withValues(alpha: 0.75),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 8, offset: const Offset(0, 2))],
           ),
-          child: Text(label(date),
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(color: context.colors.textSecondary, fontWeight: FontWeight.w600)),
+          child: Text(label(date).toUpperCase(),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: context.colors.textSecondary, fontWeight: FontWeight.w700, letterSpacing: 1)),
         ),
       ),
     );
