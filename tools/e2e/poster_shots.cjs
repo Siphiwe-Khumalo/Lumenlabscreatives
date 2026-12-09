@@ -52,7 +52,7 @@ eval(helpers + `
     await a.getByRole('button', { name: /Pip/ }).first().click();
     await waitForSnapshot(a, /left today/);
     await type(a, 'Message Pip', 'Write a short birthday message for my sister');
-    await a.getByRole('button', { name: 'Send' }).click();
+    await a.getByRole('button', { name: 'Send', exact: true }).click();
     await waitForSnapshot(a, /Happy birthday, sis/);
     await a.waitForTimeout(800);
     await a.screenshot({ path: OUT + '/p-pip.png' });

@@ -14,6 +14,7 @@ import '../../design_system/theme.dart';
 import '../../design_system/layout.dart';
 import '../groups/group_info_screen.dart';
 import '../profile/profile_screens.dart';
+import '../profile/safety.dart';
 import 'chat_controller.dart';
 import 'chat_look_sheet.dart';
 import 'view_once.dart';
@@ -404,16 +405,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         position: PopupMenuPosition.under,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         onSelected: (v) => switch (v) {
+          'block' => toggleBlock(context, conv.peer(ctrl.me)!.accountId, conv.displayTitle(ctrl.me)),
+          'report' => reportUser(context, conv.peer(ctrl.me)!.accountId, conv.displayTitle(ctrl.me), conversationId: conv.id),
           'search' => _openSearch(),
           'look' => showChatLookSheet(context, conv.id),
           _ => _openInfo(),
         },
         itemBuilder: (_) => [
+          if (!conv.isGroup && !conv.isSelf && conv.peer(ctrl.me) != null) ...[
+            PopupMenuItem(
+              value: 'block',
+              child: ListTile(
+                leading: const Icon(Icons.block_rounded),
+                title: Text(Blocks.ids.contains(conv.peer(ctrl.me)!.accountId) ? 'Unblock' : 'Block'),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+            const PopupMenuItem(value: 'report', child: ListTile(leading: Icon(Icons.flag_outlined), title: Text('Report'), contentPadding: EdgeInsets.zero)),
+          ],
           const PopupMenuItem(value: 'search', child: ListTile(leading: Icon(Icons.search_rounded), title: Text('Search in chat'), contentPadding: EdgeInsets.zero)),
           if (look)
             const PopupMenuItem(
                 value: 'look', child: ListTile(leading: Icon(Icons.palette_outlined), title: Text('Chat theme and wallpaper'), contentPadding: EdgeInsets.zero)),
-          if (!conv.isChannel)
+          if (!conv.isChannel && !conv.isSelf)
             PopupMenuItem(
               value: 'info',
               child: ListTile(
@@ -474,7 +488,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _build(BuildContext context) {
     final c = context.colors;
     return ListenableBuilder(
-      listenable: Listenable.merge([ctrl, _s.presence, _s.appearance]),
+      listenable: Listenable.merge([ctrl, _s.presence, _s.appearance, _s.conversations]),
       builder: (context, _) {
         final conv = ctrl.conversation;
         final me = ctrl.me;
@@ -485,7 +499,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         final subtitle =
             typing ??
             (peerOnline ? 'Online' : null) ??
-            (conv.isGroup ? '$activeCount member${activeCount == 1 ? '' : 's'}' : (conv.peer(me) == null ? null : '@${conv.peer(me)!.username}'));
+            (conv.isSelf
+                ? 'Notes, links and files just for you'
+                : conv.isGroup
+                    ? '$activeCount member${activeCount == 1 ? '' : 's'}'
+                    : (conv.peer(me) == null ? null : (Blocks.ids.contains(conv.peer(me)!.accountId) ? 'Blocked' : '@${conv.peer(me)!.username}')));
         final rows = _rows();
         final canPop = Navigator.of(context).canPop();
         final header = GlassSurface(
@@ -563,7 +581,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  if (!conv.isChannel && conv.myState == 'active')
+                  if (!conv.isChannel && !conv.isSelf && conv.myState == 'active')
                     FeatureGate('calls', child: Row(mainAxisSize: MainAxisSize.min, children: [
                     _glassBtn(c, 'Voice call', Icons.call_outlined, () => _s.calls.start(conv.id, conv.displayTitle(ctrl.me), video: false), key: const Key('chat.voiceCall')),
                     _glassBtn(c, 'Video call', Icons.videocam_outlined, () => _s.calls.start(conv.id, conv.displayTitle(ctrl.me), video: true), key: const Key('chat.videoCall')),
@@ -592,7 +610,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                 if (ctrl.loadingInitial)
                                   const Center(child: CircularProgressIndicator())
                                 else if (ctrl.items.isEmpty)
-                                  _SayHello(name: title.split(' ').first, enabled: conv.myState == 'active' && !conv.isChannel, onSend: (t) => ctrl.send(t))
+                                  conv.isSelf
+                                      ? const EmptyState(icon: Icons.bookmark_rounded, title: 'Message yourself', body: 'Save notes, links, photos and files here. Nobody else is in this chat.')
+                                      : _SayHello(name: title.split(' ').first, enabled: conv.myState == 'active' && !conv.isChannel, onSend: (t) => ctrl.send(t))
                                 else
                                   ListView.builder(
                                     controller: _scroll,

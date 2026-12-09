@@ -14,7 +14,7 @@ eval(helpers + `
     await type(a, 'Search by username', bob.username);
     await a.getByText('@' + bob.username).first().click();
     await a.screenshot({ path: OUT + '/s1-profile.png' });
-    await a.getByRole('button', { name: 'Message' }).click();
+    await a.getByRole('button', { name: 'Message', exact: true }).click();
     await a.getByText('not end-to-end encrypted yet').first().waitFor({ timeout: T });
     await send(a, 'Hey! How was the trip? 😄');
     await a.waitForTimeout(800);

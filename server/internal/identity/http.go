@@ -17,6 +17,7 @@ func (s *Service) Routes(mux *http.ServeMux, trustProxy, rateLimits bool) {
 	lookupLimit := httpx.NewRateLimiter(120, 30) // availability/search per IP
 	authLimit.Disabled, lookupLimit.Disabled = !rateLimits, !rateLimits
 	s.nicknameRoutes(mux)
+	s.blockRoutes(mux)
 
 	mux.HandleFunc("GET /v1/usernames/{name}/availability", lookupLimit.Limit(ipKey, func(w http.ResponseWriter, r *http.Request) {
 		ok, err := s.UsernameAvailable(r.Context(), r.PathValue("name"))

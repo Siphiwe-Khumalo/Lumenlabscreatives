@@ -137,11 +137,16 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
       s.push.start();
       s.calls.resumeRinging(s.api.activeCall); // a call may be ringing from before the app opened
       _loadNicknames();
+      s.api.blocks().then((b) {
+        Blocks.ids = b;
+        s.conversations.notifyBlocksChanged();
+      }).catchError((_) {});
       s.conversations.load();
       s.status.load();
     } else if (s.auth.status == AuthStatus.signedOut) {
       s.realtime.stop();
       Nicknames.map = {};
+      Blocks.ids = {};
       s.outbox.reset();
       s.conversations.items = [];
       s.selectedChat.value = null;

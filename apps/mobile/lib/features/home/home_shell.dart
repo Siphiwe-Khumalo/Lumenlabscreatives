@@ -105,10 +105,17 @@ class _HomeShellState extends State<HomeShell> {
     final wide = isWide(context);
     final nav = PillNav(index: _tab, onChanged: _goTo);
     if (!wide) {
-      return Scaffold(
-        extendBody: true,
-        body: _tabBody(false),
-        bottomNavigationBar: nav,
+      // Phone Back button: from another tab, go back to Chats; from Chats, leave the app.
+      return PopScope(
+        canPop: _tab == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && _tab != 0) _goTo(0);
+        },
+        child: Scaffold(
+          extendBody: true,
+          body: _tabBody(false),
+          bottomNavigationBar: nav,
+        ),
       );
     }
     final c = context.colors;

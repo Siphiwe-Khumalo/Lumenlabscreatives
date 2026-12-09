@@ -13,6 +13,7 @@ import '../../design_system/widgets.dart';
 import '../../design_system/layout.dart';
 import '../groups/conversation_avatar.dart';
 import '../home/navigation.dart';
+import 'safety.dart';
 
 /// Find people by username (discovery is by username only — no suggestions or rankings).
 class NewChatScreen extends StatefulWidget {
@@ -81,6 +82,23 @@ class _NewChatScreenState extends State<NewChatScreen> {
               onChanged: _onChanged,
             ),
           ),
+          if (_query.text.trim().isEmpty)
+            ListTile(
+              key: const Key('newchat.self'),
+              leading: CircleAvatar(backgroundColor: context.colors.accent.withValues(alpha: 0.14), child: Icon(Icons.bookmark_rounded, color: context.colors.accent)),
+              title: const Text('Message yourself'),
+              subtitle: const Text('Notes, links and files just for you'),
+              onTap: () async {
+                final s = AppScope.of(context);
+                try {
+                  final conv = await s.api.openDirect(s.auth.profile?.username ?? '');
+                  s.conversations.upsert(conv);
+                  if (context.mounted) openChat(context, conv);
+                } on ApiException catch (e) {
+                  setState(() => _error = e.message);
+                }
+              },
+            ),
           if (_error != null) NoticeBanner(icon: Icons.error_outline, text: _error!, color: context.colors.danger),
           if (_results.isEmpty && _query.text.trim().length >= 2 && !_searching)
             const Padding(padding: EdgeInsets.all(Space.xxl), child: Text('No one found with that username.', textAlign: TextAlign.center)),
@@ -242,6 +260,32 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   if (u.bio.isNotEmpty) ListTile(leading: Icon(Icons.format_quote_rounded, color: c.accent), title: Text(u.bio), subtitle: const Text('Thought')),
                 ]),
               ),
+              if (!isMe)
+                HeroSection(
+                  title: 'Safety',
+                  child: ListenableBuilder(
+                    listenable: s.conversations,
+                    builder: (context, _) {
+                      final blocked = Blocks.ids.contains(u.id);
+                      return Column(children: [
+                        ListTile(
+                          key: const Key('profile.block'),
+                          leading: Icon(blocked ? Icons.lock_open_rounded : Icons.block_rounded, color: c.danger),
+                          title: Text(blocked ? 'Unblock ${u.displayName}' : 'Block ${u.displayName}', style: TextStyle(color: c.danger, fontWeight: FontWeight.w600)),
+                          subtitle: Text(blocked ? 'They can’t message or call you right now' : 'They won’t be able to message or call you'),
+                          onTap: () => toggleBlock(context, u.id, u.displayName),
+                        ),
+                        ListTile(
+                          key: const Key('profile.report'),
+                          leading: Icon(Icons.flag_outlined, color: c.danger),
+                          title: Text('Report ${u.displayName}', style: TextStyle(color: c.danger, fontWeight: FontWeight.w600)),
+                          subtitle: const Text('Tell the Pingo team about a problem'),
+                          onTap: () => reportUser(context, u.id, u.displayName),
+                        ),
+                      ]);
+                    },
+                  ),
+                ),
               if (common.isNotEmpty)
                 HeroSection(
                   title: '${common.length} group${common.length == 1 ? '' : 's'} in common',

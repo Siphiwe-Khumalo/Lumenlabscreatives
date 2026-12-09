@@ -87,6 +87,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	pusher := push.NewService(pool, hub, pushSender, logger)
 	pusher.CallLabel = func(call any) (string, string) { return callLabel(pool, call) }
 	convs := conversations.NewService(pool, ids, pusher, blobs, cfg.MaxMessageBytes, cfg.MaxUploadBytes)
+	convs.Blocks = ids
 	hub.EnableTyping(convs)
 	ff := transcode.New(cfg.FFmpeg)
 	convs.EnableTranscoding(ff)

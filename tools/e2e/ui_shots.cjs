@@ -17,7 +17,7 @@ eval(helpers + `
       await p.getByRole('button', { name: 'New chat' }).click();
       await type(p, 'Search by username', peer.username);
       await p.getByText('@' + peer.username).first().click();
-      await p.getByRole('button', { name: 'Message' }).click();
+      await p.getByRole('button', { name: 'Message', exact: true }).click();
       await p.getByText('not end-to-end encrypted yet').first().waitFor({ timeout: T });
       await send(p, p === b ? 'Are you coming to the braai later? 🔥' : 'Yoh bro, check my story 😂');
       await p.waitForTimeout(500);

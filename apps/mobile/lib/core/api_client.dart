@@ -592,6 +592,14 @@ class ApiClient {
   Future<void> removePushToken() => _send('DELETE', '/v1/devices/push-token');
   Future<void> testPush() => _send('POST', '/v1/devices/push-test');
 
+  // --- Block & report ---
+
+  Future<Set<String>> blocks() async => {for (final id in ((await _send('GET', '/v1/blocks')) as Map)['blocked'] as List) id as String};
+  Future<void> block(String accountId) => _send('PUT', '/v1/blocks/$accountId');
+  Future<void> unblock(String accountId) => _send('DELETE', '/v1/blocks/$accountId');
+  Future<void> report(String accountId, {required String reason, String details = '', String? conversationId, bool block = false}) => _send('POST', '/v1/reports',
+      body: {'account_id': accountId, 'reason': reason, 'details': details, 'conversation_id': ?conversationId, 'block': block});
+
   // --- Nicknames (private: only you see them) ---
 
   Future<Map<String, String>> nicknames() async =>

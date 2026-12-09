@@ -181,7 +181,7 @@ class MessageBubble extends StatelessWidget {
         children.add(
           Padding(
             padding: EdgeInsets.only(top: content.isAttachment ? Space.xs : 0),
-            child: Text(text, style: tt.bodyLarge?.copyWith(color: fg)),
+            child: Text.rich(mentionSpans(text, tt.bodyLarge?.copyWith(color: fg), mine ? fg : c.accent), style: tt.bodyLarge?.copyWith(color: fg)),
           ),
         );
       } else if (!content.isAttachment && content.type != 'pack' && content.type != 'creation' && content.type != 'poll' && content.type != 'event') {
@@ -507,4 +507,19 @@ class _SharedCard extends StatelessWidget {
       ]),
     );
   }
+}
+
+final _mentionRe = RegExp(r'(?<![\w@])@\w+');
+
+/// Message text with @mentions (and @everyone) in bold.
+TextSpan mentionSpans(String text, TextStyle? base, Color highlight) {
+  final spans = <InlineSpan>[];
+  var i = 0;
+  for (final m in _mentionRe.allMatches(text)) {
+    if (m.start > i) spans.add(TextSpan(text: text.substring(i, m.start)));
+    spans.add(TextSpan(text: m.group(0), style: TextStyle(color: highlight, fontWeight: FontWeight.w800)));
+    i = m.end;
+  }
+  if (i < text.length) spans.add(TextSpan(text: text.substring(i)));
+  return TextSpan(style: base, children: spans);
 }

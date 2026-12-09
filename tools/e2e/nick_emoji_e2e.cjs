@@ -15,7 +15,7 @@ eval(helpers + `
     await a.getByRole('button', { name: 'New chat' }).click();
     await type(a, 'Search by username', bob.username);
     await a.getByText('@' + bob.username).first().click();
-    await a.getByRole('button', { name: 'Message' }).click();
+    await a.getByRole('button', { name: 'Message', exact: true }).click();
     await a.getByText('not end-to-end encrypted yet').first().waitFor({ timeout: T });
     step('emoji picker: categories + search, tapping inserts the emoji');
     await a.getByRole('button', { name: 'Emoji, GIFs and stickers' }).click();
@@ -31,7 +31,7 @@ eval(helpers + `
     const val = await a.locator('flt-semantics-host').getByRole('textbox', { name: 'Message' }).first().inputValue().catch(() => '');
     console.log('  message box now:', JSON.stringify(val));
     if (!/\\p{Extended_Pictographic}/u.test(val)) throw new Error('no emoji inserted');
-    await a.getByRole('button', { name: 'Send' }).click();
+    await a.getByRole('button', { name: 'Send', exact: true }).click();
     step('nickname: tap the chat name → Nickname → save; chat list shows it, Bob never sees it');
     await a.getByRole('button', { name: new RegExp(bob.name) }).first().click();
     await a.getByRole('button', { name: 'Nickname' }).click();

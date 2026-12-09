@@ -15,7 +15,7 @@ eval(helpers + `
     await a.getByRole('button', { name: 'New chat' }).click();
     await type(a, 'Search by username', bob.username);
     await a.getByText('@' + bob.username).first().click();
-    await a.getByRole('button', { name: 'Message' }).click();
+    await a.getByRole('button', { name: 'Message', exact: true }).click();
     await a.waitForTimeout(1500);
     await a.screenshot({ path: OUT + '/c1-new.png' });
     await a.getByRole('button', { name: /^Send Howzit/ }).click();

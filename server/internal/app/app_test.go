@@ -319,8 +319,9 @@ func TestDirectConversationMessaging(t *testing.T) {
 	if st, again := alice.do("POST", "/v1/conversations", map[string]any{"kind": "direct", "username": bobName}); st != 200 || again["id"] != id {
 		t.Fatal("creating the same direct conversation twice must return the same one")
 	}
-	if st, _ := alice.do("POST", "/v1/conversations", map[string]any{"kind": "direct", "username": aliceName}); st != 422 {
-		t.Fatal("conversation with self must be rejected")
+	// Your own username opens "Message yourself" (a separate one-person chat).
+	if st, self := alice.do("POST", "/v1/conversations", map[string]any{"kind": "direct", "username": aliceName}); (st != 200 && st != 201) || self["id"] == id {
+		t.Fatalf("message yourself: %d", st)
 	}
 
 	// Bob sees a message request.

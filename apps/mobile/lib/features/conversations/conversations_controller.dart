@@ -8,6 +8,9 @@ import '../../core/realtime_client.dart';
 
 /// The conversation list. Applies real-time events and re-syncs after every reconnect.
 class ConversationsController extends ChangeNotifier {
+  /// Someone was blocked or unblocked: screens that show it rebuild.
+  void notifyBlocksChanged() => notifyListeners();
+
   ConversationsController(this.api, this.realtime) {
     _subs.add(realtime.events.listen(_onEvent));
     _subs.add(realtime.onConnected.listen((_) => load()));

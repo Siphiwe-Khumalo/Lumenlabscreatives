@@ -13,14 +13,14 @@ eval(src.slice(0, src.indexOf('(async () => {')) + `
     await a.getByRole('button', { name: 'New chat' }).click();
     await type(a, 'Search by username', bob.username);
     await a.getByText('@' + bob.username).first().click();
-    await a.getByRole('button', { name: 'Message' }).click();
+    await a.getByRole('button', { name: 'Message', exact: true }).click();
     await a.getByText('not end-to-end encrypted yet').first().waitFor({ timeout: T });
 
     step('Alice turns on view once and sends a secret');
     await a.getByRole('button', { name: 'View once: off' }).click();
     await waitForSnapshot(a, /View once: on/);
     await type(a, 'View-once message', 'the secret is 4821');
-    await a.getByRole('button', { name: 'Send' }).click();
+    await a.getByRole('button', { name: 'Send', exact: true }).click();
     await waitForSnapshot(a, /View-once message\\. View once/);
     const snapA = await a.locator('flt-semantics-host').ariaSnapshot();
     if (/4821/.test(snapA)) throw new Error('sender still sees the secret after sending');

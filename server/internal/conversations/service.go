@@ -40,6 +40,7 @@ type UserLookup interface {
 
 // Service implements conversation and messaging use cases.
 type Service struct {
+	Blocks          BlockChecker      // who blocked whom (identity module); nil = no blocking
 	ffmpeg          *transcode.FFmpeg // optional: video posters and low renditions
 	statusAccess    StatusAccess      // decides who may download status media (stories module)
 	communityAccess CommunityAccess   // community images (communities module)
@@ -389,7 +390,16 @@ func (s *Service) CreateDirect(ctx context.Context, p auth.Principal, username s
 		return Conversation{}, err
 	}
 	if target.ID == p.AccountID {
-		return Conversation{}, apperr.Invalid("invalid_participant", "You cannot start a conversation with yourself")
+		return s.selfChat(ctx, p)
+	}
+	if s.Blocks != nil {
+		if iBlocked, theyBlocked, err := s.Blocks.BlockState(ctx, p.AccountID, target.ID); err != nil {
+			return Conversation{}, err
+		} else if theyBlocked {
+			return Conversation{}, apperr.NotFound("User not found")
+		} else if iBlocked {
+			return Conversation{}, apperr.Forbidden("blocked", "You blocked this person. Unblock them to chat.")
+		}
 	}
 	a, b := p.AccountID.String(), target.ID.String()
 	if b < a {
@@ -418,6 +428,61 @@ func (s *Service) CreateDirect(ctx context.Context, p auth.Principal, username s
 		return Conversation{}, err
 	}
 	return s.Get(ctx, p, convID)
+}
+
+// selfChat is "Message yourself": a one-person chat for notes, links and files.
+func (s *Service) selfChat(ctx context.Context, p auth.Principal) (Conversation, error) {
+	key := "self:" + p.AccountID.String()
+	var convID uuid.UUID
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `INSERT INTO conversations (id, kind, direct_key, created_by) VALUES ($1, 'direct', $2, $3)
+			ON CONFLICT (direct_key) DO NOTHING RETURNING id`, uuid.Must(uuid.NewV7()), key, p.AccountID).Scan(&convID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = tx.QueryRow(ctx, `SELECT id FROM conversations WHERE direct_key = $1`, key).Scan(&convID)
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO conversation_members (conversation_id, account_id, state) VALUES ($1, $2, 'active')
+			ON CONFLICT (conversation_id, account_id) DO NOTHING`, convID, p.AccountID)
+		return err
+	})
+	if err != nil {
+		return Conversation{}, err
+	}
+	return s.Get(ctx, p, convID)
+}
+
+// BlockChecker tells whether either person blocked the other (identity module).
+type BlockChecker interface {
+	BlockState(ctx context.Context, a, b uuid.UUID) (aBlockedB, bBlockedA bool, err error)
+}
+
+// directPeerBlocked: in a 1:1 chat, is messaging/calling between the two blocked?
+func (s *Service) directPeerBlocked(ctx context.Context, convID, me uuid.UUID) error {
+	if s.Blocks == nil {
+		return nil
+	}
+	var peer uuid.UUID
+	err := s.pool.QueryRow(ctx, `SELECT m.account_id FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id
+		WHERE m.conversation_id = $1 AND c.kind = 'direct' AND m.account_id <> $2 LIMIT 1`, convID, me).Scan(&peer)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // group, channel or message-yourself
+	}
+	if err != nil {
+		return err
+	}
+	iBlocked, theyBlocked, err := s.Blocks.BlockState(ctx, me, peer)
+	if err != nil {
+		return err
+	}
+	if iBlocked {
+		return apperr.Forbidden("blocked", "You blocked this person. Unblock them to send messages.")
+	}
+	if theyBlocked {
+		return apperr.Forbidden("blocked", "You can't message this person.")
+	}
+	return nil
 }
 
 // List returns the caller's conversations, most recently active first.
@@ -654,6 +719,9 @@ func (s *Service) Send(ctx context.Context, p auth.Principal, convID uuid.UUID, 
 		return Message{}, false, apperr.Invalid("attachment_mismatch", "Attachment messages need exactly one attachment; text messages none")
 	}
 
+	if err := s.directPeerBlocked(ctx, convID, p.AccountID); err != nil {
+		return Message{}, false, err
+	}
 	var seq int64
 	created, accepted := false, false
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {

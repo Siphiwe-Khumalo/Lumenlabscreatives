@@ -1,0 +1,6 @@
+New in 1.8.0:
+• Phone Back button works properly: it goes back instead of closing Pingo.
+• Block and report people (in their profile, or the ⋯ menu in a chat).
+• Message yourself: Chats → New chat → Message yourself. Notes, links and files just for you.
+• @mentions in groups: type @ to pick someone. Admins can use @everyone.
+• Fresh chat screen with one-tap greetings (Howzit! Sawubona!) for new chats.

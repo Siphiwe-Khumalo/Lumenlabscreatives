@@ -229,3 +229,60 @@ func TestNicknamesArePrivate(t *testing.T) {
 		t.Fatalf("not cleared: %v", m)
 	}
 }
+
+func TestBlockReportAndMessageYourself(t *testing.T) {
+	a, b, c := newUser(t, "bl_a"), newUser(t, "bl_b"), newUser(t, "bl_c")
+	conv := befriend(t, a, b)
+	// a blocks b: b can't message or call a; a can't either until unblocking.
+	if st, _ := a.do("PUT", "/v1/blocks/"+b.id, nil); st != 204 {
+		t.Fatalf("block: %d", st)
+	}
+	if st, _ := b.send(conv, "hello?", nil); st != 403 {
+		t.Fatalf("blocked user sent: %d", st)
+	}
+	if st, _ := a.send(conv, "hi", nil); st != 403 {
+		t.Fatalf("blocker sent while blocking: %d", st)
+	}
+	if st, _ := b.do("POST", "/v1/calls", map[string]any{"conversation_id": conv}); st != 403 {
+		t.Fatalf("blocked user called: %d", st)
+	}
+	if st, _ := b.do("POST", "/v1/conversations", map[string]any{"kind": "direct", "username": a.name}); st != 404 {
+		t.Fatalf("blocked user opened chat: %d", st)
+	}
+	if _, l := a.do("GET", "/v1/blocks", nil); len(l["blocked"].([]any)) != 1 {
+		t.Fatalf("list: %v", l)
+	}
+	// Unblock: messaging works again.
+	a.do("DELETE", "/v1/blocks/"+b.id, nil)
+	if st, _ := b.send(conv, "back", nil); st != 201 {
+		t.Fatalf("after unblock: %d", st)
+	}
+	// Report (+ block in one go); bad reason rejected; can't report yourself.
+	if st, _ := c.do("POST", "/v1/reports", map[string]any{"account_id": a.id, "reason": "spam", "details": "sends links", "block": true}); st != 204 {
+		t.Fatalf("report: %d", st)
+	}
+	if st, _ := c.do("POST", "/v1/reports", map[string]any{"account_id": a.id, "reason": "nope"}); st != 422 {
+		t.Fatalf("bad reason: %d", st)
+	}
+	if st, _ := c.do("POST", "/v1/reports", map[string]any{"account_id": c.id, "reason": "spam"}); st != 422 {
+		t.Fatalf("self report: %d", st)
+	}
+	if _, l := c.do("GET", "/v1/blocks", nil); len(l["blocked"].([]any)) != 1 {
+		t.Fatalf("report+block didn't block: %v", l)
+	}
+	// Message yourself: opening a chat with your own username gives a one-person chat.
+	st, self := a.do("POST", "/v1/conversations", map[string]any{"kind": "direct", "username": a.name})
+	if st != 200 && st != 201 {
+		t.Fatalf("self chat: %d %v", st, self)
+	}
+	if n := len(self["members"].([]any)); n != 1 {
+		t.Fatalf("self chat members: %d", n)
+	}
+	if st, _ := a.send(self["id"].(string), "note to self", nil); st != 201 {
+		t.Fatalf("send to self: %d", st)
+	}
+	_, again := a.do("POST", "/v1/conversations", map[string]any{"kind": "direct", "username": a.name})
+	if again["id"] != self["id"] {
+		t.Fatal("second self chat created")
+	}
+}

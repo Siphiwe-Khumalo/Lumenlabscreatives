@@ -81,7 +81,7 @@ async function register(page, u) {
 
 async function send(page, text) {
   await type(page, 'Message', text);
-  await page.getByRole('button', { name: 'Send' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
 }
 
 // (The aria snapshot is YAML, so an apostrophe may appear doubled.)
@@ -157,7 +157,7 @@ async function verifyEmail(page, email) {
     await a.getByRole('button', { name: 'New chat' }).click();
     await type(a, 'Search by username', bob.username);
     await a.getByText(`@${bob.username}`).first().click();
-    await a.getByRole('button', { name: 'Message' }).click();
+    await a.getByRole('button', { name: 'Message', exact: true }).click();
     await a.getByText('not end-to-end encrypted yet').first().waitFor({ timeout: T });
 
     step('Alice sends a message; it reaches "Sent" (server-acknowledged)');

@@ -55,6 +55,11 @@ class Profile {
 
 /// Private nicknames you gave people (account id → nickname), shown instead of their name
 /// everywhere in the app. Only you see them.
+/// People you blocked (account ids). Loaded at sign-in.
+class Blocks {
+  static Set<String> ids = {};
+}
+
 class Nicknames {
   static Map<String, String> map = {};
   static String of(String accountId, String name) => map[accountId] ?? name;
@@ -399,7 +404,10 @@ class Conversation {
   /// Full display name of a current or former participant.
   String fullName(String accountId) => member(accountId)?.displayName ?? formerNames[accountId] ?? 'Former member';
 
-  String displayTitle(String me) => isGroup ? (title ?? 'Group') : (peer(me)?.displayName ?? 'Conversation');
+  /// "Message yourself": a one-person chat.
+  bool get isSelf => !isGroup && members.length == 1;
+
+  String displayTitle(String me) => isGroup ? (title ?? 'Group') : (isSelf ? 'Message yourself' : (peer(me)?.displayName ?? 'Conversation'));
 
   /// First name (or username) for compact group labels.
   String shortName(String accountId, String me) {

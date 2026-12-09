@@ -399,6 +399,11 @@ func (s *Service) CallPeers(ctx context.Context, convID, account uuid.UUID) ([]u
 		return nil, false, apperr.Forbidden("not_accepted", "Accept this chat before calling")
 	}
 	group := mem.Kind != "direct"
+	if !group {
+		if err := s.directPeerBlocked(ctx, convID, account); err != nil {
+			return nil, false, err
+		}
+	}
 	if group && mem.Kind != "group" {
 		return nil, false, apperr.Invalid("calls_unavailable", "Calls aren't available here")
 	}

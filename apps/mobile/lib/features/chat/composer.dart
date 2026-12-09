@@ -213,6 +213,68 @@ class _ComposerState extends State<Composer> {
     _reportFailure();
   }
 
+  /// The word being typed after "@", or null when not mentioning.
+  String? _mentionQuery(TextEditingValue v) {
+    final end = v.selection.isValid ? v.selection.baseOffset : v.text.length;
+    if (end < 0 || end > v.text.length) return null;
+    return RegExp(r'(?:^|\s)@(\w*)$').firstMatch(v.text.substring(0, end))?.group(1);
+  }
+
+  void _insertMention(String token) {
+    final v = widget.input.value;
+    final end = v.selection.isValid ? v.selection.baseOffset : v.text.length;
+    final start = v.text.substring(0, end).lastIndexOf('@');
+    if (start < 0) return;
+    final text = '${v.text.substring(0, start)}@$token ${v.text.substring(end)}';
+    widget.input.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: start + token.length + 2));
+    ctrl.onComposerChanged(text);
+  }
+
+  /// Group chats: suggestions while typing "@" (admins also get @everyone).
+  Widget _mentionBar() => ValueListenableBuilder<TextEditingValue>(
+        valueListenable: widget.input,
+        builder: (context, v, _) {
+          final q = _mentionQuery(v)?.toLowerCase();
+          if (q == null) return const SizedBox.shrink();
+          final conv = ctrl.conversation;
+          final c = context.colors;
+          final options = <(String, String)>[
+            if (conv.iAmAdmin && 'everyone'.startsWith(q)) ('everyone', 'Everyone in the group'),
+            for (final m in conv.members)
+              if (m.state == 'active' && m.accountId != ctrl.me && (m.username.toLowerCase().startsWith(q) || m.displayName.toLowerCase().startsWith(q)))
+                (m.username, m.displayName),
+          ];
+          if (options.isEmpty) return const SizedBox.shrink();
+          return SizedBox(
+            height: 46,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(Space.m, 6, Space.m, 2),
+              children: [
+                for (final (token, label) in options)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Semantics(
+                      button: true,
+                      label: 'Mention $label',
+                      excludeSemantics: true,
+                      onTap: () => _insertMention(token),
+                      child: ActionChip(
+                        avatar: Icon(token == 'everyone' ? Icons.campaign_rounded : Icons.alternate_email_rounded, size: 16, color: c.accent),
+                        label: Text(token == 'everyone' ? '@everyone' : label, style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w600)),
+                        backgroundColor: c.surface,
+                        side: BorderSide(color: c.accent.withValues(alpha: 0.35)),
+                        shape: const StadiumBorder(),
+                        onPressed: () => _insertMention(token),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -355,6 +417,7 @@ class _ComposerState extends State<Composer> {
             fill: c.glassFill,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               ?modeBar,
+              if (ctrl.conversation.isGroup) _mentionBar(),
               Padding(padding: const EdgeInsets.fromLTRB(Space.xs, Space.xs, Space.xs, Space.xs), child: row),
             ]),
           ),

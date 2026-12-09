@@ -88,7 +88,7 @@ eval(helpers + `
     await a.getByRole('button', { name: /Pip/ }).first().click();
     await waitForSnapshot(a, /left today/);
     await type(a, 'Message Pip', 'Write a birthday message for my sister');
-    await a.getByRole('button', { name: 'Send' }).click();
+    await a.getByRole('button', { name: 'Send', exact: true }).click();
     await waitForSnapshot(a, /Pip \\(fake\\) heard: Write a birthday message for my sister/);
     await waitForSnapshot(a, /49 left today/);
     await a.screenshot({ path: OUT + '/86-pip.png' });
