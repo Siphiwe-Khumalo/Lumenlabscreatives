@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
@@ -7,8 +8,10 @@ import '../../core/api_client.dart';
 import '../../core/models.dart';
 import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
+import '../../design_system/profile_hero.dart';
 import '../../design_system/widgets.dart';
 import '../../design_system/layout.dart';
+import '../groups/conversation_avatar.dart';
 import '../home/navigation.dart';
 
 /// Find people by username (discovery is by username only — no suggestions or rankings).
@@ -185,95 +188,73 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     s.calls.start(conv.id, widget.user.displayName, video: video);
   }
 
-  Widget _action(BuildContext context, {required Key key, required IconData icon, required String label, required VoidCallback onTap}) {
-    final c = context.colors;
-    return Expanded(
-      child: Semantics(
-        button: true,
-        label: label,
-        excludeSemantics: true,
-        onTap: _busy ? null : onTap,
-        child: Column(children: [
-          FloatingGlass(
-            key: key,
-            borderRadius: BorderRadius.circular(30),
-            fill: c.surface,
-            onTap: _busy ? null : onTap,
-            child: SizedBox(width: 60, height: 60, child: Icon(icon, color: c.textPrimary)),
-          ),
-          const SizedBox(height: 6),
-          Text(label, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: c.textSecondary)),
-        ]),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final u = widget.user;
-    final tt = Theme.of(context).textTheme;
+    final s = AppScope.of(context);
     final c = context.colors;
-    final top = MediaQuery.paddingOf(context).top;
+    final tt = Theme.of(context).textTheme;
+    final me = s.auth.accountId ?? '';
+    final isMe = u.id == me;
+    final common = [
+      for (final cv in s.conversations.items)
+        if (cv.isGroup && !cv.isChannel && cv.members.any((m) => m.accountId == u.id && m.state == 'active')) cv,
+    ];
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
+          constraints: const BoxConstraints(maxWidth: 560),
           child: ListView(
             padding: const EdgeInsets.only(bottom: Space.xxxl),
             children: [
-              SizedBox(
-                height: 132 + top + 52,
-                child: Stack(clipBehavior: Clip.none, children: [
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: 132 + top,
-                    child: DecoratedBox(decoration: BoxDecoration(color: c.surface, borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)))),
-                  ),
-                  Positioned(
-                    top: top + 4,
-                    left: Space.s,
-                    child: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).maybePop(), icon: Icon(Icons.arrow_back_rounded, color: c.textPrimary)),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(color: c.canvas, shape: BoxShape.circle),
-                        child: Avatar(name: u.displayName, seed: u.id, size: 104, image: u.avatar),
-                      ),
-                    ),
-                  ),
-                ]),
+              ProfileHero(
+                seed: u.id,
+                avatar: Avatar(name: u.displayName, seed: u.id, size: 124, image: u.avatar),
+                title: Nicknames.of(u.id, u.displayName),
+                subtitle: '@${u.username}',
+                caption: Nicknames.map.containsKey(u.id) ? 'Their name: ${u.displayName}' : null,
+                thought: u.bio,
               ),
-              const SizedBox(height: Space.m),
-              Text(Nicknames.of(u.id, u.displayName), style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5), textAlign: TextAlign.center),
-              if (Nicknames.map.containsKey(u.id))
-                Text('Their name: ${u.displayName}', style: tt.bodySmall?.copyWith(color: c.textSecondary), textAlign: TextAlign.center),
-              const SizedBox(height: 2),
-              Text('@${u.username}', style: tt.bodyMedium?.copyWith(color: c.textSecondary), textAlign: TextAlign.center),
-              if (u.bio.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.xxxl, Space.m, Space.xxxl, 0),
-                  child: Text(u.bio, style: tt.bodyMedium, textAlign: TextAlign.center),
-                ),
-              const SizedBox(height: Space.xxl),
+              const SizedBox(height: Space.xl),
               if (_error != null) NoticeBanner(icon: Icons.error_outline, text: _error!, color: c.danger),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Space.xl),
+                padding: const EdgeInsets.symmetric(horizontal: Space.l),
                 child: Row(children: [
-                  _action(context, key: const Key('profile.message'), icon: Icons.chat_bubble_outline_rounded, label: 'Message', onTap: _message),
-                  _action(context, key: const Key('profile.voice'), icon: Icons.call_outlined, label: 'Voice', onTap: () => _call(video: false)),
-                  _action(context, key: const Key('profile.video'), icon: Icons.videocam_outlined, label: 'Video', onTap: () => _call(video: true)),
-                  if (u.id != (AppScope.of(context).auth.accountId ?? ''))
-                    _action(context, key: const Key('profile.nickname'), icon: Icons.edit_note_rounded, label: 'Nickname', onTap: _editNickname),
+                  HeroAction(key: const Key('profile.message'), icon: Icons.chat_bubble_rounded, label: 'Message', primary: true, onTap: _busy ? null : _message),
+                  HeroAction(key: const Key('profile.voice'), icon: Icons.call_rounded, label: 'Voice', onTap: _busy ? null : () => _call(video: false)),
+                  HeroAction(key: const Key('profile.video'), icon: Icons.videocam_rounded, label: 'Video', onTap: _busy ? null : () => _call(video: true)),
+                  if (!isMe) HeroAction(key: const Key('profile.nickname'), icon: Icons.edit_note_rounded, label: 'Nickname', onTap: _editNickname),
                 ]),
               ),
-              if (_busy) const Padding(padding: EdgeInsets.only(top: Space.xl), child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)))),
+              if (_busy) const Padding(padding: EdgeInsets.only(top: Space.l), child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)))),
+              HeroSection(
+                title: 'Info',
+                child: Column(children: [
+                  ListTile(
+                    leading: Icon(Icons.alternate_email_rounded, color: c.accent),
+                    title: Text(u.username),
+                    subtitle: const Text('Username — tap to copy'),
+                    onTap: () async {
+                      await Clipboard.setData(ClipboardData(text: '@${u.username}'));
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Username copied')));
+                    },
+                  ),
+                  if (u.bio.isNotEmpty) ListTile(leading: Icon(Icons.format_quote_rounded, color: c.accent), title: Text(u.bio), subtitle: const Text('Thought')),
+                ]),
+              ),
+              if (common.isNotEmpty)
+                HeroSection(
+                  title: '${common.length} group${common.length == 1 ? '' : 's'} in common',
+                  child: Column(children: [
+                    for (final g in common)
+                      ListTile(
+                        leading: ConversationAvatar(conversation: g, me: me, size: 40),
+                        title: Text(g.displayTitle(me), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text('${g.members.where((m) => m.state == 'active').length} members', style: tt.bodySmall),
+                        onTap: () => openChat(context, g),
+                      ),
+                  ]),
+                ),
             ],
           ),
         ),

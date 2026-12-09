@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../design_system/appearance.dart';
 import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
+import '../../design_system/profile_hero.dart';
 import '../../design_system/widgets.dart';
 import '../calls/ringer.dart';
 import '../chat/chat_look_sheet.dart';
@@ -36,7 +37,14 @@ class MyProfileScreen extends StatelessWidget {
               final p = s.auth.profile;
               final unverified = p != null && (p.email ?? '').isNotEmpty && !p.emailVerified;
               return Column(children: [
-                _Cover(
+                ProfileHero(
+                  seed: p?.id ?? '',
+                  showBack: false,
+                  title: p?.displayName ?? '',
+                  subtitle: '@${p?.username ?? ''}',
+                  thought: p?.bio,
+                  thoughtPlaceholder: 'Add a thought',
+                  onThoughtTap: () => _push(context, const EditProfileScreen()),
                   avatar: Semantics(
                     button: true,
                     label: 'Change profile picture',
@@ -45,40 +53,18 @@ class MyProfileScreen extends StatelessWidget {
                       customBorder: const CircleBorder(),
                       onTap: () => showAvatarPicker(context),
                       child: Stack(clipBehavior: Clip.none, children: [
-                        Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(color: c.canvas, shape: BoxShape.circle),
-                          child: Avatar(name: p?.displayName ?? '?', seed: p?.id ?? '', size: 104, image: p?.avatar),
-                        ),
+                        Avatar(name: p?.displayName ?? '?', seed: p?.id ?? '', size: 124, image: p?.avatar),
                         Positioned(
-                          right: 2,
-                          bottom: 2,
+                          right: 0,
+                          bottom: 0,
                           child: Container(
-                            padding: const EdgeInsets.all(7),
+                            padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle, border: Border.all(color: c.canvas, width: 3)),
-                            child: Icon(Icons.photo_camera_rounded, size: 16, color: c.onAccent),
+                            child: Icon(Icons.photo_camera_rounded, size: 17, color: c.onAccent),
                           ),
                         ),
                       ]),
                     ),
-                  ),
-                ),
-                const SizedBox(height: Space.m),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: Space.xxl),
-                  child: Text(p?.displayName ?? '', style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5), textAlign: TextAlign.center),
-                ),
-                const SizedBox(height: 2),
-                Text('@${p?.username ?? ''}', style: tt.bodyMedium?.copyWith(color: c.textSecondary)),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.xxxl, Space.m, Space.xxxl, 0),
-                  child: Text(
-                    (p?.bio ?? '').isEmpty ? 'Add a line about yourself' : p!.bio,
-                    key: const Key('me.bio'),
-                    style: tt.bodyMedium?.copyWith(color: (p?.bio ?? '').isEmpty ? c.textSecondary : c.textPrimary),
-                    textAlign: TextAlign.center,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 if (unverified)
@@ -168,37 +154,6 @@ void _push(BuildContext context, Widget page) => Navigator.of(context).push(Mate
 
 /// Soft accent-toned banner behind the picture. (Uploading a custom cover picture needs a server
 /// field that does not exist yet, so the banner follows the chosen accent colour for now.)
-class _Cover extends StatelessWidget {
-  const _Cover({required this.avatar});
-
-  final Widget avatar;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final top = MediaQuery.paddingOf(context).top;
-    final band = 132.0 + top;
-    return SizedBox(
-      height: band + 52,
-      child: Stack(clipBehavior: Clip.none, children: [
-        Positioned(
-          left: 0,
-          right: 0,
-          top: 0,
-          height: band,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
-            ),
-          ),
-        ),
-        Positioned(left: 0, right: 0, bottom: 0, child: Center(child: avatar)),
-      ]),
-    );
-  }
-}
-
 class _Group extends StatelessWidget {
   const _Group({required this.children});
 

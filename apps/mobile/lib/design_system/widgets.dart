@@ -24,10 +24,13 @@ class Avatar extends StatelessWidget {
 
   static const _hues = [210.0, 150.0, 25.0, 280.0, 190.0, 340.0, 45.0, 120.0, 230.0];
 
+  /// The hue this person's (or group's) colour is based on.
+  static double hueFor(String seed) => _hues[seed.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) & 0x7fffffff) % _hues.length];
+
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final hue = _hues[seed.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) & 0x7fffffff) % _hues.length];
+    final hue = hueFor(seed);
     final bg = HSLColor.fromAHSL(1, hue, dark ? 0.22 : 0.32, dark ? 0.27 : 0.88).toColor();
     final fg = HSLColor.fromAHSL(1, hue, 0.40, dark ? 0.84 : 0.30).toColor();
     final trimmed = name.trim();

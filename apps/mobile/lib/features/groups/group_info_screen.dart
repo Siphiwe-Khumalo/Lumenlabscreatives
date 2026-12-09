@@ -8,6 +8,7 @@ import '../../core/api_client.dart';
 import '../../core/models.dart';
 import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
+import '../../design_system/profile_hero.dart';
 import '../../design_system/widgets.dart';
 import 'conversation_avatar.dart';
 import 'invite_link.dart';
@@ -201,70 +202,60 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final c = context.colors;
-    final top = MediaQuery.paddingOf(context).top + 60;
     final members = _c.members.where((m) => m.state == 'active' || m.state == 'requested').toList()
       ..sort((a, b) {
         int rank(Member m) => m.state == 'requested' ? 3 : (m.role == 'owner' ? 0 : (m.role == 'admin' ? 1 : 2));
         return rank(a) != rank(b) ? rank(a) - rank(b) : a.displayName.compareTo(b.displayName);
       });
     final admin = _c.iAmAdmin && _c.myState == 'active';
+    final count = members.where((m) => m.state == 'active').length;
+    final title = _c.displayTitle(me);
+    final canCall = !_c.isChannel && _c.myState == 'active';
     return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: const GlassAppBar(title: Text('Group info')),
       body: ListView(
-        padding: EdgeInsets.only(top: top + Space.l, bottom: Space.xxxl),
+        padding: const EdgeInsets.only(bottom: Space.xxxl),
         children: [
-          Center(
-            child: Stack(children: [
-              ConversationAvatar(conversation: _c, me: me, size: 96),
+          ProfileHero(
+            seed: _c.id,
+            title: title,
+            subtitle: 'Group · $count member${count == 1 ? '' : 's'}',
+            actions: [if (admin) HeroIconButton(icon: Icons.edit_rounded, tooltip: 'Rename group', onTap: _busy ? () {} : _rename)],
+            avatar: Stack(clipBehavior: Clip.none, children: [
+              ConversationAvatar(conversation: _c, me: me, size: 124),
               if (admin)
                 Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: Tooltip(message: 'Change group photo', child: FloatingGlass(borderRadius: BorderRadius.circular(18), fill: c.surface, onTap: _busy ? null : _photo, child: SizedBox(width: 36, height: 36, child: Icon(Icons.photo_camera_outlined, size: 18, color: c.textPrimary)))),
+                  right: -2,
+                  bottom: -2,
+                  child: Semantics(
+                    button: true,
+                    label: 'Change group photo',
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      onTap: _busy ? null : _photo,
+                      child: Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle, border: Border.all(color: c.canvas, width: 3)),
+                        child: Icon(Icons.photo_camera_rounded, size: 17, color: c.onAccent),
+                      ),
+                    ),
+                  ),
                 ),
             ]),
           ),
-          const SizedBox(height: Space.m),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Flexible(child: Text(_c.displayTitle(me), style: tt.headlineSmall, textAlign: TextAlign.center)),
-            if (admin) Padding(padding: const EdgeInsets.only(left: Space.s), child: Tooltip(message: 'Rename group', child: FloatingGlass(borderRadius: BorderRadius.circular(18), fill: c.surface, onTap: _busy ? null : _rename, child: SizedBox(width: 36, height: 36, child: Icon(Icons.edit_outlined, size: 18, color: c.textPrimary))))),
-          ]),
-          Text('${members.where((m) => m.state == 'active').length} members', style: tt.bodyMedium?.copyWith(color: c.textSecondary), textAlign: TextAlign.center),
-          const SizedBox(height: Space.l),
-          if (admin)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
-              child: Center(
-                child: FloatingGlass(
-                  key: const Key('group.add'),
-                  borderRadius: BorderRadius.circular(26),
-                  fill: c.surface,
-                  onTap: _busy ? null : _addPeople,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: Space.xl, vertical: 12),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.person_add_alt_1_outlined, size: 18, color: c.textPrimary),
-                      const SizedBox(width: Space.s),
-                      Text('Add people', style: tt.labelLarge?.copyWith(fontWeight: FontWeight.w700, color: c.textPrimary, fontSize: 14)),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
-          if (admin && !_c.isChannel)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
-              child: GlassCard(
-                child: ListTile(
-                  key: const Key('group.inviteLink'),
-                  leading: CircleAvatar(backgroundColor: c.accent.withValues(alpha: 0.14), child: Icon(Icons.link_rounded, color: c.accent)),
-                  title: const Text('Invite with a link'),
-                  subtitle: const Text('Share a link anyone can use to join'),
-                  onTap: () => showInviteLinkSheet(context, _c),
-                ),
-              ),
-            ),
+          const SizedBox(height: Space.xl),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.l),
+            child: Row(children: [
+              if (canCall) HeroAction(icon: Icons.call_rounded, label: 'Call', primary: true, onTap: () => _s.calls.start(_c.id, title, video: false)),
+              if (canCall) HeroAction(icon: Icons.videocam_rounded, label: 'Video', onTap: () => _s.calls.start(_c.id, title, video: true)),
+              if (admin) HeroAction(key: const Key('group.add'), icon: Icons.person_add_alt_1_rounded, label: 'Add', onTap: _busy ? null : _addPeople),
+              if (admin && !_c.isChannel) HeroAction(key: const Key('group.inviteLink'), icon: Icons.link_rounded, label: 'Invite link', onTap: () => showInviteLinkSheet(context, _c)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.l + Space.s, Space.xl, Space.l, Space.s),
+            child: Text('$count MEMBER${count == 1 ? '' : 'S'}', style: TextStyle(color: c.textSecondary, fontWeight: FontWeight.w700, fontSize: 12, letterSpacing: 1.1)),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.l),
             child: GlassCard(
