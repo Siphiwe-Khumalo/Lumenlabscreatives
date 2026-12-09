@@ -20,6 +20,7 @@ import 'features/calls/call_controller.dart';
 import 'features/calls/call_screen.dart';
 import 'features/calls/ringer.dart';
 import 'core/platform/call_native.dart';
+import 'features/chat/chat_lock.dart';
 import 'features/updates/app_config.dart';
 import 'features/updates/update_ui.dart';
 import 'features/auth/welcome_screen.dart';
@@ -137,6 +138,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
       s.push.start();
       s.calls.resumeRinging(s.api.activeCall); // a call may be ringing from before the app opened
       _loadNicknames();
+      ChatLocks.load().then((_) => s.conversations.notifyBlocksChanged());
       s.api.blocks().then((b) {
         Blocks.ids = b;
         s.conversations.notifyBlocksChanged();
@@ -147,6 +149,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
       s.realtime.stop();
       Nicknames.map = {};
       Blocks.ids = {};
+      ChatLocks.clear();
       s.outbox.reset();
       s.conversations.items = [];
       s.selectedChat.value = null;

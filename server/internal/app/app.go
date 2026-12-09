@@ -86,6 +86,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	}
 	pusher := push.NewService(pool, hub, pushSender, logger)
 	pusher.CallLabel = func(call any) (string, string) { return callLabel(pool, call) }
+	pusher.MessageLabel = func(m conversations.Message) (string, string) { return messageLabel(pool, m) }
 	convs := conversations.NewService(pool, ids, pusher, blobs, cfg.MaxMessageBytes, cfg.MaxUploadBytes)
 	convs.Blocks = ids
 	hub.EnableTyping(convs)
@@ -252,4 +253,24 @@ func callLabel(pool *pgxpool.Pool, call any) (string, string) {
 		return "", ""
 	}
 	return caller, kind
+}
+
+// messageLabel names a new message for its notification: the sender (1:1) or the group with
+// the sender. No message text. Only ever sent sealed to the recipient's phone.
+func messageLabel(pool *pgxpool.Pool, m conversations.Message) (string, string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var sender, kind, title string
+	err := pool.QueryRow(ctx, `SELECT a.display_name, c.kind, COALESCE(c.title, '') FROM accounts a, conversations c WHERE a.id = $1 AND c.id = $2`,
+		m.SenderID, m.ConversationID).Scan(&sender, &kind, &title)
+	if err != nil || sender == "" {
+		return "", ""
+	}
+	if kind == "direct" {
+		return sender, "New message"
+	}
+	if title == "" {
+		title = "Group"
+	}
+	return title, sender + ": New message"
 }

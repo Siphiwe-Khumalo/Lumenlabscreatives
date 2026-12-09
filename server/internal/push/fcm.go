@@ -154,7 +154,9 @@ func (f *FCM) Send(ctx context.Context, token string, m Message) error {
 		"data":  pushData(m), // no plaintext content or identifiers
 		"apns":  map[string]any{"headers": map[string]string{"apns-priority": "10", "apns-collapse-id": m.Kind}},
 	}
-	if m.Kind == "message" || m.Kind == "test" {
+	if m.Kind == "test" || (m.Kind == "message" && m.sealed == "") {
+		// Phones without a notification key (older app) get a plain system notification;
+		// others get data only and show the sealed sender name themselves.
 		// Shown by the system even when Pingo is closed.
 		msg["notification"] = map[string]string{"title": m.Title, "body": m.Body}
 		android["notification"] = map[string]any{"channel_id": channel, "tag": m.Kind, "sound": "default"}

@@ -14,6 +14,7 @@ import '../groups/new_group_screen.dart';
 import '../ai/pip_screen.dart';
 import '../calls/recent_calls.dart';
 import '../updates/feature_gate.dart';
+import '../chat/chat_lock.dart';
 import '../profile/profile_screens.dart';
 
 class ConversationsScreen extends StatefulWidget {
@@ -335,7 +336,9 @@ class _ConversationTileState extends State<_ConversationTile> {
     final last = conversation.lastMessage;
     final mine = last != null && last.senderId == me;
     final String preview;
-    if (last == null) {
+    if (ChatLocks.ids.contains(conversation.id)) {
+      preview = '🔒 Locked chat';
+    } else if (last == null) {
       preview = conversation.isGroup ? 'Say hello to the group 👋' : 'No messages yet';
     } else if (last.isSystem) {
       preview = describeSystem(last.content.system ?? const {}, (id) => conversation.shortName(id, me));

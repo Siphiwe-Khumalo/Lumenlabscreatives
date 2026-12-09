@@ -133,3 +133,53 @@ func TestCallPushCarriesSealedCallerName(t *testing.T) {
 		t.Fatalf("open: %v %s", err, plain)
 	}
 }
+
+func TestSealedMessageAndMissedCallLabels(t *testing.T) {
+	fp := &fakePush{}
+	theApp.Push.SetSender(fp)
+	defer theApp.Push.SetSender(nil)
+	theApp.Calls.RingTimeout = 300 * time.Millisecond
+	defer func() { theApp.Calls.RingTimeout = 45 * time.Second }()
+	a, b := newUser(t, "pma_"), newUser(t, "pmb_")
+	conv := befriend(t, a, b)
+	key := "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	b.do("PUT", "/v1/devices/push-token", map[string]any{"platform": "android", "token": "b-msg-token-0123456789", "key": key})
+	open := func(d map[string]string) string {
+		k, _ := base64.StdEncoding.DecodeString(key)
+		raw, _ := base64.StdEncoding.DecodeString(d["p"])
+		block, _ := aes.NewCipher(k)
+		gcm, _ := cipher.NewGCM(block)
+		plain, err := gcm.Open(nil, raw[:12], raw[12:], nil)
+		if err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		return string(plain)
+	}
+	waitKind := func(kind string) map[string]string {
+		for i := 0; i < 150; i++ {
+			fp.mu.Lock()
+			for _, x := range fp.data {
+				if x["kind"] == kind && x["p"] != "" {
+					fp.mu.Unlock()
+					return x
+				}
+			}
+			fp.mu.Unlock()
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("no sealed %s push: %v", kind, fp.list())
+		return nil
+	}
+	_, me := a.do("GET", "/v1/me", nil)
+	name := me["display_name"].(string)
+	a.send(conv, "secret words", nil)
+	m := waitKind("message")
+	if plain := open(m); !strings.Contains(plain, name) || strings.Contains(plain, "secret words") {
+		t.Fatalf("message label: %s", plain)
+	}
+	a.do("POST", "/v1/calls", map[string]any{"conversation_id": conv})
+	missed := waitKind("call_end")
+	if plain := open(missed); !strings.Contains(plain, "Missed voice call") || !strings.Contains(plain, name) {
+		t.Fatalf("missed label: %s", plain)
+	}
+}

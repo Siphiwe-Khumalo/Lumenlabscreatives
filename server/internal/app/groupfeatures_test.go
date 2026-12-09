@@ -286,3 +286,45 @@ func TestBlockReportAndMessageYourself(t *testing.T) {
 		t.Fatal("second self chat created")
 	}
 }
+
+func TestStatusReactionsAndComments(t *testing.T) {
+	a, b, outsider := newUser(t, "sc_a"), newUser(t, "sc_b"), newUser(t, "sc_x")
+	befriend(t, a, b)
+	st, out := postStatus(t, a, map[string]any{"kind": "text", "body": "Braai tonight 🔥", "audience": "contacts"})
+	if st != 201 {
+		t.Fatalf("post: %d %v", st, out)
+	}
+	id := out["id"].(string)
+	if st, _ := b.do("POST", "/v1/status/"+id+"/view", map[string]any{"reaction": "❤️"}); st != 204 {
+		t.Fatalf("react: %d", st)
+	}
+	st, cm := b.do("POST", "/v1/status/"+id+"/comments", map[string]any{"body": "I'm coming!"})
+	if st != 201 {
+		t.Fatalf("comment: %d %v", st, cm)
+	}
+	if st, _ := outsider.do("POST", "/v1/status/"+id+"/comments", map[string]any{"body": "hi"}); st != 404 {
+		t.Fatalf("outsider commented: %d", st)
+	}
+	if st, _ := outsider.do("GET", "/v1/status/"+id+"/social", nil); st != 404 {
+		t.Fatalf("outsider saw social: %d", st)
+	}
+	_, soc := a.do("GET", "/v1/status/"+id+"/social", nil)
+	if jsonNum(soc["reactions"].(map[string]any)["❤️"]) != "1" || len(soc["comments"].([]any)) != 1 {
+		t.Fatalf("social: %v", soc)
+	}
+	c0 := soc["comments"].([]any)[0].(map[string]any)
+	if c0["body"] != "I'm coming!" || c0["can_delete"] != true || c0["name"] == "" {
+		t.Fatalf("comment: %v", c0)
+	}
+	_, bs := b.do("GET", "/v1/status/"+id+"/social", nil)
+	if bs["mine"] != "❤️" {
+		t.Fatalf("mine: %v", bs["mine"])
+	}
+	// The status author can remove any comment.
+	if st, _ := a.do("DELETE", "/v1/status/"+id+"/comments/"+cm["id"].(string), nil); st != 204 {
+		t.Fatalf("author delete: %d", st)
+	}
+	if st, _ := b.do("POST", "/v1/status/"+id+"/comments", map[string]any{"body": strings.Repeat("x", 501)}); st != 422 {
+		t.Fatalf("long comment: %d", st)
+	}
+}

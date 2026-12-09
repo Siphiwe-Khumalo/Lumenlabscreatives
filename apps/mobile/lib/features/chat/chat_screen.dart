@@ -16,6 +16,7 @@ import '../groups/group_info_screen.dart';
 import '../profile/profile_screens.dart';
 import '../profile/safety.dart';
 import 'chat_controller.dart';
+import 'chat_lock.dart';
 import 'chat_look_sheet.dart';
 import 'view_once.dart';
 import 'swipe_actions.dart';
@@ -407,6 +408,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         onSelected: (v) => switch (v) {
           'block' => toggleBlock(context, conv.peer(ctrl.me)!.accountId, conv.displayTitle(ctrl.me)),
           'report' => reportUser(context, conv.peer(ctrl.me)!.accountId, conv.displayTitle(ctrl.me), conversationId: conv.id),
+          'lock' => ChatLocks.toggle(conv.id).then((ok) {
+              if (!ok || !mounted) return;
+              _s.conversations.notifyBlocksChanged();
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text(ChatLocks.ids.contains(conv.id) ? 'Chat locked. It opens with your fingerprint or face.' : 'Chat unlocked')));
+            }),
           'search' => _openSearch(),
           'look' => showChatLookSheet(context, conv.id),
           _ => _openInfo(),
@@ -424,6 +431,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             const PopupMenuItem(value: 'report', child: ListTile(leading: Icon(Icons.flag_outlined), title: Text('Report'), contentPadding: EdgeInsets.zero)),
           ],
           const PopupMenuItem(value: 'search', child: ListTile(leading: Icon(Icons.search_rounded), title: Text('Search in chat'), contentPadding: EdgeInsets.zero)),
+          if (ChatLocks.supported)
+            PopupMenuItem(
+              value: 'lock',
+              child: ListTile(
+                leading: Icon(ChatLocks.ids.contains(conv.id) ? Icons.lock_open_rounded : Icons.fingerprint_rounded),
+                title: Text(ChatLocks.ids.contains(conv.id) ? 'Unlock chat' : 'Lock chat'),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
           if (look)
             const PopupMenuItem(
                 value: 'look', child: ListTile(leading: Icon(Icons.palette_outlined), title: Text('Chat theme and wallpaper'), contentPadding: EdgeInsets.zero)),

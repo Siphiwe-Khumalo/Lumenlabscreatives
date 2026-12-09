@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,9 +37,13 @@ type Service struct {
 	// CallLabel names an incoming call for the ringing screen (caller or group name, "voice
 	// call"/"video call"). Sent sealed to each device; set by the app.
 	CallLabel func(call any) (title, body string)
-	log       *slog.Logger
-	mu        sync.Mutex
-	recent    map[string]time.Time // throttle: one "new message" push per account per 15 s
+
+	// MessageLabel names a new message for the notification ("Lerato" / "Res Squad",
+	// "New message" / "Lerato: New message"). Sent sealed to each phone; set by the app.
+	MessageLabel func(m conversations.Message) (title, body string)
+	log          *slog.Logger
+	mu           sync.Mutex
+	recent       map[string]time.Time // throttle: one "new message" push per account per 15 s
 }
 
 func NewService(pool *pgxpool.Pool, hub Hub, sender Sender, log *slog.Logger) *Service {
@@ -69,6 +74,12 @@ func (s *Service) Notify(ids []uuid.UUID, event any) {
 			return
 		}
 		msg = Message{Kind: "message", Title: "Pingo", Body: "New message", TTL: 24 * time.Hour}
+		if s.MessageLabel != nil {
+			if t, b := s.MessageLabel(m); t != "" {
+				// Sender (and group) names, sealed per phone; the conversation id groups alerts.
+				msg.Private = map[string]any{"t": t, "b": b, "c": m.ConversationID.String()}
+			}
+		}
 		for _, id := range ids {
 			if id != m.SenderID && !s.hub.Connected(id) {
 				targets = append(targets, id)
@@ -93,10 +104,26 @@ func (s *Service) Notify(ids []uuid.UUID, event any) {
 			return
 		}
 		msg = Message{Kind: "call_end", Title: "Pingo", Body: "", TTL: 60 * time.Second}
-		for _, id := range ids {
-			if !s.hub.Connected(id) {
-				targets = append(targets, id)
+		info := readCall(ev["call"])
+		missed := info.State == "ended" && (info.Outcome == "missed" || info.Outcome == "cancelled")
+		if missed && s.CallLabel != nil {
+			if t, b := s.CallLabel(ev["call"]); t != "" {
+				// Leaves a "Missed call" notification on phones that never answered.
+				what := "Missed voice call"
+				if strings.Contains(strings.ToLower(b), "video") {
+					what = "Missed video call"
+				}
+				if strings.Contains(b, "group") {
+					what = strings.Replace(what, "Missed ", "Missed group ", 1)
+				}
+				msg.Private = map[string]any{"t": t, "b": what, "m": "1"}
 			}
+		}
+		for _, id := range ids {
+			if s.hub.Connected(id) || (missed && !info.unanswered(id)) {
+				continue
+			}
+			targets = append(targets, id)
 		}
 	default:
 		return
@@ -105,6 +132,34 @@ func (s *Service) Notify(ids []uuid.UUID, event any) {
 		return
 	}
 	go s.send(targets, msg)
+}
+
+type callInfo struct {
+	State        string    `json:"state"`
+	Outcome      string    `json:"outcome"`
+	CallerID     uuid.UUID `json:"caller_id"`
+	Participants []struct {
+		AccountID uuid.UUID `json:"account_id"`
+		State     string    `json:"state"`
+	} `json:"participants"`
+}
+
+func readCall(c any) callInfo {
+	var x callInfo
+	if b, err := json.Marshal(c); err == nil {
+		_ = json.Unmarshal(b, &x)
+	}
+	return x
+}
+
+// unanswered: someone who was rung and never picked up (or declined).
+func (c callInfo) unanswered(id uuid.UUID) bool {
+	for _, p := range c.Participants {
+		if p.AccountID == id {
+			return p.State == "invited"
+		}
+	}
+	return false
 }
 
 // callStoppedRinging reads the call's state without importing the calls package.

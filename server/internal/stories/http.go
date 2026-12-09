@@ -39,6 +39,9 @@ func pathID(r *http.Request, name string) (uuid.UUID, error) {
 func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator, rateLimits bool) {
 	postLimit := httpx.NewRateLimiter(30, 10)
 	postLimit.Disabled = !rateLimits
+	commentLimit := httpx.NewRateLimiter(60, 15)
+	commentLimit.Disabled = !rateLimits
+	s.socialRoutes(mux, a, commentLimit)
 
 	mux.HandleFunc("GET /v1/status", route(a, func(r *http.Request, p auth.Principal) (int, any, error) {
 		gs, err := s.Feed(r.Context(), p)

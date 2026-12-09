@@ -592,6 +592,12 @@ class ApiClient {
   Future<void> removePushToken() => _send('DELETE', '/v1/devices/push-token');
   Future<void> testPush() => _send('POST', '/v1/devices/push-test');
 
+  // --- Status reactions & comments ---
+
+  Future<Map<String, dynamic>> statusSocial(String id) async => (await _send('GET', '/v1/status/$id/social') as Map).cast<String, dynamic>();
+  Future<void> commentStatus(String id, String body) => _send('POST', '/v1/status/$id/comments', body: {'body': body});
+  Future<void> deleteStatusComment(String id, String commentId) => _send('DELETE', '/v1/status/$id/comments/$commentId');
+
   // --- Block & report ---
 
   Future<Set<String>> blocks() async => {for (final id in ((await _send('GET', '/v1/blocks')) as Map)['blocked'] as List) id as String};

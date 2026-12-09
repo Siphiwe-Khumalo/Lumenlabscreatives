@@ -72,6 +72,52 @@ object CallNotifications {
 
     fun pushKey(ctx: Context): String? = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("key", null)
 
+    /** Opens a sealed payload (AES-256-GCM, key made on this phone). Null if it can't. */
+    fun openSealedJson(ctx: Context, sealed: String?): org.json.JSONObject? {
+        if (sealed.isNullOrEmpty()) return null
+        return try {
+            val key = android.util.Base64.decode(pushKey(ctx) ?: return null, android.util.Base64.DEFAULT)
+            val raw = android.util.Base64.decode(sealed, android.util.Base64.DEFAULT)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.GCMParameterSpec(128, raw, 0, 12))
+            org.json.JSONObject(String(cipher.doFinal(raw, 12, raw.size - 12), Charsets.UTF_8))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** A new message: "Lerato Nkosi — New message" (one notification per chat, newest wins). */
+    fun showMessage(ctx: Context, title: String, body: String, convId: String) {
+        channels(ctx)
+        val n = builder(ctx, CH_MESSAGES)
+            .setSmallIcon(R.drawable.ic_stat_pingo)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(ctx, false, 10))
+            .build()
+        try {
+            ctx.getSystemService(NotificationManager::class.java).notify("m:$convId", 1, n)
+        } catch (_: SecurityException) { }
+    }
+
+    /** "Missed voice call" from someone, left in the notification shade. */
+    fun showMissed(ctx: Context, title: String, body: String) {
+        channels(ctx)
+        val n = builder(ctx, CH_CALLS_LEGACY)
+            .setSmallIcon(R.drawable.ic_stat_pingo)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setCategory(Notification.CATEGORY_MISSED_CALL)
+            .setAutoCancel(true)
+            .setContentIntent(openApp(ctx, false, 11))
+            .build()
+        try {
+            ctx.getSystemService(NotificationManager::class.java).notify("missed:$title", 2, n)
+        } catch (_: SecurityException) { }
+    }
+
     /** Opens the sealed caller label (AES-256-GCM, key made on this phone). Null if it can't. */
     fun openSealed(ctx: Context, sealed: String?): Pair<String, String>? {
         if (sealed.isNullOrEmpty()) return null
@@ -157,7 +203,20 @@ class PingoPushReceiver : BroadcastReceiver() {
                 val label = CallNotifications.openSealed(ctx, intent.extras?.getString("p"))
                 CallNotifications.showIncoming(ctx, label?.first, label?.second)
             }
-            "call_end" -> CallNotifications.cancelIncoming(ctx)
+            "call_end" -> {
+                CallNotifications.cancelIncoming(ctx)
+                val j = CallNotifications.openSealedJson(ctx, intent.extras?.getString("p"))
+                if (j != null && j.optString("m") == "1") CallNotifications.showMissed(ctx, j.optString("t"), j.optString("b"))
+            }
+            "message" -> {
+                // Phones with a key get data only (the system shows nothing by itself).
+                val j = CallNotifications.openSealedJson(ctx, intent.extras?.getString("p"))
+                if (j != null) {
+                    CallNotifications.showMessage(ctx, j.optString("t"), j.optString("b"), j.optString("c"))
+                } else if (!intent.extras?.getString("p").isNullOrEmpty()) {
+                    CallNotifications.showMessage(ctx, "Pingo", "New message", "x")
+                }
+            }
         }
     }
 }

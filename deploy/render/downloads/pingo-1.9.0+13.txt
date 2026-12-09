@@ -1,0 +1,5 @@
+New in 1.9.0:
+• Notifications show WHO messaged you ("Lerato Nkosi: New message"). Names are locked so only your phone can read them.
+• Missed call notifications.
+• Lock any chat with your fingerprint or face: open the chat → ⋯ → Lock chat.
+• Status reactions stay on the status (not in your chats), and everyone can comment on statuses.

@@ -265,6 +265,136 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
     super.dispose();
   }
 
+  // Reactions and comments live on the status (not in chats).
+  Future<Map<String, dynamic>>? _social;
+  String? _socialFor;
+
+  Future<Map<String, dynamic>> _socialOf(String id) {
+    if (_socialFor != id || _social == null) {
+      _socialFor = id;
+      _social = AppScope.of(context).api.statusSocial(id);
+    }
+    return _social!;
+  }
+
+  void _refreshSocial() => setState(() => _social = null);
+
+  Future<void> _react(String e) async {
+    final s = AppScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await s.api.viewStatus(item.id, reaction: e);
+      _refreshSocial();
+    } on ApiException catch (err) {
+      messenger.showSnackBar(SnackBar(content: Text(err.message)));
+    }
+  }
+
+  Future<void> _comment(String text) async {
+    final s = AppScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await s.api.commentStatus(item.id, text);
+      _refreshSocial();
+      messenger.showSnackBar(const SnackBar(content: Text('Comment posted'), duration: Duration(seconds: 1)));
+    } on ApiException catch (err) {
+      messenger.showSnackBar(SnackBar(content: Text(err.message)));
+    }
+  }
+
+  Future<void> _openComments() async {
+    _setPaused(true);
+    final s = AppScope.of(context);
+    final id = item.id;
+    await showGlassSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        return FutureBuilder<Map<String, dynamic>>(
+          future: s.api.statusSocial(id),
+          builder: (ctx, snap) {
+            final comments = (snap.data?['comments'] as List? ?? const []).cast<Map>();
+            return SizedBox(
+              height: MediaQuery.sizeOf(ctx).height * 0.55,
+              child: Column(children: [
+                Padding(
+                  padding: const EdgeInsets.all(Space.m),
+                  child: Text('Comments', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                ),
+                Expanded(
+                  child: snap.connectionState != ConnectionState.done
+                      ? const Center(child: CircularProgressIndicator())
+                      : comments.isEmpty
+                          ? const Center(child: Text('No comments yet'))
+                          : ListView(children: [
+                              for (final c in comments)
+                                ListTile(
+                                  leading: Avatar(name: c['name'] as String? ?? '?', seed: c['author_id'] as String, size: 36, image: c['avatar'] as String?),
+                                  title: Text(c['name'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                                  subtitle: Text(c['body'] as String? ?? ''),
+                                  trailing: c['can_delete'] == true
+                                      ? IconButton(
+                                          tooltip: 'Delete comment',
+                                          icon: const Icon(Icons.delete_outline_rounded),
+                                          onPressed: () async {
+                                            await s.api.deleteStatusComment(id, c['id'] as String).catchError((_) {});
+                                            set(() {});
+                                            _refreshSocial();
+                                          },
+                                        )
+                                      : null,
+                                ),
+                            ]),
+                ),
+              ]),
+            );
+          },
+        );
+      }),
+    );
+    if (mounted) _setPaused(false);
+  }
+
+  /// Emoji counts + comments button, shown on the status for everyone who can see it.
+  Widget _socialBar() => FutureBuilder<Map<String, dynamic>>(
+        future: _socialOf(item.id),
+        builder: (context, snap) {
+          final reactions = (snap.data?['reactions'] as Map? ?? const {}).cast<String, dynamic>();
+          final n = (snap.data?['comments'] as List? ?? const []).length;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: Space.s),
+            child: Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 6, children: [
+              for (final e in reactions.entries)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
+                  child: Text('${e.key} ${e.value}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                ),
+              Semantics(
+                button: true,
+                label: n == 0 ? 'Comments' : '$n comments',
+                excludeSemantics: true,
+                onTap: _openComments,
+                child: InkWell(
+                  key: const Key('status.comments'),
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: _openComments,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.mode_comment_outlined, color: Colors.white, size: 16),
+                      const SizedBox(width: 6),
+                      Text(n == 0 ? 'Comment' : '$n', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    ]),
+                  ),
+                ),
+              ),
+            ]),
+          );
+        },
+      );
+
   Future<void> _sendToAuthor({String? text, String? reaction}) async {
     final s = AppScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -470,6 +600,7 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
                         padding: const EdgeInsets.only(bottom: Space.m),
                         child: Text(st.body!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 16)),
                       ),
+                    _socialBar(),
                     if (mine)
                       TextButton.icon(
                         key: const Key('status.viewers'),
@@ -484,8 +615,9 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
                             button: true,
                             label: 'React $e',
                             excludeSemantics: true,
+                            onTap: () => _react(e),
                             child: InkResponse(
-                              onTap: () => _sendToAuthor(reaction: e),
+                              onTap: () => _react(e),
                               child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(e, style: const TextStyle(fontSize: 26))),
                             ),
                           ),
@@ -501,10 +633,21 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
                           if (t.trim().isEmpty) return;
                           _reply.clear();
                           _focus.unfocus();
-                          _sendToAuthor(text: t.trim());
+                          _comment(t.trim());
                         },
                         decoration: InputDecoration(
-                          hintText: 'Reply to ${group.author.displayName.split(' ').first}…',
+                          hintText: 'Add a comment…',
+                          suffixIcon: IconButton(
+                            tooltip: 'Reply privately in chat',
+                            icon: const Icon(Icons.chat_bubble_outline_rounded, color: Colors.white70),
+                            onPressed: () {
+                              final t = _reply.text.trim();
+                              if (t.isEmpty) return;
+                              _reply.clear();
+                              _focus.unfocus();
+                              _sendToAuthor(text: t);
+                            },
+                          ),
                           hintStyle: const TextStyle(color: Colors.white70),
                           filled: true,
                           fillColor: Colors.white.withValues(alpha: 0.14),
