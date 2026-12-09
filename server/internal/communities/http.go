@@ -128,6 +128,10 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator, rateLimits bo
 		}
 		return 204, nil, s.Moderate(r.Context(), p, id, target, in.Action)
 	}))
+	mux.HandleFunc("POST /v1/communities/{id}/board", with(func(r *http.Request, p auth.Principal, id uuid.UUID) (int, any, error) {
+		c, err := s.EnsureBoard(r.Context(), p, id)
+		return http.StatusOK, c, err
+	}))
 	mux.HandleFunc("POST /v1/communities/{id}/channels", with(func(r *http.Request, p auth.Principal, id uuid.UUID) (int, any, error) {
 		var in struct {
 			Name string `json:"name"`

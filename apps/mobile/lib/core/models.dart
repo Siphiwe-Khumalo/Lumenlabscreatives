@@ -55,6 +55,12 @@ class Profile {
 
 /// Private nicknames you gave people (account id → nickname), shown instead of their name
 /// everywhere in the app. Only you see them.
+/// Which community each channel belongs to (channel conversation id → community id), filled in
+/// when a community is opened; used to report posts to that community's moderators.
+class ChannelCommunity {
+  static final Map<String, String> map = {};
+}
+
 /// People you blocked (account ids). Loaded at sign-in.
 class Blocks {
   static Set<String> ids = {};
@@ -407,6 +413,9 @@ class Conversation {
   /// "Message yourself": a one-person chat.
   bool get isSelf => !isGroup && members.length == 1;
 
+  /// A community's "What's happening" board (shown as a card feed).
+  bool get isBoard => isChannel && title == '#whats-happening';
+
   String displayTitle(String me) => isGroup ? (title ?? 'Group') : (isSelf ? 'Message yourself' : (peer(me)?.displayName ?? 'Conversation'));
 
   /// First name (or username) for compact group labels.
@@ -557,8 +566,9 @@ const statusBackgrounds = [0xFF2F6690, 0xFF3F6E5B, 0xFFA5523A, 0xFF7A4E8C, 0xFF4
 class CommunityChannel {
   CommunityChannel({required this.conversationId, required this.name, required this.kind});
 
-  final String conversationId, name, kind; // kind: text | announcement
+  final String conversationId, name, kind; // kind: text | announcement | board
   bool get isAnnouncement => kind == 'announcement';
+  bool get isBoard => kind == 'board';
 
   factory CommunityChannel.fromJson(Map<String, dynamic> j) =>
       CommunityChannel(conversationId: j['conversation_id'] as String, name: j['name'] as String, kind: j['kind'] as String);

@@ -198,7 +198,7 @@ func (s *Service) Create(ctx context.Context, p auth.Principal, in CreateInput) 
 			return err
 		}
 		owner := map[uuid.UUID]string{p.AccountID: "owner"}
-		for i, ch := range []struct{ name, kind, policy string }{{"announcements", "announcement", "admins"}, {"general", "text", "everyone"}} {
+		for i, ch := range []struct{ name, kind, policy string }{{"whats-happening", "board", "everyone"}, {"announcements", "announcement", "admins"}, {"general", "text", "everyone"}} {
 			conv, err := s.channels.CreateChannel(ctx, tx, "#"+ch.name, ch.policy, p.AccountID, owner)
 			if err != nil {
 				return err
@@ -660,6 +660,51 @@ func (s *Service) CreateChannel(ctx context.Context, p auth.Principal, id uuid.U
 	if errors.As(err, &pe) && pe.Code == "23505" {
 		return Community{}, apperr.Conflict("channel_exists", "A channel with that name already exists")
 	}
+	if err != nil {
+		return Community{}, err
+	}
+	s.changed(ctx, id)
+	return s.Get(ctx, p, id)
+}
+
+// EnsureBoard gives an older community its "What's happening" board (any active member may
+// trigger it; it is created once).
+func (s *Service) EnsureBoard(ctx context.Context, p auth.Principal, id uuid.UUID) (Community, error) {
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := s.requireRole(ctx, tx, id, p.AccountID, "member"); err != nil {
+			return err
+		}
+		// Serialise concurrent first opens.
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM communities WHERE id = $1 FOR UPDATE`, id); err != nil {
+			return err
+		}
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM community_channels WHERE community_id = $1 AND kind = 'board')`, id).Scan(&exists); err != nil || exists {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT account_id, role FROM community_members WHERE community_id = $1 AND state = 'active'`, id)
+		if err != nil {
+			return err
+		}
+		type row struct {
+			ID   uuid.UUID
+			Role string
+		}
+		rs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+		if err != nil {
+			return err
+		}
+		members := map[uuid.UUID]string{}
+		for _, r := range rs {
+			members[r.ID] = r.Role
+		}
+		conv, err := s.channels.CreateChannel(ctx, tx, "#whats-happening", "everyone", p.AccountID, members)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO community_channels (conversation_id, community_id, name, kind, position) VALUES ($1, $2, 'whats-happening', 'board', -1)`, conv, id)
+		return err
+	})
 	if err != nil {
 		return Community{}, err
 	}

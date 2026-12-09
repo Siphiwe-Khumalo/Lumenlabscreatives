@@ -371,7 +371,7 @@ class _ComposerState extends State<Composer> {
             onChanged: ctrl.onComposerChanged,
             onSubmitted: (_) => widget.onSend(),
             decoration: InputDecoration(
-              hintText: disabled ? (ctrl.conversation.canPost ? 'You can’t send messages here' : 'Only admins can post announcements') : (ctrl.editing != null ? 'Edit message' : (ctrl.viewOnceNext ? 'View-once message' : 'Message')),
+              hintText: disabled ? (ctrl.conversation.canPost ? 'You can’t send messages here' : 'Only admins can post announcements') : (ctrl.editing != null ? 'Edit message' : (ctrl.viewOnceNext ? 'View-once message' : (ctrl.conversation.isBoard ? 'Share what’s happening…' : 'Message'))),
               filled: false,
               contentPadding: const EdgeInsets.symmetric(horizontal: Space.s, vertical: 12),
               border: InputBorder.none,

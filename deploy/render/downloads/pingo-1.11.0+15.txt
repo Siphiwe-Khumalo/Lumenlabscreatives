@@ -1,0 +1,3 @@
+New in 1.11.0:
+• "What's happening" in every community: post news, events, lost & found and things for sale. Members comment; no likes, no followers.
+• Report a post to the community's moderators (long-press or ⋯ on the post).

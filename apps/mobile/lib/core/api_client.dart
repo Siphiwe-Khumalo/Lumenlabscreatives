@@ -369,6 +369,7 @@ class ApiClient {
       ];
 
   Future<Community> community(String id) async => Community.fromJson(await _send('GET', '/v1/communities/$id') as Map<String, dynamic>);
+  Future<Community> ensureBoard(String id) async => Community.fromJson(await _send('POST', '/v1/communities/$id/board') as Map<String, dynamic>);
 
   Future<Community> communityByInvite(String code) async =>
       Community.fromJson(await _send('GET', '/v1/community-invites/${Uri.encodeComponent(code)}') as Map<String, dynamic>);

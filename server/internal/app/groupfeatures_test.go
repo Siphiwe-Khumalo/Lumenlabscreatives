@@ -367,3 +367,35 @@ func TestChannelComments(t *testing.T) {
 		t.Fatalf("admin delete: %d", st)
 	}
 }
+
+func TestCommunityBoard(t *testing.T) {
+	owner, member, outsider := newUser(t, "bd_o"), newUser(t, "bd_m"), newUser(t, "bd_x")
+	_, c := owner.do("POST", "/v1/communities", map[string]any{"handle": uniq("res"), "name": "Res 4", "visibility": "public"})
+	id := c["id"].(string)
+	board := channel(c, "whats-happening")
+	if board == "" {
+		t.Fatalf("no board: %v", c["channels"])
+	}
+	member.do("POST", "/v1/communities/"+id+"/join", nil)
+	// Any member posts on the board; outsiders can't.
+	if st, _ := member.send(board, "Selling a bar fridge, R800 🧊", nil); st != 201 {
+		t.Fatalf("member post: %d", st)
+	}
+	if st, _ := outsider.send(board, "spam", nil); st != 404 {
+		t.Fatalf("outsider post: %d", st)
+	}
+	// Ensure is idempotent: still exactly one board.
+	_, again := member.do("POST", "/v1/communities/"+id+"/board", nil)
+	n := 0
+	for _, ch := range again["channels"].([]any) {
+		if ch.(map[string]any)["kind"] == "board" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("boards: %d", n)
+	}
+	if st, _ := outsider.do("POST", "/v1/communities/"+id+"/board", nil); st != 404 {
+		t.Fatalf("outsider ensure: %d", st)
+	}
+}

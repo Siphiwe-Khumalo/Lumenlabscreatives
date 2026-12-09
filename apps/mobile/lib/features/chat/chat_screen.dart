@@ -23,6 +23,7 @@ import 'swipe_actions.dart';
 import 'chat_search_screen.dart';
 import 'composer.dart';
 import '../updates/feature_gate.dart';
+import 'media_widgets.dart';
 import 'message_bubble.dart';
 import 'polls_events.dart';
 
@@ -185,6 +186,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ListTile(leading: const Icon(Icons.edit_outlined), title: const Text('Edit'), onTap: () => Navigator.pop(sheet, 'edit')),
             if (mine && item.seq != null)
               ListTile(leading: const Icon(Icons.info_outline), title: const Text('Message info'), onTap: () => Navigator.pop(sheet, 'info')),
+            if (ctrl.conversation.isChannel && !mine && item.seq != null && ChannelCommunity.map.containsKey(ctrl.conversation.id))
+              ListTile(
+                leading: Icon(Icons.flag_outlined, color: context.colors.danger),
+                title: Text('Report to moderators', style: TextStyle(color: context.colors.danger)),
+                onTap: () => Navigator.pop(sheet, 'reportpost'),
+              ),
             if (ctrl.canDelete(item))
               ListTile(
                 leading: Icon(Icons.delete_outline, color: context.colors.danger),
@@ -208,6 +215,22 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ctrl.startEdit(item);
       case 'info':
         _info(item);
+      case 'reportpost':
+        final reason = await showDialog<String>(
+          context: context,
+          builder: (d) => SimpleDialog(title: const Text('What’s wrong with this post?'), children: [
+            for (final r in const ['Spam or scam', 'Bullying or harassment', 'Inappropriate or sexual content', 'Fake news', 'Something else'])
+              SimpleDialogOption(onPressed: () => Navigator.pop(d, r), child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(r))),
+          ]),
+        );
+        if (reason == null || !mounted) return;
+        try {
+          await _s.api.reportInCommunity(ChannelCommunity.map[ctrl.conversation.id]!,
+              kind: 'message', conversationId: ctrl.conversation.id, seq: item.seq, accountId: item.senderId, reason: reason);
+          if (mounted) _snack('Reported to the community’s moderators');
+        } on ApiException catch (e) {
+          if (mounted) _snack(e.message);
+        }
       case 'delete':
         final ok = await showDialog<bool>(
           context: context,
@@ -295,6 +318,55 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return names.length == 1
         ? '${names.first} is typing…'
         : (names.length == 2 ? '${names[0]} and ${names[1]} are typing…' : 'Several people are typing…');
+  }
+
+  /// "What's happening" post card: who posted, when, the text/photo, long-press for actions.
+  Widget _boardCard(ChatItem item, bool mine) {
+    final c = context.colors;
+    final tt = Theme.of(context).textTheme;
+    final m = ctrl.conversation.member(item.senderId);
+    final name = mine ? 'You' : _name(item.senderId);
+    final text = item.isDeleted ? 'This post was deleted' : (item.content.text ?? '');
+    final a = item.attachment;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 6, 2, 4),
+      child: Material(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onLongPress: item.isDeleted ? null : () => _actions(item),
+          child: Padding(
+            padding: const EdgeInsets.all(Space.m),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Avatar(name: m?.displayName ?? name, seed: item.senderId, size: 38, image: m?.avatar),
+                const SizedBox(width: Space.s),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(name, style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+                    Text(formatShortTime(item.createdAt.toLocal()), style: tt.bodySmall?.copyWith(color: c.textSecondary)),
+                  ]),
+                ),
+                if (!item.isDeleted)
+                  IconButton(tooltip: 'Post options', icon: Icon(Icons.more_horiz_rounded, color: c.textSecondary), onPressed: () => _actions(item)),
+              ]),
+              if (a != null && item.content.type == 'image' && !item.isDeleted) ...[
+                const SizedBox(height: Space.s),
+                ClipRRect(borderRadius: BorderRadius.circular(16), child: SizedBox(height: 240, width: double.infinity, child: AttachmentImage(attachment: a))),
+              ] else if (item.content.type != 'text' && !item.isDeleted) ...[
+                const SizedBox(height: Space.s),
+                Text(item.content.preview, style: tt.bodyMedium?.copyWith(color: c.textSecondary)),
+              ],
+              if (text.isNotEmpty) ...[
+                const SizedBox(height: Space.s),
+                Text.rich(mentionSpans(text, tt.bodyLarge, c.accent), style: tt.bodyLarge?.copyWith(fontStyle: item.isDeleted ? FontStyle.italic : null)),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   Map<String, int>? _commentCounts;
@@ -451,7 +523,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         final mine = item.senderId == me;
         final canSwipe = item.seq != null && !item.isDeleted && !ctrl.removed;
         // Channels: comments under each post (shown below the post).
-        if (conv.isChannel && item.seq != null && !item.isDeleted) rows.add(_commentChip(item.seq!, mine));
+        if (conv.isChannel && item.seq != null && !item.isDeleted) rows.add(_commentChip(item.seq!, conv.isBoard ? false : mine));
+        if (conv.isBoard) {
+          rows.add(KeyedSubtree(key: key ?? ValueKey(item.clientMsgId), child: _boardCard(item, mine)));
+          if (prev == null || !_sameDay(prev.createdAt, item.createdAt)) rows.add(DateSeparator(date: item.createdAt));
+          continue;
+        }
         rows.add(
           KeyedSubtree(
             key: key ?? ValueKey(item.clientMsgId),
@@ -639,7 +716,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       builder: (context, _) {
         final conv = ctrl.conversation;
         final me = ctrl.me;
-        final title = conv.displayTitle(me);
+        final title = conv.isBoard ? 'What’s happening' : conv.displayTitle(me);
         final typing = _typingText();
         final activeCount = conv.members.where((m) => m.state == 'active').length;
         final peerOnline = !conv.isGroup && _s.presence.isOnline(conv.peer(me)?.accountId);
@@ -757,7 +834,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                 if (ctrl.loadingInitial)
                                   const Center(child: CircularProgressIndicator())
                                 else if (ctrl.items.isEmpty)
-                                  conv.isSelf
+                                  conv.isBoard
+                                      ? const EmptyState(icon: Icons.newspaper_rounded, title: 'Nothing here yet', body: 'Post news, events, lost & found or things for sale for everyone in this community.')
+                                      : conv.isSelf
                                       ? const EmptyState(icon: Icons.bookmark_rounded, title: 'Message yourself', body: 'Save notes, links, photos and files here. Nobody else is in this chat.')
                                       : _SayHello(name: title.split(' ').first, enabled: conv.myState == 'active' && !conv.isChannel, onSend: (t) => ctrl.send(t))
                                 else

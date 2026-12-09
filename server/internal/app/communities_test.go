@@ -32,7 +32,7 @@ func TestCommunities(t *testing.T) {
 	owner, mod, member, outsider := newUser(t, "co_"), newUser(t, "cm_"), newUser(t, "cb_"), newUser(t, "cx_")
 	h := uniq("hikers")
 	st, c := owner.do("POST", "/v1/communities", map[string]any{"handle": h, "name": "Cape Hikers", "description": "Weekend trails", "visibility": "public"})
-	if st != 201 || c["my_role"] != "owner" || len(c["channels"].([]any)) != 2 {
+	if st != 201 || c["my_role"] != "owner" || len(c["channels"].([]any)) != 3 { // board, announcements, general
 		t.Fatalf("create: %d %v", st, c)
 	}
 	id := c["id"].(string)

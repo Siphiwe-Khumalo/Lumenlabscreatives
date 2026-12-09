@@ -349,7 +349,17 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _reload() async {
-    final c = await _guard(context, () => AppScope.of(context).api.community(widget.communityId));
+    final api = AppScope.of(context).api;
+    var c = await _guard(context, () => api.community(widget.communityId));
+    // Older communities get their "What's happening" board the first time a member opens them.
+    if (c != null && c.isMember && !c.channels.any((ch) => ch.isBoard) && mounted) {
+      c = await _guard(context, () => api.ensureBoard(widget.communityId)) ?? c;
+    }
+    if (c != null) {
+      for (final ch in c.channels) {
+        ChannelCommunity.map[ch.conversationId] = c.id;
+      }
+    }
     if (c != null && mounted) setState(() => _c = c);
   }
 
@@ -456,6 +466,45 @@ class _CommunityScreenState extends State<CommunityScreen> {
             ]),
           ),
           const SizedBox(height: Space.xl),
+          if (cm.isMember)
+            for (final ch in cm.channels.where((ch) => ch.isBoard))
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.l),
+                child: Semantics(
+                  button: true,
+                  label: 'What’s happening. News, events, lost and found and things for sale',
+                  excludeSemantics: true,
+                  onTap: () => _openChannel(ch),
+                  child: Material(
+                    color: c.accent,
+                    borderRadius: BorderRadius.circular(24),
+                    child: InkWell(
+                      key: const Key('community.board'),
+                      borderRadius: BorderRadius.circular(24),
+                      onTap: () => _openChannel(ch),
+                      child: Padding(
+                        padding: const EdgeInsets.all(Space.l),
+                        child: Row(children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(color: c.onAccent.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(16)),
+                            child: Icon(Icons.newspaper_rounded, color: c.onAccent),
+                          ),
+                          const SizedBox(width: Space.m),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text('What’s happening', style: tt.titleMedium?.copyWith(color: c.onAccent, fontWeight: FontWeight.w800)),
+                              Text('News, events, lost & found, for sale', style: tt.bodySmall?.copyWith(color: c.onAccent.withValues(alpha: 0.85))),
+                            ]),
+                          ),
+                          Icon(Icons.chevron_right_rounded, color: c.onAccent),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           Padding(padding: const EdgeInsets.only(left: Space.s, bottom: Space.s), child: Text('CHANNELS', style: tt.labelLarge?.copyWith(color: c.textSecondary, letterSpacing: 0.8))),
           if (!cm.isMember)
             Padding(padding: const EdgeInsets.all(Space.l), child: Text('Join to read and take part in the channels.', style: tt.bodyMedium?.copyWith(color: c.textSecondary)))
@@ -463,7 +512,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
             Container(
               decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(Radii.card)),
               child: Column(children: [
-                for (final ch in cm.channels)
+                for (final ch in cm.channels.where((ch) => !ch.isBoard))
                   ListTile(
                     leading: CircleAvatar(
                       backgroundColor: c.accent.withValues(alpha: 0.10),
