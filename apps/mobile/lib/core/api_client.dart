@@ -593,6 +593,11 @@ class ApiClient {
   Future<void> removePushToken() => _send('DELETE', '/v1/devices/push-token');
   Future<void> testPush() => _send('POST', '/v1/devices/push-test');
 
+  // --- Official Pingo account ---
+
+  Future<List<Map<String, dynamic>>> announcements() async =>
+      [for (final a in ((await _send('GET', '/v1/announcements')) as Map)['announcements'] as List) (a as Map).cast<String, dynamic>()];
+
   // --- Channel post comments ---
 
   Future<Map<String, int>> commentCounts(String convId) async =>

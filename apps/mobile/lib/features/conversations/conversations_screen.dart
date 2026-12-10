@@ -14,6 +14,7 @@ import '../groups/new_group_screen.dart';
 import '../ai/pip_screen.dart';
 import '../calls/recent_calls.dart';
 import '../updates/feature_gate.dart';
+import '../official/official.dart';
 import '../chat/chat_lock.dart';
 import '../profile/profile_screens.dart';
 
@@ -122,7 +123,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     final sheet = GlassCard(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
       child: ListenableBuilder(
-        listenable: Listenable.merge([s.conversations, s.selectedChat, s.status, s.presence, s.config]),
+        listenable: Listenable.merge([s.conversations, s.selectedChat, s.status, s.presence, s.config, s.official]),
         builder: (context, _) {
           final ctrl = s.conversations;
           final me = s.auth.accountId ?? '';
@@ -181,16 +182,24 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           } else if (ctrl.items.isEmpty && ctrl.loading) {
             body = const Center(child: CircularProgressIndicator());
           } else if (ctrl.items.isEmpty) {
-            body = EmptyState(
-              icon: Icons.forum_rounded,
-              title: ctrl.error != null ? 'Can’t load chats' : 'No conversations yet',
-              body: ctrl.error != null ? ctrl.error!.message : 'Find someone by their username to start chatting.',
-              action: FilledButton.icon(
-                onPressed: ctrl.error != null ? ctrl.load : newChat,
-                icon: Icon(ctrl.error != null ? Icons.refresh : Icons.search),
-                label: Text(ctrl.error != null ? 'Try again' : 'Find people'),
+            // New account: still show stories, the official Pingo chat (welcome) and Pip.
+            body = ListView(padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.s, 120), children: [
+              if (_mode == _Filter.all) ...[
+                const StoryCards(),
+                const OfficialTile(),
+                if (showPip) const _PipTile(),
+              ],
+              EmptyState(
+                icon: Icons.forum_rounded,
+                title: ctrl.error != null ? 'Can’t load chats' : 'No conversations yet',
+                body: ctrl.error != null ? ctrl.error!.message : 'Find someone by their username to start chatting.',
+                action: FilledButton.icon(
+                  onPressed: ctrl.error != null ? ctrl.load : newChat,
+                  icon: Icon(ctrl.error != null ? Icons.refresh : Icons.search),
+                  label: Text(ctrl.error != null ? 'Try again' : 'Find people'),
+                ),
               ),
-            );
+            ]);
           } else if (items.isEmpty) {
             body = Padding(
               padding: const EdgeInsets.all(Space.xxl),
@@ -202,10 +211,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               onRefresh: () async => await Future.wait([ctrl.load(), s.status.load()]),
               child: ListView.builder(
                 padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.s, 120),
-                itemCount: items.length + (showPip ? 1 : 0) + (showStories ? 1 : 0),
+                itemCount: items.length + (showPip ? 1 : 0) + (showStories ? 2 : 0),
                 itemBuilder: (context, i) {
                   if (showStories) {
                     if (i == 0) return const StoryCards();
+                    i--;
+                  }
+                  if (showStories) {
+                    if (i == 0) return const OfficialTile();
                     i--;
                   }
                   if (showPip) {
@@ -266,14 +279,14 @@ class _PipTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return ListTile(
+    return Material(type: MaterialType.transparency, child: ListTile(
       key: const Key('home.pip'),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       leading: CircleAvatar(radius: 24, backgroundColor: c.accent.withValues(alpha: 0.15), child: Icon(Icons.auto_awesome_rounded, color: c.accent)),
       title: const Text('Pip', style: TextStyle(fontWeight: FontWeight.w700)),
       subtitle: const Text('Your AI assistant — ask anything', maxLines: 1, overflow: TextOverflow.ellipsis),
       onTap: () => openPage<void>(context, (_) => const PipScreen()),
-    );
+    ));
   }
 }
 

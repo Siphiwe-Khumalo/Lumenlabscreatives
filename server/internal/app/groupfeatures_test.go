@@ -399,3 +399,47 @@ func TestCommunityBoard(t *testing.T) {
 		t.Fatalf("outsider ensure: %d", st)
 	}
 }
+
+func TestOfficialAnnouncements(t *testing.T) {
+	u := newUser(t, "an_")
+	_, l := u.do("GET", "/v1/announcements", nil)
+	found := false
+	for _, a := range l["announcements"].([]any) {
+		found = found || strings.HasPrefix(a.(map[string]any)["title"].(string), "Welcome to Pingo")
+	}
+	if !found {
+		t.Fatalf("welcome missing: %v", l)
+	}
+	// Only the admin password can post.
+	if st, _ := adminDo(t, "wrong-token-wrong-token-wrong-token-1234", "POST", "/v1/admin/announcements", map[string]any{"title": "x"}); st != 404 {
+		t.Fatalf("bad token posted: %d", st)
+	}
+	if st, _ := u.do("POST", "/v1/admin/announcements", map[string]any{"title": "x"}); st != 404 {
+		t.Fatalf("user posted: %d", st)
+	}
+	st, a := adminDo(t, testAdminToken, "POST", "/v1/admin/announcements", map[string]any{
+		"title": "New: boards 🎉", "body": "Try it", "button_label": "Open", "button_action": "open:communities"})
+	if st != 201 {
+		t.Fatalf("post: %d %v", st, a)
+	}
+	for _, bad := range []map[string]any{
+		{"title": ""},
+		{"title": "x", "image_url": "http://insecure"},
+		{"title": "x", "button_label": "Go", "button_action": "javascript:alert(1)"},
+		{"title": "x", "button_label": "Go"},
+	} {
+		if st, _ := adminDo(t, testAdminToken, "POST", "/v1/admin/announcements", bad); st != 422 {
+			t.Fatalf("accepted %v: %d", bad, st)
+		}
+	}
+	_, l = u.do("GET", "/v1/announcements", nil)
+	if l["announcements"].([]any)[0].(map[string]any)["title"] != "New: boards 🎉" {
+		t.Fatal("newest not first")
+	}
+	if st, _ := adminDo(t, testAdminToken, "DELETE", "/v1/admin/announcements/"+a["id"].(string), nil); st != 204 {
+		t.Fatalf("delete: %d", st)
+	}
+	if st, body := getPage(t, "/admin/announce"); st != 200 || strings.Contains(body, testAdminToken) || !strings.Contains(body, "Send to everyone") {
+		t.Fatalf("admin page: %d", st)
+	}
+}

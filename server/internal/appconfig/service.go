@@ -261,6 +261,7 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator) {
 		info, err := s.Check(r.Context(), r.URL.Query().Get("platform"), build)
 		return 200, info, err
 	}))
+	s.announcementRoutes(mux, j)
 	// Signed in: flags evaluated for this account.
 	mux.HandleFunc("GET /v1/app/config", auth.Require(a, func(w http.ResponseWriter, r *http.Request, p auth.Principal) {
 		build, _ := strconv.Atoi(r.URL.Query().Get("build"))

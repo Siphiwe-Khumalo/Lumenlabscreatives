@@ -21,6 +21,7 @@ import 'features/calls/call_screen.dart';
 import 'features/calls/ringer.dart';
 import 'core/platform/call_native.dart';
 import 'features/chat/chat_lock.dart';
+import 'features/official/official.dart';
 import 'features/updates/app_config.dart';
 import 'features/updates/update_ui.dart';
 import 'features/auth/welcome_screen.dart';
@@ -87,6 +88,7 @@ class AppServices {
   late final PresenceController presence;
   late final CallController calls;
   late final config = AppConfigController(api);
+  late final official = Official(api);
   final lock = AppLockController();
   late final ringer = Ringer(calls: calls, ringtone: () => appearance.ringtone);
   late final push = PushService(api)
@@ -138,6 +140,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
       s.push.start();
       s.calls.resumeRinging(s.api.activeCall); // a call may be ringing from before the app opened
       _loadNicknames();
+      s.official.load();
       ChatLocks.load().then((_) => s.conversations.notifyBlocksChanged());
       s.api.blocks().then((b) {
         Blocks.ids = b;
@@ -184,6 +187,7 @@ class _PingoAppState extends State<PingoApp> with WidgetsBindingObserver {
         s.realtime.nudge();
         s.calls.resumeRinging(s.api.activeCall); // answered from the ringing notification
         s.conversations.load();
+        s.official.load();
       }
       s.calls.nudge();
       s.config.refresh();
