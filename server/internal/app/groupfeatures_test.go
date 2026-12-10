@@ -1,8 +1,10 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
 	"io"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -441,5 +443,67 @@ func TestOfficialAnnouncements(t *testing.T) {
 	}
 	if st, body := getPage(t, "/admin/announce"); st != 200 || strings.Contains(body, testAdminToken) || !strings.Contains(body, "Send to everyone") {
 		t.Fatalf("admin page: %d", st)
+	}
+}
+
+func TestOfficialPushImagesAndMute(t *testing.T) {
+	fp := &fakePush{}
+	theApp.Push.SetSender(fp)
+	defer theApp.Push.SetSender(nil)
+	a, b := newUser(t, "op_a"), newUser(t, "op_b")
+	a.do("PUT", "/v1/devices/push-token", map[string]any{"platform": "android", "token": "op-a-token-0123456789"})
+	b.do("PUT", "/v1/devices/push-token", map[string]any{"platform": "android", "token": "op-b-token-0123456789"})
+	if st, _ := b.do("PUT", "/v1/announcements/mute", nil); st != 204 {
+		t.Fatalf("mute: %d", st)
+	}
+	if _, m := b.do("GET", "/v1/announcements/mute", nil); m["muted"] != true {
+		t.Fatalf("mute state: %v", m)
+	}
+	// Upload a picture as admin and use it.
+	req, _ := http.NewRequest("POST", server.URL+"/v1/admin/announcements/images", bytes.NewReader(testPNG(8, 8)))
+	req.Header.Set("Authorization", "Bearer "+testAdminToken)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil || res.StatusCode != 201 {
+		t.Fatalf("upload: %v %v", err, res.StatusCode)
+	}
+	img := decodeJSON(res)["image_url"].(string)
+	res.Body.Close()
+	if st, _ := getPage(t, img); st != 200 {
+		t.Fatalf("image fetch: %d", st)
+	}
+	st, an := adminDo(t, testAdminToken, "POST", "/v1/admin/announcements", map[string]any{"title": "Big news 📣", "image_url": img})
+	if st != 201 {
+		t.Fatalf("post: %d %v", st, an)
+	}
+	defer adminDo(t, testAdminToken, "DELETE", "/v1/admin/announcements/"+an["id"].(string), nil)
+	var got []string
+	for i := 0; i < 150; i++ {
+		got = fp.list()
+		if len(got) > 0 {
+			time.Sleep(100 * time.Millisecond)
+			got = fp.list()
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	sawA, sawB := false, false
+	for _, x := range got {
+		sawA = sawA || strings.HasPrefix(x, "op-a-token-0123456789|announcement|Big news")
+		sawB = sawB || strings.HasPrefix(x, "op-b-token")
+	}
+	if !sawA || sawB {
+		t.Fatalf("broadcast a=%v b(muted)=%v: %v", sawA, sawB, got)
+	}
+	// Silent post: no notification.
+	fp.mu.Lock()
+	fp.sent = nil
+	fp.mu.Unlock()
+	_, quiet := adminDo(t, testAdminToken, "POST", "/v1/admin/announcements", map[string]any{"title": "quiet", "notify": false})
+	defer adminDo(t, testAdminToken, "DELETE", "/v1/admin/announcements/"+quiet["id"].(string), nil)
+	time.Sleep(300 * time.Millisecond)
+	for _, x := range fp.list() {
+		if strings.Contains(x, "quiet") {
+			t.Fatal("silent post notified")
+		}
 	}
 }

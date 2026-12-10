@@ -108,6 +108,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	std := studio.NewService(pool, convs, gifs)
 	convs.SetStudioAccess(std)
 	cfgSvc := appconfig.NewService(pool, cfg.AdminToken)
+	cfgSvc.Broadcast = pusher.Broadcast
 	// APKs shipped with the server become in-app updates automatically (no manual release step).
 	if n, err := cfgSvc.AutoPublishAPKs(context.Background(), cfg.DownloadsDir, cfg.PublicURL); err != nil {
 		logger.Warn("auto-publish APKs failed", "err", err)

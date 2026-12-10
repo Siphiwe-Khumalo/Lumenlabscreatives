@@ -598,6 +598,12 @@ class ApiClient {
   Future<List<Map<String, dynamic>>> announcements() async =>
       [for (final a in ((await _send('GET', '/v1/announcements')) as Map)['announcements'] as List) (a as Map).cast<String, dynamic>()];
 
+  Future<bool> officialMuted() async => ((await _send('GET', '/v1/announcements/mute')) as Map)['muted'] == true;
+  Future<void> setOfficialMuted(bool muted) => _send(muted ? 'PUT' : 'DELETE', '/v1/announcements/mute');
+
+  /// Absolute URL for a picture in an announcement (uploaded pictures are server paths).
+  String announcementImage(String url) => url.startsWith('/') ? '${baseUrl.replaceAll(RegExp(r'/+$'), '')}$url' : url;
+
   // --- Channel post comments ---
 
   Future<Map<String, int>> commentCounts(String convId) async =>

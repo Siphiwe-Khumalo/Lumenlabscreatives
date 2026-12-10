@@ -29,6 +29,8 @@ import (
 )
 
 type Service struct {
+	// Broadcast pushes "Pingo ✓: <title>" to everyone except those who muted it (set by the app).
+	Broadcast  func(title, body string, except func() map[string]bool)
 	pool       *pgxpool.Pool
 	adminToken string // PINGO_ADMIN_TOKEN; empty disables admin endpoints
 	mu         sync.Mutex
@@ -261,7 +263,7 @@ func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator) {
 		info, err := s.Check(r.Context(), r.URL.Query().Get("platform"), build)
 		return 200, info, err
 	}))
-	s.announcementRoutes(mux, j)
+	s.announcementRoutes(mux, j, a)
 	// Signed in: flags evaluated for this account.
 	mux.HandleFunc("GET /v1/app/config", auth.Require(a, func(w http.ResponseWriter, r *http.Request, p auth.Principal) {
 		build, _ := strconv.Atoi(r.URL.Query().Get("build"))

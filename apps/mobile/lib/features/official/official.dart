@@ -188,7 +188,10 @@ class _OfficialScreenState extends State<OfficialScreen> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: Row(children: [
+        title: InkWell(
+          key: const Key('official.info'),
+          onTap: () => openPage<void>(context, (_) => const OfficialInfoScreen()),
+          child: Row(children: [
           const OfficialAvatar(size: 38),
           const SizedBox(width: Space.m),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -196,6 +199,7 @@ class _OfficialScreenState extends State<OfficialScreen> {
             Text('Official Pingo account', style: tt.bodySmall?.copyWith(color: c.textSecondary)),
           ]),
         ]),
+        ),
       ),
       body: ListenableBuilder(
         listenable: s.official,
@@ -263,7 +267,8 @@ class _OfficialScreenState extends State<OfficialScreen> {
               padding: const EdgeInsets.fromLTRB(Space.s, Space.s, Space.s, 0),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
-                child: Image.network(a.image!, fit: BoxFit.cover, height: 220, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                child: Image.network(AppScope.of(context).api.announcementImage(a.image!),
+                    fit: BoxFit.cover, height: 220, errorBuilder: (_, _, _) => const SizedBox.shrink()),
               ),
             ),
           Padding(
@@ -290,6 +295,94 @@ class _OfficialScreenState extends State<OfficialScreen> {
           ],
         ]),
       ),
+    );
+  }
+}
+
+
+/// About the official account: who it is, its website, notifications on/off, security note.
+class OfficialInfoScreen extends StatefulWidget {
+  const OfficialInfoScreen({super.key});
+
+  @override
+  State<OfficialInfoScreen> createState() => _OfficialInfoScreenState();
+}
+
+class _OfficialInfoScreenState extends State<OfficialInfoScreen> {
+  bool? _muted;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_muted == null) {
+      AppScope.of(context).api.officialMuted().then((m) {
+        if (mounted) setState(() => _muted = m);
+      }).catchError((_) {});
+    }
+  }
+
+  Future<void> _toggle(bool on) async {
+    final api = AppScope.of(context).api;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _muted = !on);
+    try {
+      await api.setOfficialMuted(!on);
+    } on ApiException catch (e) {
+      setState(() => _muted = on);
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final tt = Theme.of(context).textTheme;
+    final site = AppScope.of(context).api.baseUrl.replaceAll(RegExp(r'/+$'), '');
+    Widget card(List<Widget> children) => Padding(
+          padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.m),
+          child: Material(color: c.surface, borderRadius: BorderRadius.circular(22), clipBehavior: Clip.antiAlias, child: Column(children: children)),
+        );
+    return Scaffold(
+      appBar: AppBar(),
+      body: ListView(padding: const EdgeInsets.only(bottom: Space.xxl), children: [
+        const SizedBox(height: Space.m),
+        const Center(child: OfficialAvatar(size: 120)),
+        const SizedBox(height: Space.m),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text('Pingo', style: tt.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(width: 6),
+          const VerifiedTick(size: 24),
+        ]),
+        Center(child: Text('Official Pingo account', style: tt.titleSmall?.copyWith(color: c.textSecondary))),
+        const SizedBox(height: Space.xl),
+        card([
+          ListTile(
+            leading: Icon(Icons.storefront_outlined, color: c.accent),
+            title: const Text('This is the official chat of the Pingo team. We share new features, tips and safety news here. '
+                'Pingo is chat by username: your phone number stays private.'),
+          ),
+          ListTile(
+            leading: Icon(Icons.public_rounded, color: c.accent),
+            title: Text(site.replaceFirst(RegExp(r'^https?://'), ''), style: TextStyle(color: c.accent, fontWeight: FontWeight.w600)),
+            onTap: () => launchUrl(Uri.parse('$site/download'), mode: LaunchMode.externalApplication),
+          ),
+        ]),
+        card([
+          SwitchListTile(
+            key: const Key('official.notify'),
+            secondary: Icon(Icons.notifications_outlined, color: c.accent),
+            title: const Text('Notifications'),
+            subtitle: Text(_muted == true ? 'Off: you won’t be notified of new posts' : 'On: you’ll be notified of new posts'),
+            value: _muted == null ? true : !_muted!,
+            onChanged: _muted == null ? null : _toggle,
+          ),
+          ListTile(
+            leading: Icon(Icons.verified_user_outlined, color: c.accent),
+            title: const Text('Security'),
+            subtitle: const Text('This is an official account of Pingo, marked with the blue tick. Pingo will never ask for your password or login codes.'),
+          ),
+        ]),
+      ]),
     );
   }
 }

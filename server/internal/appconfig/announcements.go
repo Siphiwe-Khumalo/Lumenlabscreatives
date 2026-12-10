@@ -2,7 +2,9 @@ package appconfig
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -11,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"pingo/server/internal/apperr"
+	"pingo/server/internal/auth"
 	"pingo/server/internal/httpx"
 )
 
@@ -25,6 +28,8 @@ type Announcement struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
+var uploadedImage = regexp.MustCompile(`^/v1/announcements/images/[0-9a-f-]{36}$`)
+
 // Buttons can open these Pingo screens, or a website.
 var announceActions = map[string]bool{
 	"open:new_chat": true, "open:new_group": true, "open:pip": true, "open:profile": true, "open:sounds": true,
@@ -37,6 +42,7 @@ type AnnouncementInput struct {
 	ImageURL     string `json:"image_url"`
 	ButtonLabel  string `json:"button_label"`
 	ButtonAction string `json:"button_action"`
+	Notify       *bool  `json:"notify"` // push "Pingo ✓: <title>" to everyone (default true)
 }
 
 func opt(s string) *string {
@@ -65,7 +71,7 @@ func (s *Service) Announce(ctx context.Context, in AnnouncementInput) (Announcem
 		return a, apperr.Invalid("invalid_title", "Title: 1–120 characters")
 	case utf8.RuneCountInString(a.Body) > 2000:
 		return a, apperr.Invalid("invalid_body", "Message: up to 2000 characters")
-	case a.ImageURL != nil && (!strings.HasPrefix(*a.ImageURL, "https://") || len(*a.ImageURL) > 500):
+	case a.ImageURL != nil && !uploadedImage.MatchString(*a.ImageURL) && (!strings.HasPrefix(*a.ImageURL, "https://") || len(*a.ImageURL) > 500):
 		return a, apperr.Invalid("invalid_image", "Picture link must start with https://")
 	case (a.ButtonLabel == nil) != (a.ButtonAction == nil):
 		return a, apperr.Invalid("invalid_button", "A button needs both a label and an action")
@@ -79,7 +85,71 @@ func (s *Service) Announce(ctx context.Context, in AnnouncementInput) (Announcem
 	return a, err
 }
 
-func (s *Service) announcementRoutes(mux *http.ServeMux, j func(fn func(r *http.Request) (int, any, error)) http.HandlerFunc) {
+func (s *Service) announcementRoutes(mux *http.ServeMux, j func(fn func(r *http.Request) (int, any, error)) http.HandlerFunc, a auth.Authenticator) {
+	// Signed in: mute / unmute the official account's notifications.
+	mux.HandleFunc("GET /v1/announcements/mute", auth.Require(a, func(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+		var muted bool
+		if err := s.pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM official_mutes WHERE account_id = $1)`, p.AccountID).Scan(&muted); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		httpx.JSON(w, 200, map[string]any{"muted": muted})
+	}))
+	mux.HandleFunc("PUT /v1/announcements/mute", auth.Require(a, func(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+		if _, err := s.pool.Exec(r.Context(), `INSERT INTO official_mutes (account_id) VALUES ($1) ON CONFLICT DO NOTHING`, p.AccountID); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	mux.HandleFunc("DELETE /v1/announcements/mute", auth.Require(a, func(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+		if _, err := s.pool.Exec(r.Context(), `DELETE FROM official_mutes WHERE account_id = $1`, p.AccountID); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	// Pictures: the admin uploads one (raw body), everyone can fetch it.
+	mux.HandleFunc("POST /v1/admin/announcements/images", j(func(r *http.Request) (int, any, error) {
+		if err := s.admin(r); err != nil {
+			return 0, nil, err
+		}
+		data, err := io.ReadAll(io.LimitReader(r.Body, 3<<20+1))
+		if err != nil {
+			return 0, nil, err
+		}
+		if len(data) == 0 || len(data) > 3<<20 {
+			return 0, nil, apperr.Invalid("image_too_big", "Pictures can be up to 3 MB")
+		}
+		ct := http.DetectContentType(data)
+		switch ct {
+		case "image/jpeg", "image/png", "image/webp", "image/gif":
+		default:
+			return 0, nil, apperr.Invalid("not_an_image", "Upload a JPG, PNG, WebP or GIF picture")
+		}
+		id := uuid.Must(uuid.NewV7())
+		if _, err := s.pool.Exec(r.Context(), `INSERT INTO announcement_images (id, content_type, data) VALUES ($1, $2, $3)`, id, ct, data); err != nil {
+			return 0, nil, err
+		}
+		return 201, map[string]any{"image_url": "/v1/announcements/images/" + id.String()}, nil
+	}))
+	mux.HandleFunc("GET /v1/announcements/images/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, err := uuid.Parse(r.PathValue("id"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		var ct string
+		var data []byte
+		if err := s.pool.QueryRow(r.Context(), `SELECT content_type, data FROM announcement_images WHERE id = $1`, id).Scan(&ct, &data); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", ct)
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(data)
+	})
 	// Everyone (public): the official account's posts.
 	mux.HandleFunc("GET /v1/announcements", j(func(r *http.Request) (int, any, error) {
 		as, err := s.Announcements(r.Context())
@@ -94,6 +164,9 @@ func (s *Service) announcementRoutes(mux *http.ServeMux, j func(fn func(r *http.
 			return 0, nil, err
 		}
 		a, err := s.Announce(r.Context(), in)
+		if err == nil && (in.Notify == nil || *in.Notify) && s.Broadcast != nil {
+			s.Broadcast("Pingo ✓", a.Title, s.mutedSet)
+		}
 		return 201, a, err
 	}))
 	mux.HandleFunc("DELETE /v1/admin/announcements/{id}", j(func(r *http.Request) (int, any, error) {
@@ -137,21 +210,26 @@ textarea{min-height:140px}button{margin-top:16px;width:100%;padding:14px;border:
 <section>
 <label for="title">Title</label><input id="title" maxlength="120" placeholder="New: What’s happening boards 🎉">
 <label for="body">Message</label><textarea id="body" maxlength="2000" placeholder="Every community now has a What’s happening board…"></textarea>
-<label for="img">Picture link (optional, https://…)</label><input id="img" placeholder="https://…/picture.png">
+<label for="file">Picture (optional)</label><input id="file" type="file" accept="image/*">
+<input id="img" placeholder="…or paste a picture link (https://…)" style="margin-top:8px">
 <label for="bl">Button label (optional)</label><input id="bl" maxlength="30" placeholder="Get started">
 <label for="ba">Button opens</label>
 <select id="ba"><option value="">No button</option><option value="open:update">Update Pingo</option><option value="open:new_chat">New chat</option><option value="open:new_group">New group</option>
 <option value="open:communities">Communities</option><option value="open:status">Status</option><option value="open:pip">Pip (AI)</option><option value="open:profile">Profile</option>
 <option value="open:sounds">Calls &amp; sounds settings</option><option value="open:studio">Pingo Studio</option><option value="url">A website (type the link below)</option></select>
 <input id="url" placeholder="https://… (only for “A website”)" style="margin-top:8px">
+<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input id="notify" type="checkbox" checked style="width:auto"> Send a notification to everyone</label>
 <button id="send">Send to everyone</button><div id="msg"></div>
 </section>
 <section><b>Sent</b><button class="alt" id="load">Show sent announcements</button><div id="list"></div></section>
 </main><script>
 const $=id=>document.getElementById(id);$('tok').value=sessionStorage.getItem('pt')||'';
 const hdr=()=>{sessionStorage.setItem('pt',$('tok').value.trim());return{'Authorization':'Bearer '+$('tok').value.trim(),'Content-Type':'application/json'}};
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('msg').textContent='Uploading picture…';
+ const h=hdr();delete h['Content-Type'];const r=await fetch('/v1/admin/announcements/images',{method:'POST',headers:h,body:f});
+ const j=await r.json().catch(()=>({}));if(r.ok){$('img').value=j.image_url;$('msg').textContent='Picture ready ✓'}else{$('msg').textContent=r.status===404?'Wrong admin password.':(j.detail||'Upload failed')}};
 $('send').onclick=async()=>{const ba=$('ba').value==='url'?$('url').value.trim():$('ba').value;
- const body={title:$('title').value,body:$('body').value,image_url:$('img').value,button_label:ba?($('bl').value||'Open'):'',button_action:ba};
+ const body={title:$('title').value,body:$('body').value,image_url:$('img').value,button_label:ba?($('bl').value||'Open'):'',button_action:ba,notify:$('notify').checked};
  if(!confirm('Send this to everyone on Pingo?'))return;
  const r=await fetch('/v1/admin/announcements',{method:'POST',headers:hdr(),body:JSON.stringify(body)});
  const j=await r.json().catch(()=>({}));$('msg').textContent=r.ok?'Sent ✓ Everyone sees it next time they open Pingo.':(r.status===404?'Wrong admin password.':(j.detail||'Could not send ('+r.status+')'));
@@ -163,3 +241,20 @@ async function load(){const r=await fetch('/v1/announcements');const j=await r.j
    if(r.ok)load();else alert(r.status===404?'Wrong admin password.':'Could not delete')};d.append(b,t,x);$('list').append(d)}}
 $('load').onclick=load;
 </script></body></html>`
+
+// mutedSet: accounts that turned off the official account's notifications.
+func (s *Service) mutedSet() map[string]bool {
+	out := map[string]bool{}
+	rows, err := s.pool.Query(context.Background(), `SELECT account_id FROM official_mutes`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		if rows.Scan(&id) == nil {
+			out[id.String()] = true
+		}
+	}
+	return out
+}

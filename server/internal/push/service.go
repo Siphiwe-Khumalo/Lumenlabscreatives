@@ -250,6 +250,44 @@ func (s *Service) send(accounts []uuid.UUID, m Message) {
 	}
 }
 
+// Broadcast sends an official-account notification ("Pingo ✓: <title>") to every signed-in
+// phone, except accounts in except(). Runs in the background.
+func (s *Service) Broadcast(title, body string, except func() map[string]bool) {
+	if s.sender == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		skip := map[string]bool{}
+		if except != nil {
+			skip = except()
+		}
+		rows, err := s.pool.Query(ctx, `SELECT t.device_id, t.account_id, t.token FROM push_tokens t
+			WHERE EXISTS (SELECT 1 FROM sessions x WHERE x.device_id = t.device_id AND x.revoked_at IS NULL)`)
+		if err != nil {
+			return
+		}
+		type tok struct {
+			dev, acc uuid.UUID
+			token    string
+		}
+		list, _ := pgx.CollectRows(rows, func(r pgx.CollectableRow) (tok, error) {
+			var t tok
+			return t, r.Scan(&t.dev, &t.acc, &t.token)
+		})
+		m := Message{Kind: "announcement", Title: title, Body: body, TTL: 72 * time.Hour}
+		for _, t := range list {
+			if skip[t.acc.String()] {
+				continue
+			}
+			if err := s.sender.Send(ctx, t.token, m); errors.Is(err, ErrUnregistered) {
+				_, _ = s.pool.Exec(ctx, `DELETE FROM push_tokens WHERE device_id = $1`, t.dev)
+			}
+		}
+	}()
+}
+
 // Routes: the app registers/removes this device's token.
 func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator) {
 	mux.HandleFunc("PUT /v1/devices/push-token", auth.Require(a, func(w http.ResponseWriter, r *http.Request, p auth.Principal) {

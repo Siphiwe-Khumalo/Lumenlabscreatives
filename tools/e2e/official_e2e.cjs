@@ -20,6 +20,8 @@ eval(helpers + `
     await adm.fill('#tok', process.env.ADMIN_TOKEN);
     await adm.fill('#title', 'New: What’s happening boards 🎉');
     await adm.fill('#body', 'Every community now has a board for news, events and things for sale.');
+    await adm.setInputFiles('#file', process.env.BANNER);
+    await adm.waitForSelector('text=Picture ready', { timeout: 10000 });
     await adm.selectOption('#ba', 'open:communities');
     await adm.fill('#bl', 'Open Communities');
     adm.on('dialog', (d) => d.accept());
@@ -33,6 +35,11 @@ eval(helpers + `
     await waitForSnapshot(a, /Only Pingo can send messages/);
     await a.waitForTimeout(800);
     await a.screenshot({ path: OUT + '/o2-official.png' });
+    await a.getByText('Official Pingo account').first().click();
+    await waitForSnapshot(a, /Notifications/);
+    await a.waitForTimeout(600);
+    await a.screenshot({ path: OUT + '/o3-info.png' });
+    await back(a);
     await a.getByRole('button', { name: 'Open Communities' }).last().click();
     await waitForSnapshot(a, /Find public communities/);
   } catch (e) {

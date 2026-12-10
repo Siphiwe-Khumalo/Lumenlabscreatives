@@ -1,0 +1,4 @@
+New in 1.13.0:
+• The official Pingo ✓ account now notifies you of new posts (turn it off in its info page).
+• Tap "Pingo" at the top of the official chat to see its info page.
+• Official posts can have pictures.
