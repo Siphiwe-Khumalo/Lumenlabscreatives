@@ -527,6 +527,9 @@ class StatusItem {
       );
 }
 
+/// The built-in "Pingo ✓" account (server migration 00024). Its statuses reach everyone.
+const officialAccountId = '01900000-0000-7000-8000-0000000000a1';
+
 class StatusGroup {
   StatusGroup({required this.author, required this.statuses, this.muted = false, this.allViewed = false});
 
@@ -534,6 +537,9 @@ class StatusGroup {
   final List<StatusItem> statuses;
   final bool muted;
   bool allViewed;
+
+  /// Official Pingo update: reactions only (no comments or replies).
+  bool get isOfficial => author.id == officialAccountId;
 
   factory StatusGroup.fromJson(Map<String, dynamic> j) => StatusGroup(
         author: Profile.fromJson(j['author'] as Map<String, dynamic>),

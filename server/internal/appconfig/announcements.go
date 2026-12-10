@@ -194,7 +194,7 @@ func (s *Service) announcementRoutes(mux *http.ServeMux, j func(fn func(r *http.
 }
 
 const announcePage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pingo · Official announcements</title><meta name="robots" content="noindex">
+<title>Pingo · Official announcements &amp; status</title><meta name="robots" content="noindex">
 <style>
 :root{color-scheme:light dark;--bg:#f3f5fa;--card:#fff;--fg:#1b1c1e;--muted:#5e6166;--accent:#2f6690;--line:#0000001a}
 @media (prefers-color-scheme:dark){:root{--bg:#1c2240;--card:#283055;--fg:#ecedef;--muted:#b8bed6;--accent:#9cc4e4;--line:#ffffff22}}
@@ -222,6 +222,13 @@ textarea{min-height:140px}button{margin-top:16px;width:100%;padding:14px;border:
 <button id="send">Send to everyone</button><div id="msg"></div>
 </section>
 <section><b>Sent</b><button class="alt" id="load">Show sent announcements</button><div id="list"></div></section>
+<h1 style="margin-top:28px">Pingo ✓ status</h1><p>A photo or video (up to 60 seconds) at the front of everyone’s stories for 24 hours. People can react; there are no comments or replies.</p>
+<section>
+<label for="sfile">Photo or video</label><input id="sfile" type="file" accept="image/*,video/mp4,video/quicktime">
+<label for="scap">Caption (optional)</label><textarea id="scap" maxlength="700" style="min-height:80px" placeholder="We’re live! 🇿🇦"></textarea>
+<button id="spost">Post status</button><div id="smsg" style="margin-top:12px;font-weight:600"></div>
+</section>
+<section><b>Live statuses</b><button class="alt" id="sload">Show live statuses</button><div id="slist"></div></section>
 </main><script>
 const $=id=>document.getElementById(id);$('tok').value=sessionStorage.getItem('pt')||'';
 const hdr=()=>{sessionStorage.setItem('pt',$('tok').value.trim());return{'Authorization':'Bearer '+$('tok').value.trim(),'Content-Type':'application/json'}};
@@ -240,6 +247,25 @@ async function load(){const r=await fetch('/v1/announcements');const j=await r.j
   x.onclick=async()=>{if(!confirm('Delete “'+a.title+'” for everyone?'))return;const r=await fetch('/v1/admin/announcements/'+a.id,{method:'DELETE',headers:hdr()});
    if(r.ok)load();else alert(r.status===404?'Wrong admin password.':'Could not delete')};d.append(b,t,x);$('list').append(d)}}
 $('load').onclick=load;
+let sAtt=null,sKind='';
+$('sfile').onchange=async()=>{const f=$('sfile').files[0];sAtt=null;if(!f)return;sKind=f.type.startsWith('video/')?'video':'image';
+ if(sKind==='video'){const ms=await new Promise(res=>{const v=document.createElement('video');v.preload='metadata';v.onloadedmetadata=()=>res(v.duration*1000);v.onerror=()=>res(0);v.src=URL.createObjectURL(f)});
+  if(ms>60500){$('smsg').textContent='That video is '+Math.round(ms/1000)+' seconds. Status videos can be up to 60 seconds.';$('sfile').value='';return}}
+ $('smsg').textContent='Uploading '+(sKind==='video'?'video':'photo')+'… (keep this page open)';const h=hdr();delete h['Content-Type'];
+ const r=await fetch('/v1/admin/status/media?kind='+sKind,{method:'POST',headers:h,body:f});const j=await r.json().catch(()=>({}));
+ if(r.ok){sAtt=j.id;$('smsg').textContent=(sKind==='video'?'Video':'Photo')+' ready ✓'}else{$('smsg').textContent=r.status===404?'Wrong admin password.':(j.detail||'Upload failed')}};
+$('spost').onclick=async()=>{if(!sAtt){$('smsg').textContent='Choose a photo or video first.';return}
+ if(!confirm('Post this status for everyone on Pingo?'))return;
+ const r=await fetch('/v1/admin/status',{method:'POST',headers:hdr(),body:JSON.stringify({client_id:crypto.randomUUID(),kind:sKind,body:$('scap').value,attachment_id:sAtt})});
+ const j=await r.json().catch(()=>({}));$('smsg').textContent=r.ok?'Posted ✓ Everyone sees it in their stories for 24 hours.':(r.status===404?'Wrong admin password.':(j.detail||'Could not post ('+r.status+')'));
+ if(r.ok){sAtt=null;$('sfile').value='';$('scap').value='';sload()}};
+async function sload(){const r=await fetch('/v1/admin/status',{headers:hdr()});if(!r.ok){$('slist').textContent=r.status===404?'Wrong admin password.':'Could not load';return}
+ const j=await r.json();$('slist').innerHTML='';if(!j.statuses.length){$('slist').textContent='No live statuses.';return}
+ for(const st of j.statuses){const d=document.createElement('div');d.className='post';const b=document.createElement('b');b.textContent=(st.kind==='video'?'🎬 ':'🖼️ ')+(st.body||'(no caption)');
+  const t=document.createElement('div');t.textContent=new Date(st.created_at).toLocaleString()+' · '+(st.view_count||0)+' views';const x=document.createElement('button');x.className='alt del';x.textContent='Delete';
+  x.onclick=async()=>{if(!confirm('Delete this status for everyone?'))return;const r=await fetch('/v1/admin/status/'+st.id,{method:'DELETE',headers:hdr()});if(r.ok)sload();else alert(r.status===404?'Wrong admin password.':'Could not delete')};
+  d.append(b,t,x);$('slist').append(d)}}
+$('sload').onclick=sload;
 </script></body></html>`
 
 // mutedSet: accounts that turned off the official account's notifications.

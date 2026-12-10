@@ -14,6 +14,7 @@ import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import '../chat/media_widgets.dart';
 import '../chat/video_widgets.dart';
+import '../official/official.dart' show VerifiedTick;
 
 /// Avatar with a status ring: a colourful sweep ring when there are unseen updates, a thin
 /// muted ring when all are seen, and an optional "+" badge for adding your own.
@@ -370,7 +371,8 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
                   decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
                   child: Text('${e.key} ${e.value}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                 ),
-              Semantics(
+              if (!group.isOfficial)
+                Semantics(
                 button: true,
                 label: n == 0 ? 'Comments' : '$n comments',
                 excludeSemantics: true,
@@ -497,13 +499,16 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
                             await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VideoPlayerScreen(attachment: st.attachment!)));
                             if (mounted) _setPaused(false);
                           },
-                          child: Stack(alignment: Alignment.center, children: [
-                            if (st.attachment?.hasPreview ?? false) Positioned.fill(child: AttachmentImage(attachment: st.attachment, fit: BoxFit.contain)),
-                            Container(
-                              width: 72,
-                              height: 72,
-                              decoration: const BoxDecoration(color: Colors.black45, shape: BoxShape.circle),
-                              child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 48),
+                          // Full-screen poster (the Stack must fill the viewer, not shrink to the play button).
+                          child: Stack(fit: StackFit.expand, alignment: Alignment.center, children: [
+                            if (st.attachment?.hasPreview ?? false) AttachmentImage(attachment: st.attachment, fit: BoxFit.contain),
+                            Center(
+                              child: Container(
+                                width: 72,
+                                height: 72,
+                                decoration: const BoxDecoration(color: Colors.black45, shape: BoxShape.circle),
+                                child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 48),
+                              ),
                             ),
                           ]),
                         )
@@ -569,8 +574,13 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
                       const SizedBox(width: Space.s),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(mine ? 'My status' : group.author.displayName,
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
+                          Row(children: [
+                            Flexible(
+                              child: Text(mine ? 'My status' : group.author.displayName,
+                                  overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
+                            ),
+                            if (group.isOfficial) ...[const SizedBox(width: 5), const VerifiedTick(size: 15)],
+                          ]),
                           Text(formatShortTime(st.createdAt), style: const TextStyle(color: Colors.white70, fontSize: 12)),
                         ]),
                       ),
@@ -622,6 +632,7 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
                             ),
                           ),
                       ]),
+                      if (!group.isOfficial) ...[
                       const SizedBox(height: Space.s),
                       TextField(
                         key: const Key('status.reply'),
@@ -656,6 +667,7 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
                           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: const BorderSide(color: Colors.white)),
                         ),
                       ),
+                      ],
                     ],
                     const SizedBox(height: Space.xs),
                     const Text('Development build · statuses are not end-to-end encrypted yet',
@@ -945,8 +957,8 @@ class StoryCards extends StatelessWidget {
       builder: (context, _) {
         final mine = s.status.mine;
         final me = s.auth.profile;
-        final others = s.status.others.where((g) => !g.muted).toList()
-          ..sort((a, b) => (a.allViewed ? 1 : 0) - (b.allViewed ? 1 : 0)); // new stories first
+        final visible = s.status.others.where((g) => !g.muted);
+        final others = [...visible.where((g) => !g.allViewed), ...visible.where((g) => g.allViewed)]; // new stories first (stable)
         return SizedBox(
           height: 196,
           child: ListView(

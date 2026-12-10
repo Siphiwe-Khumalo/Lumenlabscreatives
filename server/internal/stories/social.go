@@ -14,6 +14,7 @@ import (
 	"pingo/server/internal/apperr"
 	"pingo/server/internal/auth"
 	"pingo/server/internal/httpx"
+	"pingo/server/internal/official"
 )
 
 // Comment is a comment on a status (shown to everyone who can see the status).
@@ -110,6 +111,9 @@ func (s *Service) AddComment(ctx context.Context, p auth.Principal, id uuid.UUID
 	author, err := s.statusAuthor(ctx, p.AccountID, id)
 	if err != nil {
 		return Comment{}, err
+	}
+	if author == official.AccountID { // nobody reads them, and they'd be public to every user
+		return Comment{}, apperr.Invalid("comments_off", "Comments are off for Pingo updates")
 	}
 	c := Comment{ID: uuid.Must(uuid.NewV7()), AuthorID: p.AccountID, Body: body, CreatedAt: s.now().UTC(), CanDelete: true}
 	if _, err := s.pool.Exec(ctx, `INSERT INTO status_comments (id, status_id, author_id, body, created_at) VALUES ($1, $2, $3, $4, $5)`,

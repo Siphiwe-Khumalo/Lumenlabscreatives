@@ -24,6 +24,7 @@ import (
 	"pingo/server/internal/conversations"
 	"pingo/server/internal/db"
 	"pingo/server/internal/identity"
+	"pingo/server/internal/official"
 )
 
 const (
@@ -328,14 +329,16 @@ func (s *Service) listMembers(ctx context.Context, owner uuid.UUID, list string)
 
 // Feed returns my statuses and my contacts' statuses that I may see, grouped by author:
 // me first, then authors with unseen updates (newest first), then fully seen, then muted.
-// There is no discovery: public statuses of non-contacts appear only on their profile.
+// There is no discovery: public statuses of non-contacts appear only on their profile (the
+// official Pingo account is the one exception).
 func (s *Service) Feed(ctx context.Context, p auth.Principal) ([]Group, error) {
 	contacts, err := s.conns.Connections(ctx, p.AccountID)
 	if err != nil {
 		return nil, err
 	}
+	// Everyone also sees the official Pingo account's statuses (always public).
 	rows, err := s.pool.Query(ctx, `SELECT `+statusCols+` FROM statuses s WHERE `+visible+`
-		AND (s.author_id = $1 OR s.author_id = ANY($2)) ORDER BY s.created_at`, p.AccountID, contacts)
+		AND (s.author_id = $1 OR s.author_id = ANY($2) OR s.author_id = $3) ORDER BY s.created_at`, p.AccountID, contacts, official.AccountID)
 	if err != nil {
 		return nil, err
 	}

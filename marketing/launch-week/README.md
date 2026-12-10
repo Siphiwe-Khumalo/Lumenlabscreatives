@@ -19,6 +19,8 @@
 
 `video/pingo-intro-30s.mp4`: 1920×1080, 30 fps, H.264 High + AAC, −14 LUFS, faststart (streams before it finishes downloading).
 
+`video/pingo-intro-30s-whatsapp.mp4`: the same video at 1280×720 and 6.8 MB, for WhatsApp (which rejects videos over its size limit) and for Pingo ✓ statuses.
+
 | Time | Scene |
 |---|---|
 | 0–5 s | Johannesburg skyline, then street life: "From our streets…" / "To our people…" |

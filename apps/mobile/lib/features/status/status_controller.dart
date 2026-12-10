@@ -31,7 +31,11 @@ class StatusController extends ChangeNotifier {
 
   String? get me => api.session?.accountId;
   StatusGroup? get mine => groups.where((g) => g.author.id == me).firstOrNull;
-  List<StatusGroup> get others => groups.where((g) => g.author.id != me).toList();
+  /// Other people's statuses; official Pingo updates go first.
+  List<StatusGroup> get others {
+    final o = groups.where((g) => g.author.id != me);
+    return [...o.where((g) => g.isOfficial), ...o.where((g) => !g.isOfficial)];
+  }
 
   void _debouncedLoad() {
     _debounce?.cancel();

@@ -165,6 +165,20 @@ func (h *Hub) NotifyExcept(accountIDs []uuid.UUID, exceptDevice uuid.UUID, b []b
 	}
 }
 
+// ConnectedAccounts lists every account with at least one live connection (for app-wide
+// refresh events such as a new official status).
+func (h *Hub) ConnectedAccounts() []uuid.UUID {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	out := make([]uuid.UUID, 0, len(h.clients))
+	for id, cs := range h.clients {
+		if len(cs) > 0 {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // Connected reports whether an account has at least one live connection.
 func (h *Hub) Connected(accountID uuid.UUID) bool {
 	h.mu.RLock()

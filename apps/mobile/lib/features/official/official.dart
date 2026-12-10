@@ -255,7 +255,8 @@ class _OfficialScreenState extends State<OfficialScreen> {
                 const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
               else
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, 110),
+                  // Room for the floating "Only Pingo can send messages" pill (taller with big text).
+                  padding: EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, 96 + 44 * MediaQuery.textScalerOf(context).scale(1) + MediaQuery.paddingOf(context).bottom),
                   sliver: SliverList.list(children: [
                     for (var i = 0; i < items.length; i++) _post(context, items[i], isNew: i < seenIdx),
                     Padding(

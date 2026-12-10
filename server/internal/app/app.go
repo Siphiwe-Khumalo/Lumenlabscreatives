@@ -135,6 +135,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	ids.Routes(mux, cfg.TrustProxy, cfg.RateLimits)
 	convs.Routes(mux, ids, cfg.RateLimits)
 	sts.Routes(mux, ids, cfg.RateLimits)
+	sts.AdminRoutes(mux, cfgSvc.RequireAdmin, convs)
 	pres.Routes(mux, ids)
 	comms.Routes(mux, ids, cfg.RateLimits)
 	std.Routes(mux, ids, cfg.RateLimits)

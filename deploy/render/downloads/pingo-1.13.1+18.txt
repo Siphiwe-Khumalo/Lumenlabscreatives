@@ -1,3 +1,0 @@
-New in 1.13.1:
-• A fresh look for the official Pingo ✓ chat: big picture posts, NEW badges and one-tap buttons.
-• Official posts notify you (turn it off in the ⓘ info page).

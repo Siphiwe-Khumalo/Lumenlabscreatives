@@ -182,6 +182,10 @@ func (s *Service) FeatureGuard(ctx context.Context, account uuid.UUID, key strin
 
 // ---- admin (release management) ----
 
+// RequireAdmin checks the admin token (Authorization: Bearer PINGO_ADMIN_TOKEN) for other
+// modules' operator endpoints; 404 when unset or wrong.
+func (s *Service) RequireAdmin(r *http.Request) error { return s.admin(r) }
+
 func (s *Service) admin(r *http.Request) error {
 	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if s.adminToken == "" || len(tok) < 32 || subtle.ConstantTimeCompare([]byte(tok), []byte(s.adminToken)) != 1 {
