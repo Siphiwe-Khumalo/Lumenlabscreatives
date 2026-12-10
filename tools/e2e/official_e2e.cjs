@@ -35,7 +35,7 @@ eval(helpers + `
     await waitForSnapshot(a, /Only Pingo can send messages/);
     await a.waitForTimeout(800);
     await a.screenshot({ path: OUT + '/o2-official.png' });
-    await a.getByText('Official Pingo account').first().click();
+    await a.getByRole('button', { name: 'About this account' }).click();
     await waitForSnapshot(a, /Notifications/);
     await a.waitForTimeout(600);
     await a.screenshot({ path: OUT + '/o3-info.png' });

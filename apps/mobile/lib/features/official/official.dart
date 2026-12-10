@@ -40,6 +40,7 @@ class Official extends ChangeNotifier {
   String? _seen; // newest announcement id the person has seen
 
   bool get unread => items.isNotEmpty && items.first.id != _seen;
+  String? get seenId => _seen;
 
   Future<void> load() async {
     try {
@@ -172,12 +173,26 @@ class OfficialScreen extends StatefulWidget {
 }
 
 class _OfficialScreenState extends State<OfficialScreen> {
+  String? _seenBefore; // newest post id the person had seen before opening (for NEW badges)
+  bool _init = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_init) return;
+    _init = true;
     final o = AppScope.of(context).official;
+    _seenBefore = o.seenId;
     o.markSeen();
     o.load().then((_) => o.markSeen());
+  }
+
+  /// First emoji in a title (shown big on text-only posts).
+  static String? _firstEmoji(String t) {
+    for (final r in t.runes) {
+      if (r >= 0x1F300 || (r >= 0x2600 && r <= 0x27BF)) return String.fromCharCode(r);
+    }
+    return null;
   }
 
   @override
@@ -185,52 +200,101 @@ class _OfficialScreenState extends State<OfficialScreen> {
     final s = AppScope.of(context);
     final c = context.colors;
     final tt = Theme.of(context).textTheme;
+    final top = MediaQuery.paddingOf(context).top;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 0,
-        title: InkWell(
-          key: const Key('official.info'),
-          onTap: () => openPage<void>(context, (_) => const OfficialInfoScreen()),
-          child: Row(children: [
-          const OfficialAvatar(size: 38),
-          const SizedBox(width: Space.m),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [const Text('Pingo'), const SizedBox(width: 4), const VerifiedTick(size: 15)]),
-            Text('Official Pingo account', style: tt.bodySmall?.copyWith(color: c.textSecondary)),
-          ]),
-        ]),
-        ),
-      ),
       body: ListenableBuilder(
         listenable: s.official,
         builder: (context, _) {
-          final items = s.official.items.reversed.toList(); // oldest first, like a chat
-          return Column(children: [
-            Expanded(
-              child: ListView(
-                reverse: true,
-                padding: const EdgeInsets.all(Space.m),
-                children: [
-                  for (final a in items.reversed) _post(context, a),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: Space.m),
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(14)),
-                        child: Text('This is the official Pingo account. Pingo will never ask for your password.',
-                            textAlign: TextAlign.center, style: tt.bodySmall?.copyWith(color: c.accent)),
-                      ),
+          final items = s.official.items; // newest first
+          final seenIdx = _seenBefore == null ? items.length : items.indexWhere((a) => a.id == _seenBefore);
+          return Stack(children: [
+            CustomScrollView(slivers: [
+              // Hero banner.
+              SliverToBoxAdapter(
+                child: Container(
+                  padding: EdgeInsets.fromLTRB(Space.s, top + Space.s, Space.s, Space.xl),
+                  decoration: BoxDecoration(
+                    borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: dark ? [const Color(0xFF2B4C7E), const Color(0xFF1F2A55)] : [const Color(0xFFCFE4F7), const Color(0xFFE7E1FA)],
                     ),
                   ),
-                ],
+                  child: Column(children: [
+                    Row(children: [
+                      IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).maybePop(), icon: const Icon(Icons.arrow_back_rounded)),
+                      const Spacer(),
+                      IconButton(
+                        key: const Key('official.info'),
+                        tooltip: 'About this account',
+                        onPressed: () => openPage<void>(context, (_) => const OfficialInfoScreen()),
+                        icon: const Icon(Icons.info_outline_rounded),
+                      ),
+                    ]),
+                    const OfficialAvatar(size: 84),
+                    const SizedBox(height: Space.s),
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Text('Pingo', style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                      const SizedBox(width: 6),
+                      const VerifiedTick(size: 20),
+                    ]),
+                    const SizedBox(height: 2),
+                    Text('Official Pingo account', style: tt.titleSmall?.copyWith(color: c.textSecondary, fontWeight: FontWeight.w500)),
+                    const SizedBox(height: Space.s),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(color: c.surface.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(20)),
+                      child: Text('News, new features & tips from the Pingo team', style: tt.labelMedium?.copyWith(color: c.textSecondary)),
+                    ),
+                  ]),
+                ),
               ),
-            ),
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.all(Space.l),
-                child: Text('Only Pingo can send messages', style: tt.bodyMedium?.copyWith(color: c.textSecondary)),
+              if (items.isEmpty)
+                const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, 110),
+                  sliver: SliverList.list(children: [
+                    for (var i = 0; i < items.length; i++) _post(context, items[i], isNew: i < seenIdx),
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.s),
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(Icons.verified_user_outlined, size: 14, color: c.textSecondary),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text('Pingo will never ask for your password or login codes.',
+                              textAlign: TextAlign.center, style: tt.bodySmall?.copyWith(color: c.textSecondary)),
+                        ),
+                      ]),
+                    ),
+                  ]),
+                ),
+            ]),
+            // Read-only note, floating.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SafeArea(
+                top: false,
+                child: Center(
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: Space.m),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(24),
+                      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 18, offset: const Offset(0, 6))],
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.lock_outline_rounded, size: 15, color: c.textSecondary),
+                      const SizedBox(width: 6),
+                      Text('Only Pingo can send messages', style: tt.labelLarge?.copyWith(color: c.textSecondary)),
+                    ]),
+                  ),
+                ),
               ),
             ),
           ]);
@@ -239,66 +303,124 @@ class _OfficialScreenState extends State<OfficialScreen> {
     );
   }
 
-  Widget _post(BuildContext context, Announcement a) {
+  String _ago(DateTime t) {
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 1) return 'Just now';
+    if (d.inMinutes < 60) return '${d.inMinutes}m ago';
+    if (d.inHours < 24) return '${d.inHours}h ago';
+    if (d.inDays < 7) return '${d.inDays}d ago';
+    return formatShortTime(t);
+  }
+
+  Widget _post(BuildContext context, Announcement a, {required bool isNew}) {
     final c = context.colors;
     final tt = Theme.of(context).textTheme;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 420),
-        margin: const EdgeInsets.symmetric(vertical: 6),
-        decoration: BoxDecoration(
-          color: c.surface,
-          borderRadius: BorderRadius.circular(22),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 10, offset: const Offset(0, 3))],
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final api = AppScope.of(context).api;
+    final emoji = _firstEmoji(a.title);
+    final hue = (a.id.codeUnits.fold<int>(0, (x, y) => x * 31 + y) % 360).toDouble();
+    final meta = Row(children: [
+      const OfficialAvatar(size: 22),
+      const SizedBox(width: 8),
+      Text('Pingo', style: tt.labelLarge?.copyWith(fontWeight: FontWeight.w800)),
+      const SizedBox(width: 4),
+      const VerifiedTick(size: 13),
+      const SizedBox(width: 6),
+      Text('· ${_ago(a.createdAt)}', style: tt.labelMedium?.copyWith(color: c.textSecondary)),
+      const Spacer(),
+      if (isNew)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(10)),
+          child: Text('NEW', style: TextStyle(color: c.onAccent, fontWeight: FontWeight.w800, fontSize: 11, letterSpacing: 0.6)),
         ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, 0),
-            child: Row(children: [
-              Text('Pingo', style: tt.labelLarge?.copyWith(color: c.accent, fontWeight: FontWeight.w800)),
-              const SizedBox(width: 4),
-              const VerifiedTick(size: 14),
-            ]),
-          ),
-          if (a.image != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(Space.s, Space.s, Space.s, 0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: Image.network(AppScope.of(context).api.announcementImage(a.image!),
-                    fit: BoxFit.cover, height: 220, errorBuilder: (_, _, _) => const SizedBox.shrink()),
-              ),
+    ]);
+    Widget cover;
+    if (a.image != null) {
+      cover = SizedBox(
+        height: 210,
+        child: Stack(fit: StackFit.expand, children: [
+          Image.network(api.announcementImage(a.image!), fit: BoxFit.cover, errorBuilder: (_, _, _) => ColoredBox(color: c.accent.withValues(alpha: 0.2))),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xB0000000)], stops: [0.45, 1]),
             ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(Space.m, Space.s, Space.m, Space.s),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(a.title, style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-              if (a.body.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(a.body, style: tt.bodyLarge)),
-              Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(formatShortTime(a.createdAt), style: tt.bodySmall?.copyWith(color: c.textSecondary)),
-                ),
-              ),
-            ]),
           ),
-          if (a.buttonLabel != null && a.buttonAction != null) ...[
-            Divider(height: 1, color: c.textPrimary.withValues(alpha: 0.08)),
-            TextButton(
-              onPressed: () => runAnnouncementAction(context, a.buttonAction!),
-              style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-              child: Text(a.buttonLabel!, style: TextStyle(fontWeight: FontWeight.w700, color: c.accent)),
-            ),
-          ],
+          Positioned(
+            left: Space.m,
+            right: Space.m,
+            bottom: Space.m,
+            child: Text(a.title, maxLines: 3, overflow: TextOverflow.ellipsis,
+                style: tt.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w800, height: 1.15, shadows: const [Shadow(blurRadius: 8)])),
+          ),
         ]),
+      );
+    } else {
+      cover = Container(
+        height: 110,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              HSLColor.fromAHSL(1, hue, dark ? 0.45 : 0.6, dark ? 0.32 : 0.84).toColor(),
+              HSLColor.fromAHSL(1, (hue + 50) % 360, dark ? 0.40 : 0.55, dark ? 0.26 : 0.9).toColor(),
+            ],
+          ),
+        ),
+        alignment: Alignment.center,
+        child: emoji != null
+            ? Text(emoji, style: const TextStyle(fontSize: 54))
+            : Icon(Icons.campaign_rounded, size: 52, color: c.accent),
+      );
+    }
+    final hasButton = a.buttonLabel != null && a.buttonAction != null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.l),
+      child: Material(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(26),
+        clipBehavior: Clip.antiAlias,
+        elevation: 0,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            border: isNew ? Border.all(color: c.accent.withValues(alpha: 0.5), width: 1.5) : null,
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            cover,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.m, Space.m, Space.m, Space.m),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                meta,
+                if (a.image == null) ...[
+                  const SizedBox(height: Space.s),
+                  Text(a.title, style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800, height: 1.2)),
+                ],
+                if (a.body.isNotEmpty) ...[
+                  const SizedBox(height: Space.s),
+                  Text(a.body, style: tt.bodyLarge?.copyWith(height: 1.4)),
+                ],
+                if (hasButton) ...[
+                  const SizedBox(height: Space.m),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: () => runAnnouncementAction(context, a.buttonAction!),
+                      style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), shape: const StadiumBorder()),
+                      icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                      label: Text(a.buttonLabel!, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                ],
+              ]),
+            ),
+          ]),
+        ),
       ),
     );
   }
 }
-
 
 /// About the official account: who it is, its website, notifications on/off, security note.
 class OfficialInfoScreen extends StatefulWidget {
