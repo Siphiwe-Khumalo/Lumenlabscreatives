@@ -11,6 +11,8 @@ import '../../design_system/layout.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import '../home/navigation.dart';
+import 'editorial_screens.dart';
+import 'waves_art.dart';
 
 const _roleLabels = {'owner': 'Owner', 'admin': 'Admin', 'moderator': 'Moderator', 'member': 'Member'};
 
@@ -107,6 +109,11 @@ class _CommunitiesTabState extends State<CommunitiesTab> {
 
   void _open(Community cm) => openPage<void>(context, (_) => CommunityScreen(communityId: cm.id, initial: cm)).then((_) => _load());
 
+  void _startWave() => openPage<Community>(context, (_) => const CreateCommunityScreen()).then((cm) {
+        _load();
+        if (cm != null && mounted) _open(cm);
+      });
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -115,10 +122,20 @@ class _CommunitiesTabState extends State<CommunitiesTab> {
     final discover = (_found ?? const <Community>[]).where((x) => !mineIds.contains(x.id)).toList();
     Widget tile(Community cm) => ListTile(
           contentPadding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: 4),
-          leading: CommunityBadge(community: cm, size: 48),
+          leading: SizedBox(
+            width: 56,
+            height: 56,
+            child: Stack(clipBehavior: Clip.none, children: [
+              WaveCover(community: cm, width: 56, height: 56, radius: 16),
+              Positioned(right: -4, bottom: -4, child: DecoratedBox(
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(9), border: Border.all(color: c.surface, width: 2)),
+                child: CommunityBadge(community: cm, size: 24),
+              )),
+            ]),
+          ),
           title: Text(cm.name, style: tt.titleMedium),
           subtitle: Text(
-              '@${cm.handle} · ${cm.memberCount} member${cm.memberCount == 1 ? '' : 's'}${cm.myState == 'requested' ? ' · Requested' : ''}',
+              '@${cm.handle} · ${cm.memberCount} tuned in${cm.myState == 'requested' ? ' · Requested' : ''}',
               style: tt.bodySmall),
           trailing: cm.isMember && cm.rank > 0 ? Text(_roleLabels[cm.myRole]!, style: tt.labelMedium?.copyWith(color: c.accent)) : null,
           onTap: () => _open(cm),
@@ -132,17 +149,19 @@ class _CommunitiesTabState extends State<CommunitiesTab> {
             Padding(
               padding: const EdgeInsets.fromLTRB(Space.xl, Space.l, Space.m, Space.s),
               child: Row(children: [
-                Expanded(child: Text('Communities', style: TextStyle(color: c.textPrimary, fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -1))),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Tune in to what’s happening', style: tt.bodyMedium?.copyWith(color: c.textSecondary, fontWeight: FontWeight.w500)),
+                    Text('Waves', style: TextStyle(color: c.textPrimary, fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -1)),
+                  ]),
+                ),
                 Tooltip(
-                  message: 'Create community',
+                  message: 'Start a Wave',
                   child: FloatingGlass(
                     key: const Key('communities.create'),
                     borderRadius: BorderRadius.circular(23),
                     fill: c.surface,
-                    onTap: () => openPage<Community>(context, (_) => const CreateCommunityScreen()).then((cm) {
-                      _load();
-                      if (cm != null && context.mounted) _open(cm);
-                    }),
+                    onTap: _startWave,
                     child: SizedBox(width: 46, height: 46, child: Icon(Icons.add_rounded, color: c.textPrimary)),
                   ),
                 ),
@@ -150,14 +169,20 @@ class _CommunitiesTabState extends State<CommunitiesTab> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: Space.s),
-              child: GlassSurface(
+              child: GlassMaterial(
+                tier: GlassTier.control,
                 borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: c.glassStroke),
                 child: TextField(
                   key: const Key('communities.search'),
                   controller: _q,
                   decoration: InputDecoration(
-                    hintText: 'Find public communities',
+                    hintText: 'Search Waves',
+                    suffixIcon: _q.text.isEmpty
+                        ? null
+                        : IconButton(tooltip: 'Clear', icon: const Icon(Icons.close_rounded), onPressed: () {
+                            _q.clear();
+                            _load();
+                          }),
                     prefixIcon: Icon(Icons.search_rounded, color: c.textSecondary),
                     filled: false,
                     border: InputBorder.none,
@@ -173,9 +198,30 @@ class _CommunitiesTabState extends State<CommunitiesTab> {
               ),
             ),
             if (_error != null) NoticeBanner(icon: Icons.error_outline, text: _error!, color: c.danger),
+            if (_q.text.trim().isEmpty) ...[
+              _WaveHero(onStart: _startWave),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.xl, Space.l, Space.xl, Space.s),
+                child: Text('Explore by vibe', style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+              ),
+              SizedBox(
+                height: 132,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: Space.l),
+                  itemCount: waveVibes.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: Space.s),
+                  itemBuilder: (context, i) => _VibeTile(vibe: waveVibes[i], onTap: () {
+                    _q.text = waveVibes[i].search;
+                    _load();
+                  }),
+                ),
+              ),
+              const EditorialSection(),
+            ],
             if (_mine == null) const Padding(padding: EdgeInsets.all(Space.xxl), child: Center(child: CircularProgressIndicator())),
             if (_mine != null && _mine!.isNotEmpty) ...[
-              Padding(padding: const EdgeInsets.fromLTRB(Space.xl, Space.l, Space.xl, Space.xs), child: Text('YOUR COMMUNITIES', style: tt.labelLarge?.copyWith(color: c.textSecondary, letterSpacing: 0.8))),
+              Padding(padding: const EdgeInsets.fromLTRB(Space.xl, Space.l, Space.xl, Space.xs), child: Text('YOUR WAVES', style: tt.labelLarge?.copyWith(color: c.textSecondary, letterSpacing: 0.8))),
               for (final cm in _mine!) tile(cm),
             ],
             if (_found != null) ...[
@@ -186,14 +232,18 @@ class _CommunitiesTabState extends State<CommunitiesTab> {
               if (discover.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(Space.xl),
-                  child: Text(_q.text.trim().isEmpty ? 'No public communities yet. Create the first one!' : 'No public communities match.',
-                      style: tt.bodyMedium?.copyWith(color: c.textSecondary)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(_q.text.trim().isEmpty ? 'No public Waves yet. Start the first one!' : 'No Waves about “${_q.text.trim()}” yet.',
+                        style: tt.bodyMedium?.copyWith(color: c.textSecondary)),
+                    const SizedBox(height: Space.s),
+                    FilledButton.icon(onPressed: _startWave, icon: const Icon(Icons.waves_rounded), label: const Text('Start a Wave')),
+                  ]),
                 ),
               for (final cm in discover) tile(cm),
             ],
             Padding(
               padding: const EdgeInsets.fromLTRB(Space.xl, Space.xl, Space.xl, 0),
-              child: Text('Only public communities can be found here. Private communities are joined with an invite code.', style: tt.bodySmall),
+              child: Text('Only public Waves can be found here. Private Waves are joined with an invite code.\n$wavePhotoCredits.', style: tt.bodySmall),
             ),
             Align(
               alignment: Alignment.centerLeft,
@@ -264,7 +314,7 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
     final top = MediaQuery.paddingOf(context).top + 60;
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: GlassAppBar(title: const Text('New community'), actions: [
+      appBar: GlassAppBar(title: const Text('New Wave'), actions: [
         TextButton(key: const Key('community.createSubmit'), onPressed: _busy ? null : _create, child: const Text('Create')),
       ]),
       body: ListView(padding: EdgeInsets.fromLTRB(Space.xl, top + Space.l, Space.xl, Space.xxxl), children: [
@@ -404,7 +454,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       appBar: GlassAppBar(title: Text(cm.name), actions: [
         if (admin)
           IconButton(
-            tooltip: 'Community settings',
+            tooltip: 'Wave settings',
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => openPage<void>(context, (_) => CommunitySettingsScreen(community: cm)).then((_) => _reload()),
           ),
@@ -412,11 +462,23 @@ class _CommunityScreenState extends State<CommunityScreen> {
       body: RefreshIndicator(
         onRefresh: _reload,
         child: ListView(padding: EdgeInsets.fromLTRB(Space.l, top + Space.l, Space.l, Space.xxxl), children: [
-          Container(
-            padding: const EdgeInsets.all(Space.xl),
-            decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(Radii.sheet), boxShadow: Brand.shadow(context, strength: 0.7)),
+          GlassCard(
+            borderRadius: BorderRadius.circular(Radii.sheet),
             child: Column(children: [
-              CommunityBadge(community: cm, size: 76),
+              Stack(clipBehavior: Clip.none, alignment: Alignment.bottomCenter, children: [
+                WaveCover(community: cm, height: 150, width: double.infinity, radius: 0),
+                Positioned(
+                  bottom: -38,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(26), border: Border.all(color: c.surface, width: 4), boxShadow: Brand.shadow(context, strength: 0.6)),
+                    child: CommunityBadge(community: cm, size: 76),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 46),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
+                child: Column(children: [
               const SizedBox(height: Space.m),
               Text(cm.name, style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800), textAlign: TextAlign.center),
               Text('@${cm.handle}', style: tt.bodyMedium?.copyWith(color: c.textSecondary)),
@@ -424,7 +486,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 _VisibilityChip(community: cm),
                 const SizedBox(width: Space.s),
-                Text('${cm.memberCount} member${cm.memberCount == 1 ? '' : 's'}', style: tt.bodySmall),
+                Text('${cm.memberCount} tuned in', style: tt.bodySmall),
               ]),
               if (cm.description.isNotEmpty) ...[
                 const SizedBox(height: Space.m),
@@ -437,7 +499,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                   onPressed: _busy || cm.myState == 'requested' ? null : _join,
                   child: Text(cm.myState == 'requested'
                       ? 'Request sent'
-                      : (cm.joinMode == 'request' && widget.invite == null ? 'Ask to join' : 'Join community')),
+                      : (cm.joinMode == 'request' && widget.invite == null ? 'Ask to tune in' : 'Tune in')),
                 )
               else
                 Wrap(spacing: Space.s, runSpacing: Space.s, alignment: WrapAlignment.center, children: [
@@ -460,9 +522,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
               if (cm.isPublic)
                 Padding(
                   padding: const EdgeInsets.only(top: Space.m),
-                  child: Text('Public community: not end-to-end encrypted, anyone who joins can read the channels.',
+                  child: Text('Public Wave: not end-to-end encrypted, anyone who tunes in can read the channels.',
                       style: tt.bodySmall, textAlign: TextAlign.center),
                 ),
+                ]),
+              ),
             ]),
           ),
           const SizedBox(height: Space.xl),
@@ -718,7 +782,7 @@ class _CommunitySettingsScreenState extends State<CommunitySettingsScreen> {
     final cm = widget.community;
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: GlassAppBar(title: const Text('Community settings')),
+      appBar: GlassAppBar(title: const Text('Wave settings')),
       body: ListView(padding: EdgeInsets.fromLTRB(Space.xl, top + Space.l, Space.xl, Space.xxxl), children: [
         TextField(controller: _name, maxLength: 60, decoration: const InputDecoration(labelText: 'Name')),
         TextField(controller: _desc, maxLength: 500, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Description')),
@@ -791,4 +855,103 @@ Future<void> openInvite(BuildContext context, String code) async {
   final cm = await _guard(context, () => AppScope.of(context).api.communityByInvite(code.trim()));
   if (cm == null || !context.mounted) return;
   openPage<void>(context, (_) => CommunityScreen(communityId: cm.id, initial: cm, invite: code.trim()));
+}
+
+
+/// The Waves hero: a real South African photo with the idea in one line.
+class _WaveHero extends StatelessWidget {
+  const _WaveHero({required this.onStart});
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Space.l, Space.s, Space.l, 0),
+      child: GlassMaterial(
+        tier: GlassTier.pane,
+        borderRadius: BorderRadius.circular(28),
+        child: SizedBox(
+          height: 200,
+          child: Stack(fit: StackFit.expand, children: [
+            Image.asset(waveHeroAsset, fit: BoxFit.cover, cacheWidth: 1080),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.black.withValues(alpha: 0.0), Colors.black.withValues(alpha: 0.62)]),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(Space.l),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
+                const Text('Find your Wave 🌊', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: -0.4, shadows: [Shadow(blurRadius: 8)])),
+                const SizedBox(height: 4),
+                const Text('Braai crews, campus, business, church, sport: tune in to the people and places you care about.',
+                    style: TextStyle(color: Colors.white, fontSize: 13.5, height: 1.3, shadows: [Shadow(blurRadius: 6)])),
+                const SizedBox(height: Space.s),
+                Semantics(
+                  button: true,
+                  label: 'Start a Wave',
+                  excludeSemantics: true,
+                  onTap: onStart,
+                  child: FloatingGlass(
+                    borderRadius: BorderRadius.circular(20),
+                    fill: c.accent,
+                    onTap: onStart,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.waves_rounded, color: c.onAccent, size: 18),
+                        const SizedBox(width: 6),
+                        Text('Start a Wave', style: TextStyle(color: c.onAccent, fontWeight: FontWeight.w800)),
+                      ]),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+            Positioned(right: 12, top: 10, child: Text('Photo: Sweet Life / Unsplash', style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 10))),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A photo tile for a vibe (category); tapping searches Waves for it.
+class _VibeTile extends StatelessWidget {
+  const _VibeTile({required this.vibe, required this.onTap});
+  final WaveVibe vibe;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Explore ${vibe.label}',
+        excludeSemantics: true,
+        onTap: onTap,
+        child: FloatingGlass(
+          borderRadius: BorderRadius.circular(20),
+          tier: GlassTier.pane,
+          onTap: onTap,
+          child: SizedBox(
+            width: 112,
+            height: 132,
+            child: Stack(fit: StackFit.expand, children: [
+              Image.asset(vibe.asset, fit: BoxFit.cover, cacheWidth: 360),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black.withValues(alpha: 0.65)], stops: const [0.35, 1]),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: Text(vibe.label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5, height: 1.15, shadows: [Shadow(blurRadius: 6)])),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      );
 }

@@ -13,8 +13,8 @@ eval(helpers + `
   try {
     await register(a, alice); await register(b, bob);
     step('Alice creates a public community and posts an announcement');
-    await a.getByRole('button', { name: 'Communities' }).click();
-    await a.getByRole('button', { name: 'Create community' }).click();
+    await a.getByRole('button', { name: 'Waves' }).click();
+    await a.getByRole('button', { name: 'Start a Wave' }).first().click();
     await type(a, 'Name', name);
     await type(a, 'Handle', 'resnews' + suffix);
     await a.getByRole('button', { name: 'Create' }).click();
@@ -24,11 +24,11 @@ eval(helpers + `
     await type(a, 'Share what’s happening…', 'Selling a bar fridge, R800 🧊 DM me'); await a.getByRole('button', { name: 'Send', exact: true }).click();
     await waitForSnapshot(a, /Comment on this post/); await a.screenshot({ path: OUT + '/bd0-board.png' });
     step('Bob finds it, joins and comments');
-    await b.getByRole('button', { name: 'Communities' }).click();
-    await type(b, process.env.SEARCH_LABEL || 'Search communities', name);
+    await b.getByRole('button', { name: 'Waves' }).click();
+    await type(b, process.env.SEARCH_LABEL || 'Search Waves', name);
     await b.waitForTimeout(1500);
     await b.getByRole('button', { name: new RegExp(name) }).first().click();
-    await b.getByRole('button', { name: /Join community/ }).click();
+    await b.getByRole('button', { name: /Tune in/ }).click();
     await b.waitForTimeout(1200);
     await b.getByRole('button', { name: /What.s happening/ }).first().click();
     await b.getByRole('button', { name: 'Comment on this post' }).click();

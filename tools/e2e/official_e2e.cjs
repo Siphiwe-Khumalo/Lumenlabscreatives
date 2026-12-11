@@ -41,7 +41,7 @@ eval(helpers + `
     await a.screenshot({ path: OUT + '/o3-info.png' });
     await back(a);
     await a.getByRole('button', { name: 'Open Communities' }).last().click();
-    await waitForSnapshot(a, /Find public communities/);
+    await waitForSnapshot(a, /Search Waves/);
   } catch (e) {
     ok = false;
     console.log('FAIL', e.message);

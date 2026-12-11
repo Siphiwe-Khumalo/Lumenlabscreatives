@@ -215,7 +215,7 @@ textarea{min-height:140px}button{margin-top:16px;width:100%;padding:14px;border:
 <label for="bl">Button label (optional)</label><input id="bl" maxlength="30" placeholder="Get started">
 <label for="ba">Button opens</label>
 <select id="ba"><option value="">No button</option><option value="open:update">Update Pingo</option><option value="open:new_chat">New chat</option><option value="open:new_group">New group</option>
-<option value="open:communities">Communities</option><option value="open:status">Status</option><option value="open:pip">Pip (AI)</option><option value="open:profile">Profile</option>
+<option value="open:communities">Waves</option><option value="open:status">Status</option><option value="open:pip">Pip (AI)</option><option value="open:profile">Profile</option>
 <option value="open:sounds">Calls &amp; sounds settings</option><option value="open:studio">Pingo Studio</option><option value="url">A website (type the link below)</option></select>
 <input id="url" placeholder="https://… (only for “A website”)" style="margin-top:8px">
 <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input id="notify" type="checkbox" checked style="width:auto"> Send a notification to everyone</label>

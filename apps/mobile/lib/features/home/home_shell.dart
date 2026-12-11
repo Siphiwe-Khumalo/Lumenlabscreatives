@@ -77,7 +77,7 @@ class _HomeShellState extends State<HomeShell> {
   List<Widget> _tabs(bool wide) => [
         ConversationsScreen(embedded: wide),
         const _StatusPage(),
-        const FeatureGate('communities', otherwise: FeatureUnavailable(name: 'Communities'), child: CommunitiesTab()),
+        const FeatureGate('communities', otherwise: FeatureUnavailable(name: 'Waves'), child: CommunitiesTab()),
         const MyProfileScreen(),
       ];
 
@@ -222,7 +222,7 @@ class PillNav extends StatelessWidget {
   static const _items = [
     (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Chats', 'Chats'),
     (Icons.auto_awesome_outlined, Icons.auto_awesome_rounded, 'Status', 'Status'),
-    (Icons.groups_outlined, Icons.groups_rounded, 'Communities', 'Communities'),
+    (Icons.waves_outlined, Icons.waves_rounded, 'Waves', 'Waves'),
     (Icons.person_outline_rounded, Icons.person_rounded, 'Profile', 'My profile'),
   ];
 

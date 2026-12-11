@@ -1,7 +1,7 @@
 name: pingo
 description: "A new Flutter project."
 publish_to: 'none'
-version: 1.16.0+21
+version: 1.17.0+22
 
 environment:
   sdk: ^3.14.0
@@ -44,5 +44,7 @@ flutter:
     - assets/avatars/
     - assets/wallpapers/
     - assets/branding/
+    - assets/waves/
+    - assets/editorial/
     - assets/sounds/
   uses-material-design: true

@@ -93,8 +93,8 @@ eval(helpers + `
     await a.goto(APP); await a.getByRole('button', { name: 'New chat' }).waitFor({ timeout: 30000 });
 
     step('Community board');
-    await a.getByRole('button', { name: 'Communities' }).click();
-    await a.getByRole('button', { name: 'Create community' }).click();
+    await a.getByRole('button', { name: 'Waves' }).click();
+    await a.getByRole('button', { name: 'Start a Wave' }).first().click();
     await type(a, 'Name', 'Soweto Creatives');
     await type(a, 'Handle', 'sowetocreatives' + String(Date.now()).slice(-5));
     await a.getByRole('button', { name: 'Create' }).click();
