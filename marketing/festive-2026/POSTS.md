@@ -54,3 +54,35 @@ From all of us at Pingo.
 | `sparkler.jpg` | Sherise Van Dyk | Kempton Park | https://unsplash.com/photos/SB8rQpmse1w |
 
 Regenerate the graphics: `NODE_PATH=$(npm root -g) node render.cjs`
+
+# Festive video (30 s)
+
+People first: South Africans' festive season, with Pingo as the voice bringing the message
+(a small watermark throughout, then the logo, fireworks and "Bringing people closer." at the end).
+
+| File | Use |
+|---|---|
+| `video/pingo-festive-16x9.mp4` | Facebook, YouTube, X (1920×1080) |
+| `video/pingo-festive-9x16.mp4` | Instagram Reels / Stories, TikTok (1080×1920) |
+| `video/pingo-festive-9x16-whatsapp.mp4` | WhatsApp Status (720×1280, under 8 MB) |
+| `video/pingo-festive-16x9-whatsapp.mp4` | WhatsApp chats and groups (1280×720, under 8 MB) |
+
+Rebuild: `cd video && python3 music.py music.wav && python3 render.py music.wav pingo-festive-16x9.mp4 landscape`
+(or `portrait`). Fireworks, glowing lights, type and the music are generated in code; the music
+has no samples, so there's nothing to license.
+
+## Video photo credits (Unsplash License, free)
+| File | Photographer | Where (as stated on Unsplash) |
+|---|---|---|
+| `umhlanga.jpg` | Brahm Meyer | Umhlanga, Durban |
+| `campsbay.jpg` | Timo Wielink | Camps Bay, Cape Town |
+| `minibuses.jpg` | Asher Pardey | "South African taxis parked in Camps Bay" |
+| `sg_tie.jpg`, `sg_car.jpg`, `sg_night.jpg`, `soweto_pose.jpg` | Soweto Graphics | Soweto (photographer's location) |
+| `durban_run.jpg` | Sweet Life | Durban |
+| `dad_child_beach.jpg` | Nico Kotze | Cape Town |
+| `tropical_tree.jpg` | Tara Russell | not stated ("The Summer Tree") |
+| `sweetlife_table.jpg` | Sweet Life | Johannesburg |
+| `braai_fire.jpg` | Jaco Pretorius | Strand, Cape Town ("Christmas Braai") |
+| `jhb_night.jpg` | Thomas Bennie | found under "Johannesburg"; no map pin checked |
+| `sparkler.jpg` | Sherise Van Dyk | Kempton Park |
+| `durban_pier.jpg` | Marlin Clark | North Beach, Durban |
