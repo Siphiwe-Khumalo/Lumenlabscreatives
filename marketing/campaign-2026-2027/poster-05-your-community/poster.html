@@ -7,21 +7,23 @@ body { background: #F4EADB; }
 .photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.18), rgba(0,0,0,0) 30%); }
 .lockup { position: absolute; left: 60px; top: 54px; z-index: 2; }
 .phone { right: 64px; top: 520px; width: 330px; z-index: 2; transform: rotate(4deg); }
-h1 { position: absolute; left: 60px; top: 820px; width: 600px; font-size: 92px; color: var(--ink); }
+.copy { position: absolute; left: 60px; top: 815px; width: 600px; }
+h1 { font-size: 84px; color: var(--ink); }
 h1 span { color: var(--ember); }
-p.sub { position: absolute; left: 62px; top: 1140px; width: 560px; font-size: 27px; line-height: 1.38; color: #5b4c3c; font-weight: 500; }
+p.sub { margin-top: 26px; margin-left: 2px; width: 560px; font-size: 27px; line-height: 1.38; color: #5b4c3c; font-weight: 500; }
 .mono.loc { position: absolute; left: 62px; bottom: 50px; color: #8a7458; font-size: 17px; }
 html.story .photo { height: 1060px; }
-html.story .phone { top: 760px; width: 380px; }
-html.story h1 { top: 1130px; width: 620px; font-size: 100px; }
-html.story p.sub { top: 1520px; }
+html.story .phone { top: 700px; width: 330px; }
+html.story .copy { top: 1110px; width: 560px; }
+html.story h1 { font-size: 82px; }
+html.story p.sub { margin-top: 34px; font-size: 29px; }
 html.story .lockup { top: 110px; }
 html.story .mono.loc { bottom: 110px; }
 </style></head><body>
 <div class="photo"></div>
 <div class="lockup light sm"><img src="../_shared/icon.png" alt=""><b>Pingo</b></div>
 <div class="phone"><img src="../_shared/screens/k3-group.png" alt="A Pingo group chat"></div>
-<h1 class="display">Good conversations bring people <span>together.</span></h1>
-<p class="sub">Groups for your crew. Communities and What’s happening boards for your neighbourhood, your campus, your people.</p>
+<div class="copy"><h1 class="display">Good conversations bring people <span>together.</span></h1>
+<p class="sub">Groups for your crew. Communities and What’s happening boards for your neighbourhood, your campus, your people.</p></div>
 <div class="mono loc">Johannesburg</div>
 </body></html>
