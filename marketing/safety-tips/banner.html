@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Pingo safety banner</title>
+<link rel="stylesheet" href="../campaign-2026-2027/_shared/campaign.css">
+<style>
+/* In-app announcement banner (1200×700): the app darkens the bottom and writes the title there. */
+html, body { width: 1200px; height: 700px; }
+body { background: linear-gradient(150deg, var(--midnight), #2b3a6e 60%, var(--blue)); color: #fff; }
+.lockup { position: absolute; left: 50px; top: 44px; }
+.shield { position: absolute; left: 50%; top: 70px; margin-left: -150px; width: 300px; height: 340px; }
+.chips { position: absolute; left: 0; right: 0; top: 420px; display: flex; justify-content: center; gap: 14px; }
+.chips span { font-size: 24px; font-weight: 700; padding: 12px 22px; border-radius: 999px; background: rgba(255,255,255,.12); border: 1.5px solid rgba(255,255,255,.25); }
+</style></head><body>
+<div class="lockup light sm"><img src="icon.png" alt=""><b>Pingo</b></div>
+<svg class="shield" viewBox="0 0 300 340"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9CC4E4"/><stop offset="1" stop-color="#2F6690"/></linearGradient></defs>
+<path d="M150 10 L280 60 V160 C280 245 220 300 150 330 C80 300 20 245 20 160 V60 Z" fill="url(#g)" stroke="#fff" stroke-opacity=".5" stroke-width="6"/>
+<rect x="105" y="150" width="90" height="75" rx="14" fill="#fff"/><path d="M122 150 V128 a28 28 0 0 1 56 0 V150" fill="none" stroke="#fff" stroke-width="14"/><circle cx="150" cy="187" r="10" fill="#2F6690"/></svg>
+<div class="chips"><span>Two-step sign-in</span><span>App lock</span><span>Chat lock</span><span>Devices</span></div>
+</body></html>
