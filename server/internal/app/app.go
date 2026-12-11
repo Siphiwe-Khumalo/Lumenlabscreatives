@@ -185,6 +185,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 // RunMaintenance performs periodic housekeeping until ctx ends: expired statuses are purged
 // within 5 minutes of expiry (FR-STO-02); abandoned uploads hourly.
 func (a *App) RunMaintenance(ctx context.Context) {
+	go a.Stories.RunDrops(ctx) // "Drop later" statuses appear on time
 	t := time.NewTicker(5 * time.Minute)
 	defer t.Stop()
 	for i := 0; ; i++ {

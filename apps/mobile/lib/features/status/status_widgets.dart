@@ -15,6 +15,8 @@ import '../../design_system/widgets.dart';
 import '../chat/media_widgets.dart';
 import '../chat/video_widgets.dart';
 import '../official/official.dart' show VerifiedTick;
+import 'status_privacy.dart';
+import '../../design_system/layout.dart';
 
 /// Avatar with a status ring: a colourful sweep ring when there are unseen updates, a thin
 /// muted ring when all are seen, and an optional "+" badge for adding your own.
@@ -581,7 +583,10 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
                             ),
                             if (group.isOfficial) ...[const SizedBox(width: 5), const VerifiedTick(size: 15)],
                           ]),
-                          Text(formatShortTime(st.createdAt), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                          Row(children: [
+                            Text(st.scheduled ? '⏰ Drops ${formatShortTime(st.createdAt)}' : formatShortTime(st.createdAt), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                            if (st.closeFriends) ...[const SizedBox(width: 8), const DayOnesBadge()],
+                          ]),
                         ]),
                       ),
                       if (_paused) const Icon(Icons.pause_rounded, color: Colors.white70),
@@ -702,6 +707,76 @@ class _StatusComposerState extends State<StatusComposer> {
   Uint8List? _photo;
   bool _video = false;
   bool _original = false;
+  String _audience = 'contacts';
+  DateTime? _dropAt; // "Drop later"
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    AppScope.of(context).api.statusPrivacy().then((p) {
+      if (mounted) setState(() => _audience = p.defaultAudience);
+    }).catchError((_) {});
+  }
+
+  Future<void> _pickAudience() async {
+    await openPage<void>(context, (_) => const StatusPrivacyScreen());
+    if (!mounted) return;
+    final p = await AppScope.of(context).api.statusPrivacy().catchError((_) => StatusPrivacy(defaultAudience: _audience, only: [], except: [], close: []));
+    if (mounted) setState(() => _audience = p.defaultAudience);
+  }
+
+  /// "Drop later": schedule this status (midnight, in an hour, tomorrow morning, or any time).
+  Future<void> _pickDrop() async {
+    final now = DateTime.now();
+    final midnight = DateTime(now.year, now.month, now.day + 1);
+    final morning = DateTime(now.year, now.month, now.day + 1, 8);
+    final choice = await showGlassSheet<Object>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.l, Space.xs, Space.l, 2),
+              child: Text('⏰ Drop later', style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, Space.s),
+              child: Text('Nobody sees it until it drops. Its 24 hours start then.', style: Theme.of(ctx).textTheme.bodySmall),
+            ),
+            ListTile(key: const Key('drop.midnight'), leading: const Text('🎂', style: TextStyle(fontSize: 22)), title: const Text('Tonight at 00:00'), subtitle: const Text('Perfect for birthdays'), onTap: () => Navigator.pop(ctx, midnight)),
+            ListTile(leading: const Text('⏱️', style: TextStyle(fontSize: 22)), title: const Text('In 1 hour'), onTap: () => Navigator.pop(ctx, now.add(const Duration(hours: 1)))),
+            ListTile(leading: const Text('☀️', style: TextStyle(fontSize: 22)), title: const Text('Tomorrow at 08:00'), onTap: () => Navigator.pop(ctx, morning)),
+            ListTile(leading: const Icon(Icons.edit_calendar_rounded), title: const Text('Pick a day and time…'), onTap: () => Navigator.pop(ctx, 'pick')),
+            const SizedBox(height: Space.s),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    DateTime? at = choice is DateTime ? choice : null;
+    if (choice == 'pick') {
+      final day = await showDatePicker(context: context, firstDate: now, lastDate: now.add(const Duration(days: 7)), initialDate: now);
+      if (day == null || !mounted) return;
+      final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))));
+      if (time == null) return;
+      at = DateTime(day.year, day.month, day.day, time.hour, time.minute);
+    }
+    if (at == null) return;
+    if (at.isBefore(DateTime.now().add(const Duration(minutes: 1)))) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pick a time at least a minute from now')));
+      return;
+    }
+    setState(() => _dropAt = at);
+  }
+
+  String _dropLabel(DateTime t) {
+    final now = DateTime.now();
+    final hm = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final days = DateTime(t.year, t.month, t.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+    return days == 0 ? 'Today $hm' : (days == 1 ? (t.hour == 0 && t.minute == 0 ? 'Tonight 00:00' : 'Tomorrow $hm') : '${t.day}/${t.month} $hm');
+  }
 
   @override
   void dispose() {
@@ -726,11 +801,13 @@ class _StatusComposerState extends State<StatusComposer> {
   Future<void> _post() async {
     final s = AppScope.of(context);
     if (_photo == null && _text.text.trim().isEmpty) return;
-    final err = await s.status.post(text: _text.text, background: _bg, mediaBytes: _photo, mediaKind: _video ? 'video' : 'image', quality: _original ? 'original' : 'hd');
+    final messenger = ScaffoldMessenger.of(context);
+    final err = await s.status.post(text: _text.text, background: _bg, mediaBytes: _photo, mediaKind: _video ? 'video' : 'image', quality: _original ? 'original' : 'hd', publishAt: _dropAt);
     if (!mounted) return;
     if (err != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+      messenger.showSnackBar(SnackBar(content: Text(err)));
     } else {
+      if (_dropAt != null) messenger.showSnackBar(SnackBar(content: Text('⏰ Scheduled. It drops ${_dropLabel(_dropAt!)}.')));
       Navigator.of(context).pop();
     }
   }
@@ -818,6 +895,26 @@ class _StatusComposerState extends State<StatusComposer> {
                   ),
                 ),
               ),
+              // Who sees it + Drop later.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.l, 0, Space.l, 0),
+                child: Row(children: [
+                  _ComposerChip(
+                    key: const Key('status.audience'),
+                    icon: _audience == 'close' ? const DayOnesMark(size: 18) : const Icon(Icons.people_alt_rounded, color: Colors.white, size: 18),
+                    label: audienceLabel(_audience),
+                    onTap: _pickAudience,
+                  ),
+                  const SizedBox(width: Space.s),
+                  _ComposerChip(
+                    key: const Key('status.drop'),
+                    icon: const Text('⏰', style: TextStyle(fontSize: 15)),
+                    label: _dropAt == null ? 'Drop later' : 'Drops ${_dropLabel(_dropAt!)}',
+                    onTap: _pickDrop,
+                    onClear: _dropAt == null ? null : () => setState(() => _dropAt = null),
+                  ),
+                ]),
+              ),
               Padding(
                 padding: const EdgeInsets.all(Space.l),
                 child: Row(children: [
@@ -837,8 +934,8 @@ class _StatusComposerState extends State<StatusComposer> {
                       ),
                     )
                   else
-                    const Expanded(
-                      child: Text('Visible to your contacts for 24 hours', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                    Expanded(
+                      child: Text(_dropAt == null ? 'Live for 24 hours' : 'Live for 24 hours from when it drops', style: const TextStyle(color: Colors.white70, fontSize: 13)),
                     ),
                   const SizedBox(width: Space.m),
                   SizedBox(
@@ -1130,7 +1227,12 @@ class _StoryCardState extends State<_StoryCard> {
                       left: 8,
                       child: Container(
                         padding: const EdgeInsets.all(2.5),
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: widget.unseen ? c.accent : Colors.white54),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          // Day Ones: a teal-and-gold ring.
+                          gradient: (widget.item?.closeFriends ?? false) ? LinearGradient(colors: [c.accent, const Color(0xFFF2C46D)]) : null,
+                          color: (widget.item?.closeFriends ?? false) ? null : (widget.unseen ? c.accent : Colors.white54),
+                        ),
                         child: Container(
                           padding: const EdgeInsets.all(1.5),
                           decoration: BoxDecoration(shape: BoxShape.circle, color: c.surface),
@@ -1138,6 +1240,17 @@ class _StoryCardState extends State<_StoryCard> {
                         ),
                       ),
                     ),
+                    if (widget.item?.closeFriends ?? false) const Positioned(top: 8, right: 8, child: DayOnesMark(size: 22)),
+                    if (widget.item?.scheduled ?? false)
+                      Positioned(
+                        top: 10,
+                        right: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(10)),
+                          child: const Text('⏰', style: TextStyle(fontSize: 12)),
+                        ),
+                      ),
                     Positioned(
                       left: 10,
                       right: 8,
@@ -1154,4 +1267,43 @@ class _StoryCardState extends State<_StoryCard> {
       ),
     );
   }
+}
+
+
+/// A frosted pill on the dark composer ("My contacts ▾", "⏰ Drop later").
+class _ComposerChip extends StatelessWidget {
+  const _ComposerChip({super.key, required this.icon, required this.label, required this.onTap, this.onClear});
+
+  final Widget icon;
+  final String label;
+  final VoidCallback onTap;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(10, 7, 12, 7),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              icon,
+              const SizedBox(width: 6),
+              Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+              const SizedBox(width: 2),
+              onClear == null
+                  ? const Icon(Icons.expand_more_rounded, color: Colors.white70, size: 18)
+                  : GestureDetector(onTap: onClear, child: const Icon(Icons.close_rounded, color: Colors.white70, size: 18)),
+            ]),
+          ),
+        ),
+      );
 }

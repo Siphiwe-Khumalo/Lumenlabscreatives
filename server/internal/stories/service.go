@@ -41,6 +41,7 @@ const (
 	AudienceOnly     = "only"     // only these contacts
 	AudienceExcept   = "except"   // my contacts except these
 	AudiencePublic   = "public"   // anyone who opens my profile; my contacts see it in their list
+	AudienceClose    = "close"    // my Close friends list
 )
 
 // Connections is implemented by conversations.Service.
@@ -94,6 +95,10 @@ type Status struct {
 	// Author-only fields.
 	Audience  string `json:"audience,omitempty"`
 	ViewCount *int   `json:"view_count,omitempty"`
+	// CloseFriends: shared with the author's Close friends list (shown to viewers as 💜).
+	CloseFriends bool `json:"close_friends,omitempty"`
+	// Scheduled (author only): a "Drop later" status that hasn't dropped yet (CreatedAt is when).
+	Scheduled bool `json:"scheduled,omitempty"`
 }
 
 // Group is one author's live statuses, oldest first.
@@ -106,7 +111,7 @@ type Group struct {
 }
 
 // visible is the SQL condition for "viewer $1 may see status s".
-const visible = `s.deleted_at IS NULL AND s.expires_at > now() AND (s.author_id = $1 OR s.audience = 'public'
+const visible = `s.deleted_at IS NULL AND s.expires_at > now() AND (s.author_id = $1 OR s.created_at <= now()) AND (s.author_id = $1 OR s.audience = 'public'
 	OR EXISTS (SELECT 1 FROM status_audience sa WHERE sa.status_id = s.id AND sa.account_id = $1))`
 
 const statusCols = `s.id, s.author_id, s.kind, s.body, s.background, s.attachment_id, s.created_at, s.expires_at,
@@ -135,6 +140,8 @@ func (s *Service) scan(ctx context.Context, viewer uuid.UUID, rows pgx.Rows) ([]
 		if st.AuthorID == viewer {
 			st.Audience, st.ViewCount = audience, &views
 		}
+		st.CloseFriends = audience == AudienceClose
+		st.Scheduled = st.AuthorID == viewer && st.CreatedAt.After(s.now())
 		if att != nil {
 			attIDs = append(attIDs, *att)
 			attOf[len(out)] = *att
@@ -164,6 +171,9 @@ type PostInput struct {
 	Background   *int       `json:"background"`
 	AttachmentID *uuid.UUID `json:"attachment_id"`
 	Audience     string     `json:"audience"` // empty = my default (status settings)
+	// PublishAt schedules the status ("Drop later"): hidden from everyone but me until then;
+	// its 24 hours start at that moment. Between 1 minute and 7 days ahead.
+	PublishAt *time.Time `json:"publish_at"`
 }
 
 // Post publishes a status. Re-posting with the same client_id returns the original.
@@ -238,6 +248,16 @@ func (s *Service) Post(ctx context.Context, p auth.Principal, in PostInput) (Sta
 		body = &in.Body
 	}
 	now := s.now()
+	scheduled := false
+	if in.PublishAt != nil {
+		if in.PublishAt.Before(now.Add(time.Minute)) || in.PublishAt.After(now.Add(7*24*time.Hour)) {
+			if in.AttachmentID != nil {
+				s.media.DeleteStatusAttachment(ctx, *in.AttachmentID)
+			}
+			return Status{}, apperr.Invalid("invalid_publish_at", "Pick a time between 1 minute and 7 days from now")
+		}
+		now, scheduled = in.PublishAt.UTC(), true
+	}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO statuses (id, author_id, client_id, kind, audience, body, background, attachment_id, created_at, expires_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
@@ -267,6 +287,9 @@ func (s *Service) Post(ctx context.Context, p auth.Principal, in PostInput) (Sta
 	notifyIDs := audience
 	if in.Audience == AudiencePublic {
 		notifyIDs, _ = s.conns.Connections(ctx, p.AccountID)
+	}
+	if scheduled { // nobody else can see it yet: only refresh my own devices
+		notifyIDs = nil
 	}
 	s.notify.Notify(append(notifyIDs, p.AccountID), map[string]any{"type": "status.new", "author_id": p.AccountID, "status_id": id})
 	return st, nil
@@ -299,7 +322,7 @@ func (s *Service) resolveAudience(ctx context.Context, author uuid.UUID, audienc
 	switch audience {
 	case AudienceContacts:
 		return contacts, nil
-	case AudienceOnly, AudienceExcept:
+	case AudienceOnly, AudienceExcept, AudienceClose:
 		list, err := s.listMembers(ctx, author, audience)
 		if err != nil {
 			return nil, err
@@ -310,13 +333,13 @@ func (s *Service) resolveAudience(ctx context.Context, author uuid.UUID, audienc
 		}
 		out := []uuid.UUID{}
 		for _, c := range contacts {
-			if in[c] == (audience == AudienceOnly) {
+			if in[c] == (audience != AudienceExcept) {
 				out = append(out, c)
 			}
 		}
 		return out, nil
 	}
-	return nil, apperr.Invalid("invalid_audience", "audience must be contacts, only, except or public")
+	return nil, apperr.Invalid("invalid_audience", "audience must be contacts, only, except, close or public")
 }
 
 func (s *Service) listMembers(ctx context.Context, owner uuid.UUID, list string) ([]uuid.UUID, error) {
@@ -585,16 +608,17 @@ type Settings struct {
 	DefaultAudience string                `json:"default_audience"`
 	Only            []identity.PublicUser `json:"only"`
 	Except          []identity.PublicUser `json:"except"`
+	Close           []identity.PublicUser `json:"close"`
 }
 
 // Settings returns my status privacy settings.
 func (s *Service) Settings(ctx context.Context, p auth.Principal) (Settings, error) {
-	set := Settings{DefaultAudience: AudienceContacts, Only: []identity.PublicUser{}, Except: []identity.PublicUser{}}
+	set := Settings{DefaultAudience: AudienceContacts, Only: []identity.PublicUser{}, Except: []identity.PublicUser{}, Close: []identity.PublicUser{}}
 	err := s.pool.QueryRow(ctx, `SELECT default_audience FROM status_settings WHERE account_id = $1`, p.AccountID).Scan(&set.DefaultAudience)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return set, err
 	}
-	for _, l := range []string{AudienceOnly, AudienceExcept} {
+	for _, l := range []string{AudienceOnly, AudienceExcept, AudienceClose} {
 		ids, err := s.listMembers(ctx, p.AccountID, l)
 		if err != nil {
 			return set, err
@@ -610,10 +634,13 @@ func (s *Service) Settings(ctx context.Context, p auth.Principal) (Settings, err
 			}
 		}
 		slices.SortFunc(list, func(a, b identity.PublicUser) int { return strings.Compare(a.DisplayName, b.DisplayName) })
-		if l == AudienceOnly {
+		switch l {
+		case AudienceOnly:
 			set.Only = list
-		} else {
+		case AudienceExcept:
 			set.Except = list
+		default:
+			set.Close = list
 		}
 	}
 	return set, nil
@@ -624,15 +651,16 @@ type SettingsUpdate struct {
 	DefaultAudience *string      `json:"default_audience"`
 	Only            *[]uuid.UUID `json:"only"`
 	Except          *[]uuid.UUID `json:"except"`
+	Close           *[]uuid.UUID `json:"close"`
 }
 
 // UpdateSettings validates that list members are my contacts and saves.
 func (s *Service) UpdateSettings(ctx context.Context, p auth.Principal, u SettingsUpdate) (Settings, error) {
 	if u.DefaultAudience != nil {
 		switch *u.DefaultAudience {
-		case AudienceContacts, AudienceOnly, AudienceExcept, AudiencePublic:
+		case AudienceContacts, AudienceOnly, AudienceExcept, AudienceClose, AudiencePublic:
 		default:
-			return Settings{}, apperr.Invalid("invalid_audience", "audience must be contacts, only, except or public")
+			return Settings{}, apperr.Invalid("invalid_audience", "audience must be contacts, only, except, close or public")
 		}
 	}
 	contacts, err := s.conns.Connections(ctx, p.AccountID)
@@ -643,7 +671,7 @@ func (s *Service) UpdateSettings(ctx context.Context, p auth.Principal, u Settin
 	for _, c := range contacts {
 		isContact[c] = true
 	}
-	for _, l := range []*[]uuid.UUID{u.Only, u.Except} {
+	for _, l := range []*[]uuid.UUID{u.Only, u.Except, u.Close} {
 		if l == nil {
 			continue
 		}
@@ -664,7 +692,7 @@ func (s *Service) UpdateSettings(ctx context.Context, p auth.Principal, u Settin
 				return err
 			}
 		}
-		for list, ids := range map[string]*[]uuid.UUID{AudienceOnly: u.Only, AudienceExcept: u.Except} {
+		for list, ids := range map[string]*[]uuid.UUID{AudienceOnly: u.Only, AudienceExcept: u.Except, AudienceClose: u.Close} {
 			if ids == nil {
 				continue
 			}

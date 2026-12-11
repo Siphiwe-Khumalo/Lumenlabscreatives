@@ -1,4 +1,0 @@
-New in 1.15.0:
-• A fresh glass look: frosted, see-through panels with soft light on the edges.
-• Long-press a chat to pin it, mute notifications, mark it read or unread, lock it, block, or delete it.
-• New quick buttons: start a chat or ask Pip from anywhere in your chat list.

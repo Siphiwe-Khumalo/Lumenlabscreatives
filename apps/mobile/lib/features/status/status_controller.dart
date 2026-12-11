@@ -58,7 +58,7 @@ class StatusController extends ChangeNotifier {
   }
 
   /// Posts a text status, or a photo/video status when [mediaBytes] is given.
-  Future<String?> post({String? text, int? background, Uint8List? mediaBytes, String mediaKind = 'image', String quality = 'hd'}) async {
+  Future<String?> post({String? text, int? background, Uint8List? mediaBytes, String mediaKind = 'image', String quality = 'hd', DateTime? publishAt}) async {
     posting = true;
     progress = 0;
     notifyListeners();
@@ -79,6 +79,7 @@ class StatusController extends ChangeNotifier {
         body: (text?.trim().isEmpty ?? true) ? null : text!.trim(),
         background: mediaBytes == null ? background : null,
         attachmentId: attachmentId,
+        publishAt: publishAt,
       );
       await load();
       return null;

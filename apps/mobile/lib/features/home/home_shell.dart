@@ -17,6 +17,7 @@ import '../communities/communities_screens.dart';
 import '../profile/my_profile.dart';
 import '../updates/feature_gate.dart';
 import '../status/status_widgets.dart';
+import '../status/status_privacy.dart';
 
 /// Home: Chats · Status · Profile behind a floating pill navigation. On wide screens the
 /// active tab sits in a left pane and the open conversation fills the right.
@@ -188,7 +189,21 @@ class _StatusPage extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.l, Space.l, Space.l, Space.xs),
-            child: Text('Status', style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+            child: Row(children: [
+              Expanded(child: Text('Status', style: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5))),
+              Semantics(
+                button: true,
+                label: 'Who sees my status',
+                excludeSemantics: true,
+                onTap: () => openPage<void>(context, (_) => const StatusPrivacyScreen()),
+                child: FloatingGlass(
+                  key: const Key('status.privacy'),
+                  borderRadius: BorderRadius.circular(22),
+                  onTap: () => openPage<void>(context, (_) => const StatusPrivacyScreen()),
+                  child: SizedBox(width: 44, height: 44, child: Icon(Icons.shield_outlined, color: context.colors.textPrimary)),
+                ),
+              ),
+            ]),
           ),
           const Expanded(child: StatusTab()),
         ]),

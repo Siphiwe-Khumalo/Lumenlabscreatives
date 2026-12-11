@@ -515,7 +515,7 @@ String formatDuration(Duration d) {
 
 class StatusItem {
   StatusItem({required this.id, required this.authorId, required this.kind, required this.createdAt, required this.expiresAt,
-      this.body, this.background, this.attachment, this.viewed = false, this.audience, this.viewCount});
+      this.body, this.background, this.attachment, this.viewed = false, this.audience, this.viewCount, this.closeFriends = false, this.scheduled = false});
 
   final String id, authorId, kind; // text | image | video
   final String? body, audience;
@@ -523,6 +523,12 @@ class StatusItem {
   final AttachmentInfo? attachment;
   final DateTime createdAt, expiresAt;
   bool viewed;
+
+  /// Shared with the author's Day Ones list (shown as ✦).
+  final bool closeFriends;
+
+  /// Mine, scheduled with "Drop later" and not live yet ([createdAt] is when it drops).
+  final bool scheduled;
 
   factory StatusItem.fromJson(Map<String, dynamic> j) => StatusItem(
         id: j['id'] as String,
@@ -536,6 +542,8 @@ class StatusItem {
         viewed: (j['viewed'] as bool?) ?? false,
         audience: j['audience'] as String?,
         viewCount: (j['view_count'] as num?)?.toInt(),
+        closeFriends: (j['close_friends'] as bool?) ?? false,
+        scheduled: (j['scheduled'] as bool?) ?? false,
       );
 }
 
@@ -661,4 +669,18 @@ class CommunityReport {
         conversationId: j['conversation_id'] as String?,
         seq: (j['seq'] as num?)?.toInt(),
       );
+}
+
+
+/// My status privacy: who sees my statuses by default, and my three lists.
+class StatusPrivacy {
+  StatusPrivacy({required this.defaultAudience, required this.only, required this.except, required this.close});
+
+  String defaultAudience; // contacts | except | only | close | public
+  final List<Profile> only, except, close;
+
+  factory StatusPrivacy.fromJson(Map<String, dynamic> j) {
+    List<Profile> people(String k) => [for (final u in (j[k] as List?) ?? const []) Profile.fromJson(u as Map<String, dynamic>)];
+    return StatusPrivacy(defaultAudience: (j['default_audience'] as String?) ?? 'contacts', only: people('only'), except: people('except'), close: people('close'));
+  }
 }

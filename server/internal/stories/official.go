@@ -4,8 +4,10 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"pingo/server/internal/apperr"
 	"pingo/server/internal/auth"
@@ -92,4 +94,47 @@ func (s *Service) AdminRoutes(mux *http.ServeMux, isAdmin func(*http.Request) er
 		}
 		return http.StatusNoContent, nil, s.Delete(r.Context(), officialPrincipal, id)
 	}))
+}
+
+// RunDrops refreshes viewers' status lists when a "Drop later" status goes live, so it appears
+// at its time without anyone reopening the app. Statuses that dropped while the server was
+// down simply show up on the next load.
+func (s *Service) RunDrops(ctx context.Context) {
+	last := s.now()
+	t := time.NewTicker(20 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		now := s.now()
+		rows, err := s.pool.Query(ctx, `SELECT id, author_id, audience FROM statuses WHERE deleted_at IS NULL AND created_at > $1 AND created_at <= $2`, last, now)
+		if err != nil {
+			continue
+		}
+		type drop struct {
+			id, author uuid.UUID
+			audience   string
+		}
+		var drops []drop
+		for rows.Next() {
+			var d drop
+			if rows.Scan(&d.id, &d.author, &d.audience) == nil {
+				drops = append(drops, d)
+			}
+		}
+		rows.Close()
+		last = now
+		for _, d := range drops {
+			var ids []uuid.UUID
+			if d.audience == AudiencePublic {
+				ids, _ = s.conns.Connections(ctx, d.author)
+			} else if r, err := s.pool.Query(ctx, `SELECT account_id FROM status_audience WHERE status_id = $1`, d.id); err == nil {
+				ids, _ = pgx.CollectRows(r, pgx.RowTo[uuid.UUID])
+			}
+			s.notify.Notify(append(ids, d.author), map[string]any{"type": "status.new", "author_id": d.author, "status_id": d.id})
+		}
+	}
 }

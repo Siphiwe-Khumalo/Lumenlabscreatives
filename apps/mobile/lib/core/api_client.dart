@@ -427,9 +427,17 @@ class ApiClient {
   Future<List<StatusGroup>> statusFeed() async =>
       [for (final g in ((await _send('GET', '/v1/status')) as Map)['groups'] as List) StatusGroup.fromJson(g as Map<String, dynamic>)];
 
-  Future<StatusItem> postStatus({required String clientId, required String kind, String? body, int? background, String? attachmentId}) async =>
+  Future<StatusPrivacy> statusPrivacy() async => StatusPrivacy.fromJson(await _send('GET', '/v1/status-settings') as Map<String, dynamic>);
+
+  /// Saves my status privacy; null fields stay as they are. Lists hold account ids (contacts only).
+  Future<StatusPrivacy> updateStatusPrivacy({String? defaultAudience, List<String>? only, List<String>? except, List<String>? close}) async =>
+      StatusPrivacy.fromJson(await _send('PUT', '/v1/status-settings',
+          body: {'default_audience': ?defaultAudience, 'only': ?only, 'except': ?except, 'close': ?close}) as Map<String, dynamic>);
+
+  Future<StatusItem> postStatus({required String clientId, required String kind, String? body, int? background, String? attachmentId, DateTime? publishAt}) async =>
       StatusItem.fromJson(await _send('POST', '/v1/status', body: {
         'client_id': clientId,
+        'publish_at': ?publishAt?.toUtc().toIso8601String(),
         'kind': kind,
         'body': ?body,
         'background': ?background,

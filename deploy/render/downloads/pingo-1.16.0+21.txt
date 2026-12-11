@@ -1,0 +1,4 @@
+New in 1.16.0:
+• Day Ones ✦: share a status with just the people who have been there from day one.
+• Who sees my status: pick My contacts, All except…, Just these…, or Day Ones (Status tab → shield).
+• Drop later ⏰: schedule a status, like birthday wishes that land at exactly 00:00.
