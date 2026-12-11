@@ -1,0 +1,47 @@
+/* Pingo campaign 2026–2027: shared design system.
+   Colours come from the app's tokens (apps/mobile/lib/design_system/tokens.dart).
+   Each poster is laid out for 1080×1350 (4:5); html.story adapts it to 1080×1920 (9:16). */
+:root {
+  --ink: #1B1C1E;
+  --ink-2: #5E6166;
+  --blue: #2F6690;      /* Pingo blue (accent) */
+  --sky: #9CC4E4;       /* accent on dark */
+  --canvas: #F3F5FA;
+  --midnight: #1C2240;  /* dark canvas */
+  --navy: #283055;      /* dark surface */
+  --sun: #F2C46D;       /* warm highlight, used sparingly */
+  --ember: #D9822B;     /* the app's unread dot */
+  --mint: #7FD69A;      /* the app's online dot */
+  --w: 1080px;
+  --h: 1350px;
+}
+html.story { --h: 1920px; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: var(--w); height: var(--h); overflow: hidden; }
+body { font-family: 'Inter', system-ui, sans-serif; color: var(--ink); background: var(--canvas); position: relative; -webkit-font-smoothing: antialiased; }
+
+.display { font-family: 'Inter Display', 'Inter', sans-serif; font-weight: 900; letter-spacing: -0.045em; line-height: 0.92; }
+.mono { font-family: 'JetBrains Mono', monospace; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; font-size: 20px; }
+.serif { font-family: 'Bitstream Charter', 'Charter', 'Caladea', Georgia, serif; }
+
+/* Logo lockup: the app icon + wordmark. */
+.lockup { display: inline-flex; align-items: center; gap: 16px; }
+.lockup img { width: 64px; height: 64px; border-radius: 19px; display: block; }
+.lockup b { font-family: 'Inter Display', 'Inter', sans-serif; font-weight: 900; font-size: 40px; letter-spacing: -0.03em; }
+.lockup.sm img { width: 48px; height: 48px; border-radius: 14px; }
+.lockup.sm b { font-size: 31px; }
+.lockup.light b { color: #fff; }
+
+/* Phone: a real app screenshot in a clean device frame. */
+.phone { position: absolute; width: 360px; border-radius: 52px; background: #fff; padding: 11px; box-shadow: 0 40px 80px rgba(18, 34, 60, .28), 0 8px 20px rgba(18, 34, 60, .12); }
+.phone img { display: block; width: 100%; border-radius: 42px; }
+.phone.dark { background: #11162b; }
+
+.photo { position: absolute; background-size: cover; background-position: center; }
+.pill { display: inline-flex; align-items: center; gap: 10px; border-radius: 999px; padding: 14px 28px; font-weight: 700; font-size: 26px; }
+.url { font-family: 'Inter', sans-serif; font-weight: 700; letter-spacing: -0.01em; }
+
+/* Chat bubbles drawn in the app's style (for typographic concepts). */
+.bubble { display: inline-block; border-radius: 30px; padding: 20px 30px; font-size: 30px; font-weight: 500; line-height: 1.25; box-shadow: 0 10px 30px rgba(18, 34, 60, .10); }
+.bubble.in { background: #fff; color: var(--ink); border-bottom-left-radius: 10px; }
+.bubble.out { background: var(--blue); color: #fff; border-bottom-right-radius: 10px; }

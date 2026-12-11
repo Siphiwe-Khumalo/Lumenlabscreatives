@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Poster 02 · Your people</title>
+<link rel="stylesheet" href="../_shared/campaign.css">
+<style>
+/* Concept: editorial portrait; the slogan arrives as a three-message conversation. */
+body { background: #9d99b4; }
+.photo { left: 0; right: 0; top: 0; height: 900px; background-image: url(../_shared/photos/sg_smile.jpg); background-position: 50% 30%; }
+.fade { position: absolute; left: 0; right: 0; top: 640px; height: 280px; background: linear-gradient(rgba(157,153,180,0), #9d99b4 92%); }
+.lockup { position: absolute; left: 60px; top: 56px; }
+.lockup b { color: #fff; text-shadow: 0 2px 14px rgba(0,0,0,.25); }
+.chat { position: absolute; left: 60px; right: 60px; top: 760px; display: flex; flex-direction: column; gap: 18px; }
+.chat .bubble { font-family: 'Inter Display'; font-weight: 800; letter-spacing: -0.03em; line-height: 1.0; padding: 26px 38px 30px; }
+.b1 { align-self: flex-start; font-size: 74px; }
+.b2 { align-self: flex-end; font-size: 74px; }
+.b3 { align-self: flex-start; font-size: 96px; background: var(--ink) !important; color: #fff !important; border-bottom-left-radius: 10px; }
+.b3 span { color: var(--sun); }
+.meta { position: absolute; left: 64px; right: 64px; bottom: 48px; display: flex; justify-content: space-between; color: #fff; }
+.meta .mono { font-size: 18px; opacity: .9; }
+html.story .photo { height: 1220px; }
+html.story .fade { top: 940px; }
+html.story .chat { top: 1130px; gap: 22px; }
+html.story .meta { bottom: 90px; }
+html.story .lockup { top: 110px; }
+</style></head><body>
+<div class="photo"></div><div class="fade"></div>
+<div class="lockup sm"><img src="../_shared/icon.png" alt=""><b>Pingo</b></div>
+<div class="chat">
+  <div class="bubble in b1">Your people.</div>
+  <div class="bubble out b2">Your conversations.</div>
+  <div class="bubble b3">Your <span>Pingo.</span></div>
+</div>
+<div class="meta"><span class="mono">Chat by username</span><span class="mono">pingo-uk23.onrender.com</span></div>
+</body></html>

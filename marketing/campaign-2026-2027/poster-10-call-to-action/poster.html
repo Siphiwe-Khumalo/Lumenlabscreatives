@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Poster 10 · Your next conversation starts here</title>
+<link rel="stylesheet" href="../_shared/campaign.css">
+<style>
+/* Concept: someone waving hello — your next conversation — then three steps and a clear install CTA. */
+body { background: #E9EAEC; }
+.photo { left: 0; right: 0; top: 0; height: 700px; background-image: url(../_shared/photos/soweto_peace.jpg); background-position: 50% 22%; background-size: 150%; }
+.lockup { position: absolute; left: 60px; top: 56px; }
+.hello { position: absolute; right: 70px; top: 120px; }
+.hello .bubble { font-size: 34px; font-weight: 700; }
+.panel { position: absolute; left: 0; right: 0; bottom: 0; top: 640px; background: var(--blue); color: #fff; border-radius: 56px 56px 0 0; padding: 64px 64px 0; }
+h1 { font-size: 96px; }
+h1 span { color: var(--sun); }
+.steps { display: flex; gap: 18px; margin-top: 40px; }
+.step { flex: 1; background: rgba(255,255,255,.10); border: 1.5px solid rgba(255,255,255,.22); border-radius: 26px; padding: 22px 22px 24px; }
+.step .n { font-family: 'JetBrains Mono'; font-weight: 700; font-size: 20px; color: var(--sun); }
+.step .t { font-size: 26px; font-weight: 700; margin-top: 8px; line-height: 1.2; }
+.cta { position: absolute; left: 64px; right: 64px; bottom: 58px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.btn { background: #fff; color: var(--blue); border-radius: 999px; padding: 22px 34px; font-size: 30px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
+.cta .how { font-size: 21px; line-height: 1.4; color: #d7e6f2; text-align: right; }
+html.story .photo { height: 1000px; }
+html.story .panel { top: 930px; padding-top: 80px; }
+html.story h1 { font-size: 112px; }
+html.story .steps { flex-direction: column; gap: 16px; margin-top: 48px; }
+html.story .step { display: flex; align-items: center; gap: 20px; padding: 24px 28px; }
+html.story .step .t { margin-top: 0; }
+html.story .cta { bottom: 110px; flex-direction: column; align-items: stretch; text-align: center; }
+html.story .cta .btn { text-align: center; }
+html.story .cta .how { text-align: center; }
+html.story .lockup { top: 110px; } html.story .hello { top: 180px; }
+</style></head><body>
+<div class="photo"></div>
+<div class="lockup sm"><img src="../_shared/icon.png" alt=""><b>Pingo</b></div>
+<div class="hello"><span class="bubble out">Heita! 👋</span></div>
+<div class="panel">
+  <h1 class="display">Your next conversation <span>starts here.</span></h1>
+  <div class="steps">
+    <div class="step"><div class="n">01</div><div class="t">Download Pingo — it’s free</div></div>
+    <div class="step"><div class="n">02</div><div class="t">Create your account &amp; username</div></div>
+    <div class="step"><div class="n">03</div><div class="t">Invite your people</div></div>
+  </div>
+</div>
+<div class="cta"><span class="btn">pingo-uk23.onrender.com/download</span><span class="how">Android: tap Download<br>iPhone: open in Safari → Add to Home Screen</span></div>
+</body></html>

@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Poster 06 · There's room for another conversation</title>
+<link rel="stylesheet" href="../_shared/campaign.css">
+<style>
+/* Concept: a home screen with one empty slot, and Pingo about to land in it. No other brands shown. */
+body { background: var(--sun); }
+.lockup { position: absolute; left: 64px; top: 58px; }
+.mono.tag { position: absolute; right: 64px; top: 78px; color: #5a4310; }
+h1 { position: absolute; left: 60px; right: 60px; top: 150px; font-size: 118px; color: var(--ink); }
+.screen { position: absolute; left: 50%; margin-left: -330px; top: 700px; width: 660px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 34px 38px; }
+.app { width: 128px; height: 128px; border-radius: 36px; background: rgba(27,28,30,.10); }
+.app.a2 { background: rgba(27,28,30,.16); }
+.app.a3 { background: rgba(27,28,30,.07); }
+.slot { width: 128px; height: 128px; border-radius: 36px; border: 5px dashed rgba(27,28,30,.55); }
+.drop { position: absolute; left: 50%; top: 548px; margin-left: 182px; width: 150px; height: 150px; border-radius: 42px; box-shadow: 0 34px 60px rgba(90,60,0,.35); transform: rotate(-10deg); }
+.arrow { position: absolute; left: 50%; margin-left: 254px; top: 712px; width: 6px; height: 132px; background: repeating-linear-gradient(var(--ink) 0 10px, transparent 10px 20px); }
+.foot { position: absolute; left: 64px; right: 64px; bottom: 60px; display: flex; justify-content: space-between; align-items: flex-end; }
+.foot p { font-size: 30px; font-weight: 600; line-height: 1.3; max-width: 560px; }
+.foot .url { font-size: 24px; background: var(--ink); color: #fff; padding: 16px 26px; border-radius: 999px; }
+html.story h1 { top: 240px; font-size: 128px; }
+html.story .lockup { top: 110px; } html.story .mono.tag { top: 128px; }
+html.story .screen { top: 960px; }
+html.story .drop { top: 805px; }
+html.story .arrow { top: 970px; height: 138px; }
+html.story .foot { bottom: 120px; }
+</style></head><body>
+<div class="lockup sm"><img src="../_shared/icon.png" alt=""><b>Pingo</b></div>
+<div class="mono tag">Make the move</div>
+<h1 class="display">There’s room for another conversation.</h1>
+<div class="arrow"></div>
+<img class="drop" src="../_shared/icon.png" alt="Pingo">
+<div class="screen">
+  <div class="app"></div><div class="app a2"></div><div class="app a3"></div><div class="app"></div>
+  <div class="app a3"></div><div class="app"></div><div class="app a2"></div><div class="slot"></div>
+  <div class="app a2"></div><div class="app a3"></div><div class="app"></div><div class="app a2"></div>
+</div>
+<div class="foot"><p>Keep your old chats. Add a new one for the people you actually talk to.</p><span class="url">Try Pingo free</span></div>
+</body></html>

@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Poster 07 · Don't come alone. Bring your people.</title>
+<link rel="stylesheet" href="../_shared/campaign.css">
+<style>
+/* Concept: an invitation you hand to your friends. Night photo, a ticket that admits "you + your people". */
+body { background: #0b0b0d; color: #fff; }
+.photo { left: 0; right: 0; top: 0; height: 860px; background-image: url(../_shared/photos/sg_night.jpg); background-position: 45% 40%; }
+.photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(11,11,13,.55), rgba(11,11,13,0) 26%, rgba(11,11,13,0) 62%, #0b0b0d 100%); }
+.lockup { position: absolute; left: 60px; top: 56px; }
+.mono.tag { position: absolute; right: 60px; top: 76px; color: var(--sun); }
+h1 { position: absolute; left: 58px; right: 58px; top: 640px; font-size: 118px; }
+h1 span { color: var(--sun); }
+.ticket { position: absolute; left: 60px; right: 60px; bottom: 60px; height: 300px; display: flex; background: var(--sun); color: var(--ink); border-radius: 28px; }
+.ticket .main { flex: 1; padding: 36px 40px; display: flex; flex-direction: column; justify-content: space-between; }
+.ticket .main .mono { font-size: 18px; color: #6b4e0e; }
+.ticket .main .who { font-family: 'Inter Display'; font-weight: 900; font-size: 56px; letter-spacing: -0.03em; line-height: 1; }
+.ticket .main .how { font-size: 24px; font-weight: 600; line-height: 1.35; }
+.ticket .stub { width: 250px; border-left: 4px dashed rgba(27,28,30,.35); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; position: relative; }
+.ticket .stub::before, .ticket .stub::after { content: ''; position: absolute; left: -22px; width: 40px; height: 40px; border-radius: 50%; background: #0b0b0d; }
+.ticket .stub::before { top: -20px; } .ticket .stub::after { bottom: -20px; }
+.ticket .stub img { width: 96px; height: 96px; border-radius: 28px; }
+.ticket .stub .mono { font-size: 17px; color: #6b4e0e; text-align: center; line-height: 1.4; }
+html.story .photo { height: 1260px; }
+html.story h1 { top: 1010px; font-size: 124px; }
+html.story .ticket { bottom: 130px; height: 330px; }
+html.story .lockup { top: 110px; } html.story .mono.tag { top: 130px; }
+</style></head><body>
+<div class="photo"></div>
+<div class="lockup light sm"><img src="../_shared/icon.png" alt=""><b>Pingo</b></div>
+<div class="mono tag">You’re invited</div>
+<h1 class="display">Don’t come alone. <span>Bring your people.</span></h1>
+<div class="ticket">
+  <div class="main">
+    <div class="mono">Admit</div>
+    <div class="who">You + your people</div>
+    <div class="how">Send your friends the link, then find each other by username.</div>
+  </div>
+  <div class="stub"><img src="../_shared/icon.png" alt=""><div class="mono">Free on Android<br>&amp; iPhone (web)</div></div>
+</div>
+</body></html>
