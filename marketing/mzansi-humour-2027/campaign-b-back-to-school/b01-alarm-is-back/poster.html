@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><title>B01 · The alarm clock is back</title>
+<link rel="stylesheet" href="../../_shared/humour.css">
+<style>
+/* Sunrise colours, a stack of alarms that escalate. */
+body { background: linear-gradient(180deg, #FF8A5B 0%, #FFB35C 45%, #FFE08A 100%); }
+.sun { position: absolute; right: -120px; top: -120px; width: 520px; height: 520px; border-radius: 50%; background: #FFE9A8; opacity: .55; }
+.kick { position: absolute; left: 60px; top: 64px; font-family: 'JetBrains Mono'; font-weight: 700; font-size: 22px; letter-spacing: .08em; color: #7a2a10; }
+h1 { position: absolute; left: 56px; right: 60px; top: 110px; font-size: 112px; color: #2a0f05; }
+h1 span { color: #fff; text-shadow: 0 4px 0 #c4441c; }
+.alarms { position: absolute; left: 80px; right: 80px; top: 470px; display: flex; flex-direction: column; gap: 14px; }
+.al { background: rgba(255,255,255,.92); border-radius: 30px; padding: 20px 28px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 14px 30px rgba(150,60,10,.18); }
+.al .tm { font-family: 'Inter Display'; font-weight: 800; font-size: 60px; letter-spacing: -0.03em; line-height: 1; }
+.al .lb { font-size: 24px; font-weight: 600; color: #5a3a2a; margin-top: 4px; }
+.sw { width: 86px; height: 50px; border-radius: 25px; background: #34c06a; position: relative; flex: none; }
+.sw::after { content: ''; position: absolute; right: 5px; top: 5px; width: 40px; height: 40px; border-radius: 50%; background: #fff; }
+.al:nth-child(4) { transform: rotate(-1.5deg); } .al:nth-child(5) { transform: rotate(1.5deg); background: #fff; outline: 4px solid var(--red); }
+.signoff .line { color: #2a0f05; }
+html.story .kick { top: 130px; } html.story h1 { top: 180px; font-size: 120px; }
+html.story .alarms { top: 640px; gap: 18px; transform: scale(1.08); transform-origin: top center; } html.story .al { padding: 26px 30px; }
+</style></head><body>
+<div class="sun"></div>
+<div class="kick">BACK TO SCHOOL · JANUARY</div>
+<h1 class="display">The holidays are over. <span>The alarm is back.</span></h1>
+<div class="alarms">
+  <div class="al"><div><div class="tm">05:30</div><div class="lb">School 🙂</div></div><div class="sw"></div></div>
+  <div class="al"><div><div class="tm">05:35</div><div class="lb">School. 😐</div></div><div class="sw"></div></div>
+  <div class="al"><div><div class="tm">05:40</div><div class="lb">Vuka, mntwana! The bus won’t wait</div></div><div class="sw"></div></div>
+  <div class="al"><div><div class="tm">05:43</div><div class="lb">SERIOUSLY NOW 😤</div></div><div class="sw"></div></div>
+  <div class="al"><div><div class="tm">05:44</div><div class="lb">Mom is coming up the stairs 🚨</div></div><div class="sw"></div></div>
+</div>
+<div class="signoff"><div class="lockup sm"><img src="../../_shared/icon.png" alt=""><b>Pingo</b></div><div class="line">New term, same people.<small>Keep your crew close on Pingo.</small></div></div>
+</body></html>

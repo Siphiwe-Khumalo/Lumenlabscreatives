@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"><title>A02 · January has 47 days</title>
+<link rel="stylesheet" href="../../_shared/humour.css">
+<style>
+/* Minimal: one tear-off calendar page that tells the truth. */
+body { background: var(--cream); }
+.cal { position: absolute; left: 50%; top: 90px; margin-left: -330px; width: 660px; background: #fff; border-radius: 30px; box-shadow: 0 40px 90px rgba(80,50,10,.20); overflow: hidden; transform: rotate(-3deg); }
+.cal .rings { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-around; padding: 0 120px; z-index: 2; }
+.cal .rings i { width: 22px; height: 54px; margin-top: -24px; background: #3a3a3a; border-radius: 11px; }
+.cal .hd { background: var(--red); color: #fff; text-align: center; padding: 52px 0 26px; font-family: 'Inter Display'; font-weight: 900; font-size: 64px; letter-spacing: .02em; }
+.cal .num { text-align: center; font-family: 'Inter Display'; font-weight: 900; font-size: 400px; line-height: 1; letter-spacing: -0.06em; padding: 20px 0 6px; color: var(--ink); }
+.cal .day { text-align: center; font-family: 'JetBrains Mono'; font-size: 24px; letter-spacing: .12em; color: var(--ink-2); padding-bottom: 40px; }
+.cal .tear { height: 18px; background: radial-gradient(circle at 12px -2px, var(--cream) 10px, transparent 11px) 0 0 / 24px 18px repeat-x; }
+.cap { position: absolute; left: 60px; right: 60px; top: 880px; text-align: center; }
+.cap h1 { font-size: 88px; }
+.cap h1 span { color: var(--red); }
+.cap p { margin-top: 16px; font-size: 30px; font-weight: 600; color: var(--ink-2); }
+html.story .cal { top: 230px; transform: rotate(-3deg) scale(1.15); transform-origin: top center; }
+html.story .cap { top: 1230px; } html.story .cap h1 { font-size: 96px; }
+</style></head><body>
+<div class="cal"><div class="rings"><i></i><i></i><i></i></div><div class="hd">JANUARY</div><div class="num">47</div><div class="day">STILL NOT PAYDAY</div><div class="tear"></div></div>
+<div class="cap"><h1 class="display">January has <span>47 days.</span><br>We all know this.</h1><p>The good news? Pingo is free. All 47 of them.</p></div>
+<div class="signoff"><div class="lockup sm"><img src="../../_shared/icon.png" alt=""><b>Pingo</b></div><div class="line">Free to download. Free to chat.<small>pingo-uk23.onrender.com</small></div></div>
+</body></html>

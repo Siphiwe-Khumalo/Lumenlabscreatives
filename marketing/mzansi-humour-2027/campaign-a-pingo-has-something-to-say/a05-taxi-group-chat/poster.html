@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><title>A05 · The original group chat</title>
+<link rel="stylesheet" href="../../_shared/humour.css">
+<style>
+/* Taxi-rank signage: black and yellow, a top-down minibus, and the original message relay. */
+body { background: #FFD21F; }
+.stripes { position: absolute; left: 0; right: 0; top: 0; height: 34px; background: repeating-linear-gradient(135deg, var(--ink) 0 30px, #FFD21F 30px 60px); }
+h1 { position: absolute; left: 56px; right: 56px; top: 90px; font-size: 112px; color: var(--ink); }
+.sub { position: absolute; left: 60px; right: 60px; top: 345px; font-size: 34px; font-weight: 700; line-height: 1.25; }
+.sub b { background: var(--ink); color: #FFD21F; padding: 0 10px; }
+svg.bus { position: absolute; left: 70px; top: 470px; width: 560px; }
+.labels { position: absolute; left: 640px; right: 50px; top: 500px; display: flex; flex-direction: column; gap: 30px; }
+.lab { font-size: 24px; font-weight: 700; line-height: 1.22; border-left: 6px solid var(--ink); padding-left: 14px; }
+.lab .mono { display: block; font-size: 16px; margin-bottom: 4px; }
+.lab.bad { color: var(--red); border-color: var(--red); }
+.signoff .line { color: var(--ink); }
+html.story h1 { top: 170px; font-size: 120px; }
+html.story .sub { top: 440px; }
+html.story svg.bus { top: 640px; width: 600px; }
+html.story .labels { top: 690px; gap: 46px; left: 670px; }
+</style></head><body>
+<div class="stripes"></div>
+<h1 class="display">The original group chat.</h1>
+<p class="sub">Four rows. One person passing everyone’s money forward. <b>And the change is never right.</b></p>
+<svg class="bus" viewBox="0 0 560 760" xmlns="http://www.w3.org/2000/svg" font-family="Inter" font-weight="700">
+  <rect x="20" y="10" width="520" height="740" rx="90" fill="#fff" stroke="#1B1C1E" stroke-width="14"/>
+  <rect x="80" y="40" width="400" height="90" rx="30" fill="#bfe3f5" stroke="#1B1C1E" stroke-width="8"/>
+  <text x="280" y="100" text-anchor="middle" font-size="30" fill="#1B1C1E">DRIVER 🚐</text>
+  <g fill="#FFD21F" stroke="#1B1C1E" stroke-width="7">
+    <circle cx="120" cy="230" r="34"/><circle cx="210" cy="230" r="34"/><circle cx="350" cy="230" r="34"/><circle cx="440" cy="230" r="34"/>
+    <circle cx="120" cy="370" r="34"/><circle cx="210" cy="370" r="34"/><circle cx="350" cy="370" r="34"/><circle cx="440" cy="370" r="34"/>
+    <circle cx="120" cy="510" r="34"/><circle cx="210" cy="510" r="34"/><circle cx="350" cy="510" r="34"/><circle cx="440" cy="510" r="34"/>
+    <circle cx="120" cy="650" r="34"/><circle cx="210" cy="650" r="34"/><circle cx="280" cy="650" r="34"/><circle cx="350" cy="650" r="34"/><circle cx="440" cy="650" r="34"/>
+  </g>
+  <path d="M280 620 C 300 560, 260 560, 280 500 S 300 420, 280 360 S 260 280, 280 150" fill="none" stroke="#E2382B" stroke-width="9" stroke-dasharray="18 14" stroke-linecap="round"/>
+  <path d="M262 168 L280 138 L298 168" fill="none" stroke="#E2382B" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="280" y="728" text-anchor="middle" font-size="26" fill="#1B1C1E">R50 💵</text>
+</svg>
+<div class="labels">
+  <div class="lab"><span class="mono">Back row</span>Sends R50 for two. Wants R10 back.</div>
+  <div class="lab"><span class="mono">Rows 3 &amp; 2</span>Forward it. Add their own. Count out loud.</div>
+  <div class="lab"><span class="mono">Front seat</span>“Driver, ten people, R180, change for four.”</div>
+  <div class="lab bad"><span class="mono">The change</span>Arrives two stops later. Still wrong.</div>
+</div>
+<div class="signoff"><div class="lockup sm"><img src="../../_shared/icon.png" alt=""><b>Pingo</b></div><div class="line">Pingo groups: same energy.<small>No change required.</small></div></div>
+</body></html>
