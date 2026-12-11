@@ -1,6 +1,4 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
@@ -10,7 +8,8 @@ import 'tokens.dart';
 /// Pingo glass, the material. One recipe for every glass surface in the app:
 ///
 /// - **Body:** a translucent pane, faintly tinted with the accent (real glass has a body colour).
-/// - **Frost:** a fine static grain, so it reads as frosted glass rather than see-through plastic.
+/// - **Clarity:** smooth and grain-free. Where content moves behind it, a soft backdrop blur
+///   lets you see through it like frosted glass.
 /// - **Light:** lit from the top left. A soft specular sheen across the top, and a rim that is
 ///   bright where light hits and slightly deeper (tinted) along the bottom, which gives thickness.
 /// - **Depth:** a wide, tinted ambient shadow plus a tight contact shadow.
@@ -31,14 +30,13 @@ enum GlassTier {
 }
 
 class _GlassRecipe {
-  const _GlassRecipe({required this.body, this.bodyTop, required this.sheen, required this.rimHi, required this.rimLo, required this.shadow, required this.grain});
+  const _GlassRecipe({required this.body, this.bodyTop, required this.sheen, required this.rimHi, required this.rimLo, required this.shadow});
 
   final Color body;
   final Color? bodyTop; // lit glass: lighter at the top
   final double sheen; // specular strength (white alpha at the very top)
   final Color rimHi, rimLo; // rim light: top-left → bottom-right
   final List<BoxShadow> shadow;
-  final double grain; // 0..1 frost strength
 }
 
 _GlassRecipe _recipe(BuildContext context, GlassTier tier, {required bool solid, double opacity = 1}) {
@@ -61,7 +59,6 @@ _GlassRecipe _recipe(BuildContext context, GlassTier tier, {required bool solid,
         BoxShadow(color: c.accent.withValues(alpha: dark ? 0.30 : 0.32), blurRadius: 18, offset: const Offset(0, 6)),
         BoxShadow(color: shade.withValues(alpha: 0.12), blurRadius: 3, offset: const Offset(0, 1)),
       ],
-      grain: 0.5,
     );
   }
   final (alpha, sheen, shadowScale) = switch (tier) {
@@ -80,46 +77,14 @@ _GlassRecipe _recipe(BuildContext context, GlassTier tier, {required bool solid,
     rimHi: Colors.white.withValues(alpha: dark ? 0.20 : 0.95),
     rimLo: (dark ? Colors.white : Color.lerp(c.accent, const Color(0xFF1B2A44), 0.5)!).withValues(alpha: dark ? 0.04 : 0.10),
     shadow: depth(shadowScale),
-    grain: solid ? 0 : (dark ? 0.8 : 0.6),
   );
 }
 
-/// The shared frost texture: a small tile of static grain, generated once.
-class _Frost {
-  static final ValueNotifier<ui.Image?> image = ValueNotifier(null);
-  static bool _started = false;
-
-  static void ensure() {
-    if (_started) return;
-    _started = true;
-    const n = 128;
-    final rnd = math.Random(7);
-    final px = Uint8List(n * n * 4);
-    // Premultiplied pixels, baked very faint: light specks (white) and dark specks (black).
-    // The strength lives in the pixels themselves, because a paint's colour alpha does not
-    // reliably scale an image shader on every renderer.
-    for (var i = 0; i < n * n; i++) {
-      final light = rnd.nextBool();
-      final a = rnd.nextInt(light ? 5 : 4); // a matte finish you feel, not grain you see
-      final v = light ? a : 0;
-      px[i * 4] = v;
-      px[i * 4 + 1] = v;
-      px[i * 4 + 2] = v;
-      px[i * 4 + 3] = a;
-    }
-    ui.decodeImageFromPixels(px, n, n, ui.PixelFormat.rgba8888, (img) => image.value = img);
-  }
-}
-
 class _GlassBodyPainter extends CustomPainter {
-  _GlassBodyPainter(this.radius, this.r, [this.dpr = 1]) : super(repaint: _Frost.image);
+  _GlassBodyPainter(this.radius, this.r);
 
   final BorderRadius radius;
   final _GlassRecipe r;
-
-  /// Device pixel ratio: the frost is drawn at one speck per physical pixel, so it stays
-  /// equally fine on every screen (a 2.75× phone would otherwise show coarse grain).
-  final double dpr;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -143,15 +108,10 @@ class _GlassBodyPainter extends CustomPainter {
       );
       canvas.restore();
     }
-    final img = _Frost.image.value;
-    if (img != null && r.grain > 0) {
-      final m = Matrix4.diagonal3Values(1 / dpr, 1 / dpr, 1).storage;
-      canvas.drawRRect(rr, Paint()..shader = ImageShader(img, TileMode.repeated, TileMode.repeated, m));
-    }
   }
 
   @override
-  bool shouldRepaint(_GlassBodyPainter old) => old.radius != radius || old.r != r || old.dpr != dpr;
+  bool shouldRepaint(_GlassBodyPainter old) => old.radius != radius || old.r != r;
 }
 
 class _GlassRimPainter extends CustomPainter {
@@ -200,13 +160,12 @@ class GlassMaterial extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    _Frost.ensure();
     return ValueListenableBuilder<bool>(
       valueListenable: GlassSurface.reduceTransparency,
       builder: (context, solid, _) {
         final r = _recipe(context, tier, solid: solid, opacity: opacity);
         Widget core = CustomPaint(
-          painter: _GlassBodyPainter(borderRadius, r, MediaQuery.devicePixelRatioOf(context)),
+          painter: _GlassBodyPainter(borderRadius, r),
           foregroundPainter: _GlassRimPainter(borderRadius, r),
           child: child,
         );
@@ -241,13 +200,12 @@ class GlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    _Frost.ensure();
     return ValueListenableBuilder<bool>(
       valueListenable: reduceTransparency,
       builder: (context, reduce, _) {
         final r = _recipe(context, GlassTier.chrome, solid: reduce);
         final box = CustomPaint(
-          painter: _GlassBodyPainter(borderRadius, r, MediaQuery.devicePixelRatioOf(context)),
+          painter: _GlassBodyPainter(borderRadius, r),
           child: DecoratedBox(decoration: BoxDecoration(borderRadius: borderRadius, border: border), child: child),
         );
         if (reduce) return ClipRRect(borderRadius: borderRadius, child: box);
@@ -322,16 +280,20 @@ class GlassAppBar extends StatelessWidget implements PreferredSizeWidget {
 /// Pearl glass panel: milky frosted white with a bright rim (light and dark mode alike), over
 /// the app background. Opaque with Reduce transparency.
 class GlassCard extends StatelessWidget {
-  const GlassCard({super.key, required this.child, this.borderRadius, this.padding});
+  const GlassCard({super.key, required this.child, this.borderRadius, this.padding, this.blur = 0});
 
   final Widget child;
   final BorderRadius? borderRadius;
   final EdgeInsetsGeometry? padding;
 
+  /// Backdrop blur: give it to the one big pane that sits over the light field (the chat
+  /// list), so it reads as glass on top of something.
+  final double blur;
+
   @override
   Widget build(BuildContext context) {
     final r = borderRadius ?? BorderRadius.circular(Radii.card);
-    return PearlGlass(borderRadius: r, child: padding == null ? child : Padding(padding: padding!, child: child));
+    return PearlGlass(borderRadius: r, sigma: blur, child: padding == null ? child : Padding(padding: padding!, child: child));
   }
 }
 
@@ -424,7 +386,7 @@ class _GlassSheet extends StatelessWidget {
       builder: (context, solid, _) {
         final rec = _recipe(context, GlassTier.chrome, solid: solid, opacity: 1.3);
         final body = CustomPaint(
-          painter: _GlassBodyPainter(r, rec, MediaQuery.devicePixelRatioOf(context)),
+          painter: _GlassBodyPainter(r, rec),
           foregroundPainter: _GlassRimPainter(r, rec),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (handle)

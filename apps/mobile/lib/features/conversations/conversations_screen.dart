@@ -122,6 +122,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     );
 
     final sheet = GlassCard(
+      blur: 28,
       borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
       child: ListenableBuilder(
         listenable: Listenable.merge([s.conversations, s.selectedChat, s.status, s.presence, s.config, s.official]),
