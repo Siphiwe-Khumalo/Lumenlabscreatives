@@ -31,7 +31,7 @@ class ConversationsController extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
-      items = await api.conversations();
+      items = (await api.conversations())..sort(_order);
       error = null;
       for (final c in items) {
         _ackIfNeeded(c);
@@ -51,9 +51,37 @@ class ConversationsController extends ChangeNotifier {
     return null;
   }
 
+  /// Pinned chats first (most recently pinned on top), then most recently active.
+  static int _order(Conversation a, Conversation b) {
+    if (a.isPinned != b.isPinned) return a.isPinned ? -1 : 1;
+    if (a.isPinned) return b.pinnedAt!.compareTo(a.pinnedAt!);
+    return b.updatedAt.compareTo(a.updatedAt);
+  }
+
   void upsert(Conversation c) {
-    items = [c, ...items.where((x) => x.id != c.id)]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    items = [c, ...items.where((x) => x.id != c.id)]..sort(_order);
     notifyListeners();
+  }
+
+  // --- long-press actions (my own settings) ---
+
+  Future<void> setPinned(Conversation c, bool pinned) async => upsert(await api.setChatPrefs(c.id, pinned: pinned));
+
+  Future<void> setMute(Conversation c, String mute) async => upsert(await api.setChatPrefs(c.id, mute: mute));
+
+  Future<void> markUnread(Conversation c) async => upsert(await api.setChatPrefs(c.id, markedUnread: true));
+
+  Future<void> markRead(Conversation c) async {
+    await api.markRead(c.id, c.headSeq);
+    c.unreadCount = 0;
+    c.myReadSeq = c.headSeq;
+    c.markedUnread = false;
+    notifyListeners();
+  }
+
+  Future<void> deleteChat(Conversation c) async {
+    await api.clearChat(c.id);
+    remove(c.id);
   }
 
   void remove(String id) {
@@ -64,8 +92,9 @@ class ConversationsController extends ChangeNotifier {
   /// Called when the open chat is closed: everything visible there has been read.
   void markReadLocally(String id) {
     final c = byId(id);
-    if (c == null || c.unreadCount == 0) return;
+    if (c == null || (c.unreadCount == 0 && !c.markedUnread)) return;
     c.unreadCount = 0;
+    c.markedUnread = false;
     notifyListeners();
   }
 
@@ -122,6 +151,9 @@ class ConversationsController extends ChangeNotifier {
           if (seq >= c.headSeq) c.unreadCount = 0;
         }
         notifyListeners();
+      case 'conversation.cleared': // deleted on another of my devices
+        api.offlineCache.delete('msgs_$id').catchError((_) {});
+        remove(id);
       case 'conversation.updated':
         api.conversation(id).then(upsert).catchError((Object err) {
           if (err is ApiException && err.status == 404) remove(id);

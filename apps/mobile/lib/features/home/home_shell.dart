@@ -213,17 +213,18 @@ class PillNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final s = AppScope.of(context);
     return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.m),
         child: DecoratedBox(
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(34), boxShadow: Brand.shadow(context)),
+          decoration: const BoxDecoration(),
+          // Floating chrome: the only glass here with a real blur, since the list scrolls behind it.
           child: FloatingGlass(
           borderRadius: BorderRadius.circular(34),
-          fill: c.glassFill,
+          tier: GlassTier.chrome,
+          blur: 18,
           child: Container(
           height: 66,
           padding: const EdgeInsets.all(7),
@@ -286,8 +287,9 @@ class _NavItem extends StatelessWidget {
           curve: Curves.easeOutCubic, // no overshoot: lerping shadows past 1.0 gives negative blur
           margin: const EdgeInsets.symmetric(horizontal: 3),
           decoration: BoxDecoration(
-            color: selected ? c.accent.withValues(alpha: 0.13) : Colors.transparent,
+            color: selected ? c.accent.withValues(alpha: 0.14) : Colors.transparent,
             borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: selected ? c.accent.withValues(alpha: 0.22) : Colors.transparent),
           ),
           child: FittedBox(
             fit: BoxFit.scaleDown,

@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app.dart';
+import '../../core/api_client.dart';
 import '../../core/models.dart';
 import '../../core/realtime_client.dart';
 import '../../design_system/glass.dart';
@@ -17,6 +19,7 @@ import '../updates/feature_gate.dart';
 import '../official/official.dart';
 import '../chat/chat_lock.dart';
 import '../profile/profile_screens.dart';
+import '../profile/safety.dart';
 
 class ConversationsScreen extends StatefulWidget {
   const ConversationsScreen({super.key, this.embedded = false});
@@ -69,16 +72,14 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 ]),
               ),
               _HeroButton(key: const Key('home.newGroup'), tooltip: 'New group', icon: Icons.group_add_outlined, onTap: () => openPage<void>(context, (_) => const NewGroupScreen())),
-              const SizedBox(width: Space.s),
-              _HeroButton(key: const Key('home.newChat'), tooltip: 'New chat', icon: Icons.edit_outlined, onTap: newChat, filled: true),
             ]),
           ),
           const SizedBox(height: Space.l),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.l),
-            child: GlassSurface(
+            child: GlassMaterial(
+              tier: GlassTier.control,
               borderRadius: BorderRadius.circular(26),
-              border: Border.all(color: c.glassStroke),
               child: SizedBox(
                 height: 50,
                 child: TextField(
@@ -134,7 +135,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             if (q.isNotEmpty && !(cv.displayTitle(me).toLowerCase().contains(q) || cv.members.any((m) => m.username.toLowerCase().contains(q)))) return false;
             return switch (_mode) {
               _Filter.all => true,
-              _Filter.unread => cv.unreadCount > 0,
+              _Filter.unread => cv.unreadCount > 0 || cv.markedUnread,
               _Filter.groups => cv.isGroup,
               _Filter.requests => cv.isRequest,
               _Filter.calls => false,
@@ -153,19 +154,18 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 label: count == null ? label : '$label, $count',
                 excludeSemantics: true,
                 child: on
-                    ? GestureDetector(
+                    ? FloatingGlass(
+                        borderRadius: BorderRadius.circular(20),
+                        fill: c.accent,
                         onTap: () => setState(() => _mode = f),
-                        child: AnimatedContainer(
-                          duration: Motion.base,
-                          curve: Motion.curve,
+                        child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(20)),
-                          child: Text(count == null || count == 0 ? label : '$label  $count', style: TextStyle(color: c.onAccent, fontWeight: FontWeight.w600, fontSize: 13)),
+                          child: Text(count == null || count == 0 ? label : '$label  $count', style: TextStyle(color: c.onAccent, fontWeight: FontWeight.w700, fontSize: 13)),
                         ),
                       )
                     : FloatingGlass(
                         borderRadius: BorderRadius.circular(20),
-                        fill: c.textPrimary.withValues(alpha: dark ? 0.08 : 0.05),
+                        shadow: false,
                         onTap: () => setState(() => _mode = f),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -183,7 +183,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             body = const Center(child: CircularProgressIndicator());
           } else if (ctrl.items.isEmpty) {
             // New account: still show stories, the official Pingo chat (welcome) and Pip.
-            body = ListView(padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.s, 120), children: [
+            body = ListView(padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.s, 220), children: [
               if (_mode == _Filter.all) ...[
                 const StoryCards(),
                 const OfficialTile(),
@@ -210,7 +210,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             body = RefreshIndicator(
               onRefresh: () async => await Future.wait([ctrl.load(), s.status.load()]),
               child: ListView.builder(
-                padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.s, 120),
+                padding: const EdgeInsets.fromLTRB(Space.s, 0, Space.s, 220),
                 itemCount: items.length + (showPip ? 1 : 0) + (showStories ? 2 : 0),
                 itemBuilder: (context, i) {
                   if (showStories) {
@@ -238,17 +238,22 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             );
           }
           return Column(children: [
+            // Etched into the glass: a groove with a highlight on its lower lip.
             Container(
               width: 40,
               height: 4,
               margin: const EdgeInsets.only(top: 10, bottom: 6),
-              decoration: BoxDecoration(color: c.textSecondary.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(2)),
+              decoration: BoxDecoration(
+                color: c.textSecondary.withValues(alpha: dark ? 0.35 : 0.22),
+                borderRadius: BorderRadius.circular(2),
+                boxShadow: [BoxShadow(color: Colors.white.withValues(alpha: dark ? 0.10 : 0.9), offset: const Offset(0, 1))],
+              ),
             ),
             SizedBox(
               height: 52,
               child: SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: Space.l, vertical: 8), child: Row(children: [
                 chip(_Filter.all, 'All'),
-                chip(_Filter.unread, 'Unread', ctrl.items.where((cv) => cv.unreadCount > 0).length),
+                chip(_Filter.unread, 'Unread', ctrl.items.where((cv) => cv.unreadCount > 0 || cv.markedUnread).length),
                 chip(_Filter.groups, 'Groups'),
                 FeatureGate('calls', child: chip(_Filter.calls, 'Calls')),
                 chip(_Filter.requests, 'Requests', requests),
@@ -261,13 +266,45 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     );
 
     return Scaffold(
-      body: Container(
-        color: Colors.transparent,
-        child: Column(children: [
+      body: Stack(children: [
+        Column(children: [
           hero,
           Expanded(child: sheet),
         ]),
-      ),
+        // Quick actions, floating above the nav: ask Pip, start a chat.
+        Positioned(
+          right: Space.l,
+          bottom: (widget.embedded ? 96 : 100) + MediaQuery.paddingOf(context).bottom,
+          child: ListenableBuilder(
+            listenable: s.config,
+            builder: (context, _) => Column(mainAxisSize: MainAxisSize.min, children: [
+              if (s.config.on('pingo_ai')) ...[
+                _QuickAction(
+                  key: const Key('home.pip'),
+                  label: 'Ask Pip',
+                  size: 48,
+                  radius: 16,
+                  onTap: () => openPage<void>(context, (_) => const PipScreen()),
+                  child: ShaderMask(
+                    shaderCallback: (r) => LinearGradient(colors: [c.accent, const Color(0xFF8B6CFF)]).createShader(r),
+                    child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 22),
+                  ),
+                ),
+                const SizedBox(height: Space.m),
+              ],
+              _QuickAction(
+                key: const Key('home.newChat'),
+                label: 'New chat',
+                size: 60,
+                radius: 20,
+                lit: true,
+                onTap: newChat,
+                child: Icon(Icons.add_comment_rounded, color: c.onAccent, size: 26),
+              ),
+            ]),
+          ),
+        ),
+      ]),
     );
   }
 }
@@ -280,7 +317,7 @@ class _PipTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     return Material(type: MaterialType.transparency, child: ListTile(
-      key: const Key('home.pip'),
+      key: const Key('home.pipTile'),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       leading: CircleAvatar(radius: 24, backgroundColor: c.accent.withValues(alpha: 0.15), child: Icon(Icons.auto_awesome_rounded, color: c.accent)),
       title: const Text('Pip', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -291,12 +328,11 @@ class _PipTile extends StatelessWidget {
 }
 
 class _HeroButton extends StatelessWidget {
-  const _HeroButton({super.key, required this.tooltip, required this.icon, required this.onTap, this.filled = false});
+  const _HeroButton({super.key, required this.tooltip, required this.icon, required this.onTap});
 
   final String tooltip;
   final IconData icon;
   final VoidCallback onTap;
-  final bool filled;
 
   @override
   Widget build(BuildContext context) {
@@ -307,18 +343,11 @@ class _HeroButton extends StatelessWidget {
         button: true,
         label: tooltip,
         excludeSemantics: true,
-        child: filled
-            ? Material(
-                color: c.accent,
-                shape: const CircleBorder(),
-                elevation: 0,
-                child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: SizedBox(width: 46, height: 46, child: Icon(icon, color: c.onAccent, size: 21))),
-              )
-            : FloatingGlass(
-                borderRadius: BorderRadius.circular(23),
-                onTap: onTap,
-                child: SizedBox(width: 46, height: 46, child: Icon(icon, color: c.textPrimary, size: 21)),
-              ),
+        child: FloatingGlass(
+          borderRadius: BorderRadius.circular(23),
+          onTap: onTap,
+          child: SizedBox(width: 46, height: 46, child: Icon(icon, color: c.textPrimary, size: 21)),
+        ),
       ),
     );
   }
@@ -380,13 +409,18 @@ class _ConversationTileState extends State<_ConversationTile> {
     return Semantics(
       button: true,
       selected: widget.selected,
-      label: '$name. ${online ? 'Online. ' : ''}${conversation.isRequest ? (conversation.isGroup ? 'Group invitation. ' : 'Message request. ') : ''}${unread > 0 ? '$unread unread. ' : ''}$preview',
+      label: '$name. ${conversation.isPinned ? 'Pinned. ' : ''}${conversation.isMuted ? 'Muted. ' : ''}${conversation.markedUnread ? 'Marked unread. ' : ''}${online ? 'Online. ' : ''}${conversation.isRequest ? (conversation.isGroup ? 'Group invitation. ' : 'Message request. ') : ''}${unread > 0 ? '$unread unread. ' : ''}$preview',
       excludeSemantics: true,
       child: GestureDetector(
         onTapDown: (_) => setState(() => _down = true),
         onTapCancel: () => setState(() => _down = false),
         onTapUp: (_) => setState(() => _down = false),
         onTap: () => openChat(context, conversation),
+        onLongPress: () {
+          HapticFeedback.mediumImpact();
+          setState(() => _down = false);
+          showChatActions(context, conversation, me);
+        },
         child: AnimatedScale(
           scale: _down ? 0.98 : 1,
           duration: Motion.fast,
@@ -458,12 +492,16 @@ class _ConversationTileState extends State<_ConversationTile> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis),
                     ),
+                    if (conversation.isMuted) Padding(padding: const EdgeInsets.only(left: 6), child: Icon(Icons.notifications_off_rounded, size: 17, color: c.textSecondary)),
+                    if (conversation.isPinned) Padding(padding: const EdgeInsets.only(left: 6), child: Icon(Icons.push_pin_rounded, size: 16, color: c.textSecondary)),
+                    if (unread == 0 && conversation.markedUnread)
+                      Container(margin: const EdgeInsets.only(left: Space.s), width: 14, height: 14, decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle)),
                     if (unread > 0)
                       Container(
                         margin: const EdgeInsets.only(left: Space.s),
                         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                         constraints: const BoxConstraints(minWidth: 22),
-                        decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(11)),
+                        decoration: BoxDecoration(color: conversation.isMuted ? c.textSecondary.withValues(alpha: 0.55) : c.accent, borderRadius: BorderRadius.circular(11)),
                         child: Text(unread > 99 ? '99+' : '$unread',
                             textAlign: TextAlign.center, style: TextStyle(color: c.onAccent, fontSize: 11, fontWeight: FontWeight.w800)),
                       ),
@@ -475,5 +513,159 @@ class _ConversationTileState extends State<_ConversationTile> {
         ),
       ),
     );
+  }
+}
+
+
+/// A floating quick action above the nav: lit teal glass (primary) or frosted glass.
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({super.key, required this.label, required this.child, required this.onTap, this.size = 56, this.radius = 18, this.lit = false});
+
+  final String label;
+  final Widget child;
+  final VoidCallback onTap;
+  final double size, radius;
+  final bool lit;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: FloatingGlass(
+          borderRadius: BorderRadius.circular(radius),
+          fill: lit ? c.accent : null,
+          blur: lit ? 0 : 12, // the list scrolls behind it
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          child: SizedBox(width: size, height: size, child: Center(child: child)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Long-press menu for a chat: my own settings, in a glass sheet.
+Future<void> showChatActions(BuildContext context, Conversation cv, String me) async {
+  final s = AppScope.of(context);
+  final ctrl = s.conversations;
+  final messenger = ScaffoldMessenger.of(context);
+  final name = cv.displayTitle(me);
+  final peer = cv.isGroup ? null : cv.peer(me);
+  final unread = cv.unreadCount > 0 || cv.markedUnread;
+  final locked = ChatLocks.ids.contains(cv.id);
+  final blocked = peer != null && Blocks.ids.contains(peer.accountId);
+
+  Future<void> run(Future<void> Function() action, [String? done]) async {
+    try {
+      await action();
+      if (done != null) messenger.showSnackBar(SnackBar(content: Text(done), duration: const Duration(seconds: 2)));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  final choice = await showGlassSheet<String>(
+    context: context,
+    builder: (ctx) {
+      final c = ctx.colors;
+      final tt = Theme.of(ctx).textTheme;
+      Widget item(String id, IconData icon, String label, {Color? color, String? sub}) => ListTile(
+            key: Key('chatActions.$id'),
+            leading: Icon(icon, color: color ?? c.textPrimary),
+            title: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+            subtitle: sub == null ? null : Text(sub),
+            onTap: () => Navigator.pop(ctx, id),
+          );
+      return SafeArea(
+        top: false,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.l, Space.xs, Space.l, Space.s),
+              child: Row(children: [
+                ConversationAvatar(conversation: cv, me: me, size: 44),
+                const SizedBox(width: Space.m),
+                Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tt.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
+              ]),
+            ),
+            item('pin', cv.isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded, cv.isPinned ? 'Unpin chat' : 'Pin chat'),
+            item('mute', cv.isMuted ? Icons.notifications_active_outlined : Icons.notifications_off_outlined, cv.isMuted ? 'Unmute notifications' : 'Mute notifications',
+                sub: cv.isMuted ? (cv.mutedUntil!.year > 9000 ? 'Muted until you turn it back on' : 'Muted until ${formatShortTime(cv.mutedUntil!)}') : null),
+            item('read', unread ? Icons.mark_chat_read_outlined : Icons.mark_chat_unread_outlined, unread ? 'Mark as read' : 'Mark as unread'),
+            if (ChatLocks.supported) item('lock', locked ? Icons.lock_open_rounded : Icons.lock_outline_rounded, locked ? 'Unlock chat' : 'Lock chat'),
+            if (peer != null) item('block', Icons.block_rounded, blocked ? 'Unblock ${peer.displayName}' : 'Block ${peer.displayName}', color: c.danger),
+            item('delete', Icons.delete_outline_rounded, 'Delete chat', color: c.danger),
+            const SizedBox(height: Space.s),
+          ]),
+        ),
+      );
+    },
+  );
+  if (choice == null || !context.mounted) return;
+  switch (choice) {
+    case 'pin':
+      await run(() => ctrl.setPinned(cv, !cv.isPinned), cv.isPinned ? 'Chat unpinned' : 'Chat pinned');
+    case 'mute':
+      if (cv.isMuted) {
+        await run(() => ctrl.setMute(cv, 'off'), 'Notifications on');
+        return;
+      }
+      final how = await showGlassSheet<String>(
+        context: context,
+        builder: (ctx) => SafeArea(
+          top: false,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.l, Space.xs, Space.l, Space.xs),
+                child: Text('Mute notifications for…', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.l),
+                child: Text('You’ll still get the messages. Your phone just won’t buzz.', style: Theme.of(ctx).textTheme.bodySmall),
+              ),
+              for (final (id, label) in [('8h', '8 hours'), ('1w', '1 week'), ('always', 'Always')])
+                ListTile(key: Key('mute.$id'), title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)), onTap: () => Navigator.pop(ctx, id)),
+              const SizedBox(height: Space.s),
+            ]),
+          ),
+        ),
+      );
+      if (how != null) await run(() => ctrl.setMute(cv, how), 'Notifications muted');
+    case 'read':
+      await run(() => unread ? ctrl.markRead(cv) : ctrl.markUnread(cv));
+    case 'lock':
+      if (await ChatLocks.toggle(cv.id)) ctrl.notifyBlocksChanged();
+    case 'block':
+      await toggleBlock(context, peer!.accountId, peer.displayName);
+    case 'delete':
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Delete this chat?'),
+          content: Text(cv.isGroup
+              ? 'This clears the messages on your devices. You stay in the group, and it comes back when someone sends a new message.'
+              : 'This clears the messages on your devices. $name keeps their copy. The chat comes back if a new message arrives.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(
+              key: const Key('chatActions.confirmDelete'),
+              style: FilledButton.styleFrom(backgroundColor: ctx.colors.danger),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      );
+      if (ok == true) await run(() => ctrl.deleteChat(cv), 'Chat deleted');
   }
 }

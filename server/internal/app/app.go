@@ -88,6 +88,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*App, erro
 	pusher.CallLabel = func(call any) (string, string) { return callLabel(pool, call) }
 	pusher.MessageLabel = func(m conversations.Message) (string, string) { return messageLabel(pool, m) }
 	convs := conversations.NewService(pool, ids, pusher, blobs, cfg.MaxMessageBytes, cfg.MaxUploadBytes)
+	pusher.Muted = func(id uuid.UUID) map[uuid.UUID]bool { return convs.MutedMembers(context.Background(), id) }
 	convs.Blocks = ids
 	hub.EnableTyping(convs)
 	ff := transcode.New(cfg.FFmpeg)

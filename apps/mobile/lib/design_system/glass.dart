@@ -1,12 +1,227 @@
-import 'dart:ui';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
 import 'tokens.dart';
 
+/// Pingo glass, the material. One recipe for every glass surface in the app:
+///
+/// - **Body:** a translucent pane, faintly tinted with the accent (real glass has a body colour).
+/// - **Frost:** a fine static grain, so it reads as frosted glass rather than see-through plastic.
+/// - **Light:** lit from the top left. A soft specular sheen across the top, and a rim that is
+///   bright where light hits and slightly deeper (tinted) along the bottom, which gives thickness.
+/// - **Depth:** a wide, tinted ambient shadow plus a tight contact shadow.
+/// - **Blur:** only where content moves behind the surface (nav, bars, sheets). Static panes skip
+///   the backdrop blur: over a still background it costs GPU time and shows nothing.
+enum GlassTier {
+  /// Large panes that hold content (the chat-list sheet, cards).
+  pane,
+
+  /// Small controls: search field, inactive chips, round buttons.
+  control,
+
+  /// Floating chrome over moving content: bottom nav, top bars. Blurred.
+  chrome,
+
+  /// Active, accent-coloured controls: lit teal glass.
+  lit,
+}
+
+class _GlassRecipe {
+  const _GlassRecipe({required this.body, this.bodyTop, required this.sheen, required this.rimHi, required this.rimLo, required this.shadow, required this.grain});
+
+  final Color body;
+  final Color? bodyTop; // lit glass: lighter at the top
+  final double sheen; // specular strength (white alpha at the very top)
+  final Color rimHi, rimLo; // rim light: top-left → bottom-right
+  final List<BoxShadow> shadow;
+  final double grain; // 0..1 frost strength
+}
+
+_GlassRecipe _recipe(BuildContext context, GlassTier tier, {required bool solid, double opacity = 1}) {
+  final c = context.colors;
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  final shade = dark ? Colors.black : Color.lerp(const Color(0xFF1B2A44), c.accent, 0.35)!;
+  List<BoxShadow> depth(double s) => [
+        BoxShadow(color: shade.withValues(alpha: (dark ? 0.30 : 0.10) * s), blurRadius: 30 * s, offset: Offset(0, 12 * s)),
+        BoxShadow(color: shade.withValues(alpha: (dark ? 0.22 : 0.07) * s), blurRadius: 3, offset: const Offset(0, 1)),
+      ];
+  if (tier == GlassTier.lit) {
+    final top = Color.lerp(c.accent, Colors.white, dark ? 0.10 : 0.16)!;
+    return _GlassRecipe(
+      body: c.accent,
+      bodyTop: top,
+      sheen: dark ? 0.10 : 0.20,
+      rimHi: Colors.white.withValues(alpha: dark ? 0.35 : 0.55),
+      rimLo: Color.lerp(c.accent, Colors.black, 0.35)!.withValues(alpha: 0.35),
+      shadow: [
+        BoxShadow(color: c.accent.withValues(alpha: dark ? 0.30 : 0.32), blurRadius: 18, offset: const Offset(0, 6)),
+        BoxShadow(color: shade.withValues(alpha: 0.12), blurRadius: 3, offset: const Offset(0, 1)),
+      ],
+      grain: 0.5,
+    );
+  }
+  final (alpha, sheen, shadowScale) = switch (tier) {
+    GlassTier.pane => (dark ? 0.07 : 0.56, dark ? 0.05 : 0.30, 0.8),
+    GlassTier.control => (dark ? 0.10 : 0.66, dark ? 0.07 : 0.45, 0.55),
+    GlassTier.chrome => (dark ? 0.13 : 0.62, dark ? 0.06 : 0.40, 1.0),
+    GlassTier.lit => (1.0, 0.0, 1.0),
+  };
+  // Body: white glass with a whisper of the accent in it.
+  final glass = Color.lerp(Colors.white, c.accent, dark ? 0.18 : 0.035)!;
+  final a = (alpha * opacity).clamp(0.0, 0.97);
+  final body = solid ? Color.alphaBlend(glass.withValues(alpha: a), dark ? c.surface : c.canvas).withValues(alpha: 1) : glass.withValues(alpha: a);
+  return _GlassRecipe(
+    body: body,
+    sheen: solid ? sheen * 0.4 : sheen,
+    rimHi: Colors.white.withValues(alpha: dark ? 0.20 : 0.95),
+    rimLo: (dark ? Colors.white : Color.lerp(c.accent, const Color(0xFF1B2A44), 0.5)!).withValues(alpha: dark ? 0.04 : 0.10),
+    shadow: depth(shadowScale),
+    grain: solid ? 0 : (dark ? 0.8 : 0.6),
+  );
+}
+
+/// The shared frost texture: a small tile of static grain, generated once.
+class _Frost {
+  static final ValueNotifier<ui.Image?> image = ValueNotifier(null);
+  static bool _started = false;
+
+  static void ensure() {
+    if (_started) return;
+    _started = true;
+    const n = 128;
+    final rnd = math.Random(7);
+    final px = Uint8List(n * n * 4);
+    // Premultiplied pixels, baked very faint: light specks (white) and dark specks (black).
+    // The strength lives in the pixels themselves, because a paint's colour alpha does not
+    // reliably scale an image shader on every renderer.
+    for (var i = 0; i < n * n; i++) {
+      final light = rnd.nextBool();
+      final a = rnd.nextInt(light ? 5 : 4); // a matte finish you feel, not grain you see
+      final v = light ? a : 0;
+      px[i * 4] = v;
+      px[i * 4 + 1] = v;
+      px[i * 4 + 2] = v;
+      px[i * 4 + 3] = a;
+    }
+    ui.decodeImageFromPixels(px, n, n, ui.PixelFormat.rgba8888, (img) => image.value = img);
+  }
+}
+
+class _GlassBodyPainter extends CustomPainter {
+  _GlassBodyPainter(this.radius, this.r, [this.dpr = 1]) : super(repaint: _Frost.image);
+
+  final BorderRadius radius;
+  final _GlassRecipe r;
+
+  /// Device pixel ratio: the frost is drawn at one speck per physical pixel, so it stays
+  /// equally fine on every screen (a 2.75× phone would otherwise show coarse grain).
+  final double dpr;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rr = radius.toRRect(rect);
+    final body = Paint();
+    if (r.bodyTop != null) {
+      body.shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [r.bodyTop!, r.body]).createShader(rect);
+    } else {
+      body.color = r.body;
+    }
+    canvas.drawRRect(rr, body);
+    if (r.sheen > 0) {
+      // Specular sheen: light falling on the top of a curved pane.
+      final h = math.min(size.height * 0.6, 90.0);
+      canvas.save();
+      canvas.clipRRect(rr);
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, size.width, h),
+        Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withValues(alpha: r.sheen), Colors.white.withValues(alpha: 0)]).createShader(Rect.fromLTWH(0, 0, size.width, h)),
+      );
+      canvas.restore();
+    }
+    final img = _Frost.image.value;
+    if (img != null && r.grain > 0) {
+      final m = Matrix4.diagonal3Values(1 / dpr, 1 / dpr, 1).storage;
+      canvas.drawRRect(rr, Paint()..shader = ImageShader(img, TileMode.repeated, TileMode.repeated, m));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GlassBodyPainter old) => old.radius != radius || old.r != r || old.dpr != dpr;
+}
+
+class _GlassRimPainter extends CustomPainter {
+  _GlassRimPainter(this.radius, this.r);
+
+  final BorderRadius radius;
+  final _GlassRecipe r;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rr = radius.toRRect(rect).deflate(0.5);
+    canvas.drawRRect(
+      rr,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [r.rimHi, r.rimHi.withValues(alpha: r.rimHi.a * 0.35), r.rimLo],
+          stops: const [0, 0.45, 1],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlassRimPainter old) => old.radius != radius || old.r != r;
+}
+
+/// A piece of Pingo glass (see [GlassTier]). With Reduce transparency it becomes a solid,
+/// still-lit surface: same shape, rim and depth, no see-through or blur.
+class GlassMaterial extends StatelessWidget {
+  const GlassMaterial({super.key, required this.child, required this.borderRadius, this.tier = GlassTier.control, this.blur = 0, this.shadow = true, this.opacity = 1});
+
+  final Widget child;
+  final BorderRadius borderRadius;
+  final GlassTier tier;
+
+  /// Backdrop blur sigma. Use only where content moves behind the surface.
+  final double blur;
+  final bool shadow;
+
+  /// Multiplies the body opacity (e.g. denser panes that hold a lot of text).
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) {
+    _Frost.ensure();
+    return ValueListenableBuilder<bool>(
+      valueListenable: GlassSurface.reduceTransparency,
+      builder: (context, solid, _) {
+        final r = _recipe(context, tier, solid: solid, opacity: opacity);
+        Widget core = CustomPaint(
+          painter: _GlassBodyPainter(borderRadius, r, MediaQuery.devicePixelRatioOf(context)),
+          foregroundPainter: _GlassRimPainter(borderRadius, r),
+          child: child,
+        );
+        if (blur > 0 && !solid) core = BackdropFilter(filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur), child: core);
+        core = ClipRRect(borderRadius: borderRadius, child: core);
+        if (shadow) core = DecoratedBox(decoration: BoxDecoration(borderRadius: borderRadius, boxShadow: r.shadow), child: core);
+        return RepaintBoundary(child: core);
+      },
+    );
+  }
+}
+
 /// Frosted-glass surface for app chrome only (bars, composer, sheets) — never inside
-/// scrolling list items (UI_DESIGN_SYSTEM §5). With [reduceTransparency] (accessibility
-/// or performance fallback) it renders the same tint as an opaque surface.
+/// scrolling list items (UI_DESIGN_SYSTEM §5). Blurred, frosted, with the chrome tint. With
+/// [reduceTransparency] (accessibility or performance fallback) it renders as an opaque surface.
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
     super.key,
@@ -26,14 +241,14 @@ class GlassSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
+    _Frost.ensure();
     return ValueListenableBuilder<bool>(
       valueListenable: reduceTransparency,
       builder: (context, reduce, _) {
-        final fill = reduce ? Color.alphaBlend(c.glassFill.withValues(alpha: 0.96), c.surface) : c.glassFill;
-        final box = DecoratedBox(
-          decoration: BoxDecoration(color: fill, borderRadius: borderRadius, border: border),
-          child: child,
+        final r = _recipe(context, GlassTier.chrome, solid: reduce);
+        final box = CustomPaint(
+          painter: _GlassBodyPainter(borderRadius, r, MediaQuery.devicePixelRatioOf(context)),
+          child: DecoratedBox(decoration: BoxDecoration(borderRadius: borderRadius, border: border), child: child),
         );
         if (reduce) return ClipRRect(borderRadius: borderRadius, child: box);
         return RepaintBoundary(
@@ -120,56 +335,60 @@ class GlassCard extends StatelessWidget {
   }
 }
 
-/// The shared pearl-glass look: blur, a milky white tint, a bright hairline rim and a soft shadow.
+/// A glass pane on the app background (cards, the chat-list sheet): the [GlassTier.pane]
+/// material. No backdrop blur, since nothing moves behind it.
 class PearlGlass extends StatelessWidget {
-  const PearlGlass({super.key, required this.child, required this.borderRadius, this.sigma = 6, this.strength = 1});
+  const PearlGlass({super.key, required this.child, required this.borderRadius, this.sigma = 0, this.strength = 1});
 
   final Widget child;
   final BorderRadius borderRadius;
+
+  /// Backdrop blur, only for panes that float over moving content.
   final double sigma;
 
-  /// 1 = standard panel; higher = more opaque (sheets that hold a lot of text).
+  /// 1 = standard pane; higher = denser (panes that hold a lot of text).
   final double strength;
+
+  @override
+  Widget build(BuildContext context) => GlassMaterial(
+        tier: GlassTier.pane,
+        borderRadius: borderRadius,
+        blur: sigma,
+        opacity: strength,
+        child: ClipRRect(borderRadius: borderRadius, child: child),
+      );
+}
+
+/// The app background: the canvas with a barely-there linear light field (accent light from
+/// the top left, a warm bounce at the bottom right) so glass has something to pick up.
+/// Linear only: no blobs.
+class AmbientBackdrop extends StatelessWidget {
+  const AmbientBackdrop({super.key});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    return ValueListenableBuilder<bool>(
-      valueListenable: GlassSurface.reduceTransparency,
-      builder: (context, solid, _) {
-        final fill = solid
-            ? c.surface
-            : (dark ? Colors.white.withValues(alpha: (0.06 * strength).clamp(0, 1)) : Colors.white.withValues(alpha: (0.34 * strength).clamp(0, 0.95)));
-        final rim = Colors.transparent; // clear glass: no outline
-        final box = DecoratedBox(
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: borderRadius,
-            border: Border.all(color: solid ? c.glassStroke : rim, width: solid ? 1 : 1.2),
+    return DecoratedBox(
+      decoration: BoxDecoration(color: c.canvas),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              c.accent.withValues(alpha: dark ? 0.12 : 0.085),
+              c.accent.withValues(alpha: 0),
+              (dark ? const Color(0xFF7A5BA8) : const Color(0xFFFFC9A0)).withValues(alpha: 0),
+              (dark ? const Color(0xFF7A5BA8) : const Color(0xFFFFC9A0)).withValues(alpha: dark ? 0.10 : 0.16),
+            ],
+            stops: const [0, 0.42, 0.62, 1],
           ),
-          child: ClipRRect(borderRadius: borderRadius, child: child),
-        );
-        final shadow = DecoratedBox(
-          decoration: BoxDecoration(borderRadius: borderRadius, boxShadow: [
-            BoxShadow(color: (dark ? Colors.black : const Color(0xFF5B6B9A)).withValues(alpha: dark ? 0.22 : 0.10), blurRadius: 24, offset: const Offset(0, 8)),
-          ]),
-          child: solid
-              ? box
-              : ClipRRect(borderRadius: borderRadius, child: BackdropFilter(filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma), child: box)),
-        );
-        return RepaintBoundary(child: shadow);
-      },
+        ),
+        child: const SizedBox.expand(),
+      ),
     );
   }
-}
-
-/// The app background: clean pearl white (light) or soft twilight blue (dark) — flat, no blobs.
-class AmbientBackdrop extends StatelessWidget {
-  const AmbientBackdrop({super.key});
-
-  @override
-  Widget build(BuildContext context) => ColoredBox(color: context.colors.canvas, child: const SizedBox.expand());
 }
 
 /// Bottom sheet in pearl glass (use instead of showModalBottomSheet).
@@ -199,18 +418,14 @@ class _GlassSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     const r = BorderRadius.vertical(top: Radius.circular(30));
     return ValueListenableBuilder<bool>(
       valueListenable: GlassSurface.reduceTransparency,
       builder: (context, solid, _) {
-        final fill = solid ? c.surface : (dark ? const Color(0xFF2A3360).withValues(alpha: 0.78) : Colors.white.withValues(alpha: 0.80));
-        final body = DecoratedBox(
-          decoration: BoxDecoration(
-            color: fill,
-            borderRadius: r,
-            border: Border(top: BorderSide(color: Colors.white.withValues(alpha: dark ? 0.25 : 0.9), width: 1.2)),
-          ),
+        final rec = _recipe(context, GlassTier.chrome, solid: solid, opacity: 1.3);
+        final body = CustomPaint(
+          painter: _GlassBodyPainter(r, rec, MediaQuery.devicePixelRatioOf(context)),
+          foregroundPainter: _GlassRimPainter(r, rec),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (handle)
               Container(
@@ -229,18 +444,21 @@ class _GlassSheet extends StatelessWidget {
   }
 }
 
-/// A floating control (button, nav pill, chip) in the Liquid glass style: clear glass with a
-/// whisper of white, a curved specular rim made of layered inner highlights, springy hover
-/// (1.02) and press (0.98). In Standard (or Reduce motion) it is a plain solid control.
+/// A floating control (button, nav pill, chip) in Pingo glass: [GlassTier.control], or lit
+/// accent glass when [fill] is the accent colour. Springy hover (1.02) and press (0.97).
+/// Pass [blur] (and [tier] chrome) only when content moves behind it, like the bottom nav.
 class FloatingGlass extends StatefulWidget {
-  const FloatingGlass({super.key, required this.child, required this.borderRadius, this.onTap, this.fill});
+  const FloatingGlass({super.key, required this.child, required this.borderRadius, this.onTap, this.fill, this.tier, this.blur = 0, this.shadow = true});
 
   final Widget child;
   final BorderRadius borderRadius;
   final VoidCallback? onTap;
 
-  /// Solid fill used by Standard (defaults to the surface colour).
+  /// The accent colour makes it lit glass; anything else is ignored (kept for compatibility).
   final Color? fill;
+  final GlassTier? tier;
+  final double blur;
+  final bool shadow;
 
   @override
   State<FloatingGlass> createState() => _FloatingGlassState();
@@ -252,74 +470,23 @@ class _FloatingGlassState extends State<FloatingGlass> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return ValueListenableBuilder<bool>(
-      valueListenable: GlassSurface.reduceTransparency,
-      builder: (context, solid, _) {
-        final r = widget.borderRadius;
-        if (solid) {
-          final box = DecoratedBox(
-            decoration: BoxDecoration(color: widget.fill ?? c.surface, borderRadius: r),
-            child: ClipRRect(borderRadius: r, child: widget.child),
-          );
-          return widget.onTap == null ? box : GestureDetector(behavior: HitTestBehavior.opaque, onTap: widget.onTap, child: box);
-        }
-        final scale = _down ? 0.98 : (_hover ? 1.02 : 1.0);
-        Widget glass = RepaintBoundary(
-          child: ClipRRect(
-            borderRadius: r,
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4), // clear glass: barely blurred
-              child: CustomPaint(
-                foregroundPainter: _RimPainter(r, hover: _hover),
-                child: DecoratedBox(
-                  // Pearl glass: milky white, bright in both themes.
-                  decoration: BoxDecoration(
-                    color: widget.fill == c.accent
-                        ? c.accent.withValues(alpha: 0.88)
-                        : Colors.white.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? 0.08 : 0.30),
-                  ),
-                  child: widget.child,
-                ),
-              ),
-            ),
-          ),
-        );
-        glass = AnimatedScale(scale: scale, duration: const Duration(milliseconds: 260), curve: Curves.easeOutBack, child: glass);
-        return MouseRegion(
-          onEnter: (_) => setState(() => _hover = true),
-          onExit: (_) => setState(() => _hover = false),
-          child: widget.onTap == null
-              ? glass
-              : GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapDown: (_) => setState(() => _down = true),
-                  onTapCancel: () => setState(() => _down = false),
-                  onTapUp: (_) => setState(() => _down = false),
-                  onTap: widget.onTap,
-                  child: glass,
-                ),
-        );
-      },
+    final tier = widget.tier ?? (widget.fill == c.accent ? GlassTier.lit : GlassTier.control);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final scale = reduced ? 1.0 : (_down ? 0.97 : (_hover ? 1.02 : 1.0));
+    Widget glass = GlassMaterial(tier: tier, borderRadius: widget.borderRadius, blur: widget.blur, shadow: widget.shadow, child: widget.child);
+    glass = AnimatedScale(scale: scale, duration: const Duration(milliseconds: 220), curve: Curves.easeOutBack, child: glass);
+    if (widget.onTap == null) return glass;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _down = true),
+        onTapCancel: () => setState(() => _down = false),
+        onTapUp: (_) => setState(() => _down = false),
+        onTap: widget.onTap,
+        child: glass,
+      ),
     );
   }
-}
-
-/// Layered inner highlights: a sharp 1px bright edge top-left, a softer reflection
-/// bottom-right and a faint inner glow, plus a hairline outline.
-class _RimPainter extends CustomPainter {
-  _RimPainter(this.radius, {required this.hover});
-
-  final BorderRadius radius;
-  final bool hover;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Soft frosted button: no outline or bright rim, just a faint sheen on hover.
-    if (!hover) return;
-    final rr = radius.toRRect(Offset.zero & size);
-    canvas.drawRRect(rr, Paint()..color = Colors.white.withValues(alpha: 0.10));
-  }
-
-  @override
-  bool shouldRepaint(_RimPainter old) => old.radius != radius || old.hover != hover;
 }

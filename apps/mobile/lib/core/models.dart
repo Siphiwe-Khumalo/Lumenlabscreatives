@@ -369,9 +369,18 @@ class Conversation {
     this.headRev = 0,
     this.formerNames = const {},
     this.postPolicy = 'everyone',
+    this.pinnedAt,
+    this.mutedUntil,
+    this.markedUnread = false,
   });
 
   final String postPolicy;
+
+  /// My own chat settings (long-press menu). Nobody else sees them.
+  DateTime? pinnedAt, mutedUntil;
+  bool markedUnread;
+  bool get isPinned => pinnedAt != null;
+  bool get isMuted => mutedUntil != null && mutedUntil!.isAfter(DateTime.now());
 
   final String id, kind;
   /// Display names of people who left or were removed (account id → name), for history only.
@@ -450,6 +459,9 @@ class Conversation {
             (f as Map<String, dynamic>)['account_id'] as String: f['display_name'] as String,
         },
         lastMessage: j['last_message'] == null ? null : Message.fromJson(j['last_message'] as Map<String, dynamic>),
+        pinnedAt: j['pinned_at'] == null ? null : DateTime.parse(j['pinned_at'] as String),
+        mutedUntil: j['muted_until'] == null ? null : DateTime.parse(j['muted_until'] as String),
+        markedUnread: (j['marked_unread'] as bool?) ?? false,
       );
 }
 

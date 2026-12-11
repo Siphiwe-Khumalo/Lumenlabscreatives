@@ -81,6 +81,7 @@ func pathSeq(r *http.Request) (int64, error) {
 
 // Routes registers conversation endpoints (docs/API_SPECIFICATION.md).
 func (s *Service) Routes(mux *http.ServeMux, a auth.Authenticator, rateLimits bool) {
+	s.prefsRoutes(mux, a)
 	limiter := func(perMinute, burst int) *httpx.RateLimiter {
 		l := httpx.NewRateLimiter(perMinute, burst)
 		l.Disabled = !rateLimits

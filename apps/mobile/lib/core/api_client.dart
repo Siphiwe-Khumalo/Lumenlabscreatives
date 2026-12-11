@@ -314,6 +314,16 @@ class ApiClient {
   /// Read receipt: only call while the conversation is actually on screen.
   Future<void> markRead(String id, int upToSeq) => _send('POST', '/v1/conversations/$id/read', body: {'up_to_seq': upToSeq});
 
+  /// My chat settings: pin, mute ("8h" | "1w" | "always" | "off"), mark unread.
+  Future<Conversation> setChatPrefs(String id, {bool? pinned, String? mute, bool? markedUnread}) async => Conversation.fromJson(
+      await _send('PUT', '/v1/conversations/$id/prefs', body: {'pinned': ?pinned, 'mute': ?mute, 'marked_unread': ?markedUnread}) as Map<String, dynamic>);
+
+  /// Deletes the chat for me (my devices); the other members keep theirs.
+  Future<void> clearChat(String id) async {
+    await _send('POST', '/v1/conversations/$id/clear');
+    await offlineCache.delete('msgs_$id').catchError((_) {});
+  }
+
   /// Search inside one conversation. The query goes in the body, never in the URL.
   Future<List<Message>> search(String id, String query) async =>
       _messages(await _send('POST', '/v1/conversations/$id/search', body: {'query': query}));

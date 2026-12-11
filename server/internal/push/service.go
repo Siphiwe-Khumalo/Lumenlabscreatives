@@ -41,9 +41,11 @@ type Service struct {
 	// MessageLabel names a new message for the notification ("Lerato" / "Res Squad",
 	// "New message" / "Lerato: New message"). Sent sealed to each phone; set by the app.
 	MessageLabel func(m conversations.Message) (title, body string)
-	log          *slog.Logger
-	mu           sync.Mutex
-	recent       map[string]time.Time // throttle: one "new message" push per account per 15 s
+	// Muted reports who muted a conversation: they get the message in the app but no push.
+	Muted  func(conversationID uuid.UUID) map[uuid.UUID]bool
+	log    *slog.Logger
+	mu     sync.Mutex
+	recent map[string]time.Time // throttle: one "new message" push per account per 15 s
 }
 
 func NewService(pool *pgxpool.Pool, hub Hub, sender Sender, log *slog.Logger) *Service {
@@ -80,8 +82,12 @@ func (s *Service) Notify(ids []uuid.UUID, event any) {
 				msg.Private = map[string]any{"t": t, "b": b, "c": m.ConversationID.String()}
 			}
 		}
+		var muted map[uuid.UUID]bool
+		if s.Muted != nil {
+			muted = s.Muted(m.ConversationID)
+		}
 		for _, id := range ids {
-			if id != m.SenderID && !s.hub.Connected(id) {
+			if id != m.SenderID && !s.hub.Connected(id) && !muted[id] {
 				targets = append(targets, id)
 			}
 		}

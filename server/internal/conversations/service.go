@@ -158,10 +158,14 @@ type Conversation struct {
 	MyJoinedSeq        int64      `json:"my_joined_seq"`
 	MyReadSeq          int64      `json:"my_read_seq"`
 	UnreadCount        int64      `json:"unread_count"`
-	HeadSeq            int64      `json:"head_seq"`
-	HeadRev            int64      `json:"head_rev"`
-	UpdatedAt          time.Time  `json:"updated_at"`
-	Members            []Member   `json:"members"`
+	// Per-person settings (only the caller's own).
+	PinnedAt     *time.Time `json:"pinned_at,omitempty"`
+	MutedUntil   *time.Time `json:"muted_until,omitempty"` // year 9999 = until turned off
+	MarkedUnread bool       `json:"marked_unread,omitempty"`
+	HeadSeq      int64      `json:"head_seq"`
+	HeadRev      int64      `json:"head_rev"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	Members      []Member   `json:"members"`
 	// FormerMembers names people who left or were removed, so history can still attribute their
 	// messages. They receive no events and have no access (only id and display name are exposed).
 	FormerMembers []FormerMember `json:"former_members,omitempty"`
@@ -506,9 +510,12 @@ func (s *Service) load(ctx context.Context, p auth.Principal, only *uuid.UUID) (
 	rows, err := s.pool.Query(ctx, `SELECT c.id, c.kind, c.title, c.avatar_attachment_id, c.post_policy, me.state, me.role, me.joined_seq, me.read_seq,
 		c.next_seq - 1, c.next_rev - 1, c.updated_at,
 		(SELECT count(*) FROM messages x WHERE x.conversation_id = c.id AND x.seq > GREATEST(me.read_seq, me.joined_seq - 1)
-		   AND x.sender_account_id IS DISTINCT FROM me.account_id AND x.deleted_at IS NULL AND x.msg_type = 'user')
+		   AND x.sender_account_id IS DISTINCT FROM me.account_id AND x.deleted_at IS NULL AND x.msg_type = 'user'),
+		me.pinned_at, CASE WHEN me.muted_until > now() THEN LEAST(me.muted_until, '9999-12-31'::timestamptz) END, me.marked_unread
 		FROM conversation_members me JOIN conversations c ON c.id = me.conversation_id
 		WHERE me.account_id = $1 AND me.state IN ('active','requested') AND ($2::uuid IS NULL OR c.id = $2)
+		  -- Deleted ("cleared") chats stay hidden until a new message arrives.
+		  AND ($2::uuid IS NOT NULL OR NOT (me.cleared AND c.next_seq - 1 < me.joined_seq))
 		  AND (c.kind <> 'channel' OR $2::uuid IS NOT NULL) -- channels are listed per community, not in chats
 		ORDER BY c.updated_at DESC LIMIT 500`, p.AccountID, only)
 	if err != nil {
@@ -517,7 +524,7 @@ func (s *Service) load(ctx context.Context, p auth.Principal, only *uuid.UUID) (
 	convs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Conversation, error) {
 		var c Conversation
 		err := r.Scan(&c.ID, &c.Kind, &c.Title, &c.AvatarAttachmentID, &c.PostPolicy, &c.MyState, &c.MyRole, &c.MyJoinedSeq, &c.MyReadSeq,
-			&c.HeadSeq, &c.HeadRev, &c.UpdatedAt, &c.UnreadCount)
+			&c.HeadSeq, &c.HeadRev, &c.UpdatedAt, &c.UnreadCount, &c.PinnedAt, &c.MutedUntil, &c.MarkedUnread)
 		c.Members = []Member{}
 		return c, err
 	})
@@ -916,7 +923,7 @@ func (s *Service) MarkRead(ctx context.Context, p auth.Principal, convID uuid.UU
 		if err := tx.QueryRow(ctx, `SELECT read_seq FROM conversation_members WHERE conversation_id = $1 AND account_id = $2`, convID, p.AccountID).Scan(&before); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `UPDATE conversation_members me SET read_seq = GREATEST(me.read_seq, LEAST($3, c.next_seq - 1))
+		if err := tx.QueryRow(ctx, `UPDATE conversation_members me SET read_seq = GREATEST(me.read_seq, LEAST($3, c.next_seq - 1)), marked_unread = false
 			FROM conversations c WHERE c.id = me.conversation_id AND me.conversation_id = $1 AND me.account_id = $2 RETURNING me.read_seq`,
 			convID, p.AccountID, max(upToSeq, 0)).Scan(&readSeq); err != nil {
 			return err
