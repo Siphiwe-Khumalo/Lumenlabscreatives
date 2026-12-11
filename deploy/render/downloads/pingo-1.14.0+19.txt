@@ -1,4 +1,0 @@
-New in 1.14.0:
-• Pingo ✓ statuses: news and moments from the Pingo team at the front of your stories.
-• Status videos now show a full-screen preview.
-• Fixed the official Pingo chat footer hiding behind the "Only Pingo can send messages" pill.
