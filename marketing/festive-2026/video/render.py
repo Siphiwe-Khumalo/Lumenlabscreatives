@@ -193,10 +193,10 @@ def text_block(txt, weight, size, fill, maxw, shadow=True, align='c', emoji=None
     e_img = None
     if emoji:
         ef = ImageFont.truetype(EMOJI_FONT, 109)
-        eb = Image.new('RGBA', (240, 140), (0, 0, 0, 0))
+        eb = Image.new('RGBA', (360, 140), (0, 0, 0, 0))
         ImageDraw.Draw(eb).text((0, 0), emoji, font=ef, embedded_color=True)
         eb = eb.crop(eb.getbbox())
-        es = size * 0.85 / eb.height
+        es = size * 1.05 / eb.height
         e_img = eb.resize((int(eb.width * es), int(eb.height * es)), Image.LANCZOS)
         width = max(width, int(f.getlength(lines[-1])) + int(size * 0.3) + e_img.width + 8)
     pad = int(40 * S)
@@ -427,11 +427,11 @@ def scene_finale(t):
     land = W > H
     ly = H * (0.24 if land else 0.26)
     put(frame, logo_img(), W / 2, ly, clamp(lt / 0.25), 0.25 + 0.75 * spring(lt / 1.0))
-    line_in(frame, 'merry', 'Merry Christmas & Happy New Year,\nSouth Africa!' if land else 'Merry Christmas &\nHappy New Year,\nSouth Africa!',
-            t, 24.75, 99, H * (0.48 if land else 0.47), 'Black', 84 if land else 96, (255, 255, 255), True, maxw=W * 0.94)
+    line_in(frame, 'merry', 'Wishing you a happy festive season ahead,\nSouth Africa!' if land else 'Wishing you a happy\nfestive season ahead,\nSouth Africa!',
+            t, 24.75, 99, H * (0.48 if land else 0.47), 'Black', 76 if land else 96, (255, 255, 255), True, maxw=W * 0.94)
     sub_y = H * (0.70 if land else 0.64)
-    line_in(frame, 'thanks', 'Thank you for being part of our first season. Here’s to more connections, more stories and more memories together.',
-            t, 26.0, 28.05, sub_y, 'SemiBold', 48 if land else 50, WARM, True, maxw=W * (0.62 if land else 0.80))
+    line_in(frame, 'thanks', 'Thank you for being part of our first season. Merry Christmas and a happy New Year when they come!',
+            t, 26.0, 28.05, sub_y, 'SemiBold', 48 if land else 50, WARM, True, emoji='🎄✨', maxw=W * (0.62 if land else 0.80))
     line_in(frame, 'pingo', 'PINGO', t, 28.15, 99, sub_y - 26 * S, 'Black', 96 if land else 112, GOLD, True, emoji='🇿🇦', rise=20)
     line_in(frame, 'closer', 'Bringing people closer.', t, 28.45, 99, sub_y + 92 * S, 'SemiBold', 50 if land else 56, WARM, True, rise=20)
     return frame
@@ -457,7 +457,7 @@ def render_frame(t):
         put(frame, logo_img(), W / 2, H * (0.30 if land else 0.32), clamp((t - 0.4) / 0.5) * clamp((3.7 - t) / 0.5), 0.55 * (0.85 + 0.15 * ease_out((t - 0.4) / 0.8)))
         cap = ty
         caption(frame, 'open', t, cap, 3.95, ('South Africa,', 'Black', big, (255, 255, 255), 0.9),
-                ('it’s that time of the year again!', 'Bold', 64 if land else 62, WARM, 1.25))
+                ('it’s almost that time of the year!', 'Bold', 64 if land else 62, WARM, 1.25))
         # 4–10: our people.
         caption(frame, 'people', t, cap, 9.85, ('Different stories. Different journeys.', 'Bold', 64 if land else 60, WARM, 4.4),
                 ('One beautiful community.', 'Black', big, (255, 255, 255), 6.3))
