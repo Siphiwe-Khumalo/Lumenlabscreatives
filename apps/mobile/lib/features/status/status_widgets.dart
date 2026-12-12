@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../app.dart';
 import '../../core/api_client.dart';
@@ -13,7 +14,7 @@ import '../../design_system/glass.dart';
 import '../../design_system/tokens.dart';
 import '../../design_system/widgets.dart';
 import '../chat/media_widgets.dart';
-import '../chat/video_widgets.dart';
+import '../../core/platform/video_source.dart';
 import '../official/official.dart' show VerifiedTick;
 import 'status_privacy.dart';
 import '../../design_system/layout.dart';
@@ -208,8 +209,16 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
   int _i = 0;
   late final _progress = AnimationController(vsync: this, duration: const Duration(seconds: 6))
     ..addStatusListener((st) {
-      if (st == AnimationStatus.completed) _next();
+      // Video stories drive the bar themselves and advance when the clip ends.
+      if (st == AnimationStatus.completed && !_videoDriven) _next();
     });
+
+  // Inline playback for video stories (autoplay, with sound; bar follows the clip).
+  VideoPlayerController? _vc;
+  String? _vcFor;
+  bool _vErr = false;
+  bool _ending = false;
+  bool get _videoDriven => item.kind == 'video' && item.attachment != null && !_vErr;
   final _reply = TextEditingController();
   final _focus = FocusNode();
   bool _paused = false;
@@ -230,12 +239,72 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
   void _show() {
     if (!mounted) return;
     AppScope.of(context).status.markViewedLocally(item);
-    _progress.forward(from: 0);
+    _disposeVideo();
+    _vErr = false;
+    if (_videoDriven) {
+      _progress.stop();
+      _progress.value = 0;
+      _loadVideo(item);
+    } else {
+      _progress.forward(from: 0);
+    }
+  }
+
+  Future<void> _loadVideo(StatusItem st) async {
+    final id = st.id;
+    _vcFor = id;
+    final att = st.attachment!;
+    try {
+      // The 480p rendition starts fast on any network.
+      final c = await openVideo(AppScope.of(context).api, att.id, variant: att.hasLow ? 'low' : null);
+      await c.initialize();
+      if (!mounted || _vcFor != id) return await c.dispose();
+      c.addListener(_onVideoTick);
+      setState(() => _vc = c);
+      if (!_paused) await c.play();
+    } catch (_) {
+      if (!mounted || _vcFor != id) return;
+      // Can't play here: show the message and fall back to the normal timer.
+      setState(() => _vErr = true);
+      if (!_paused) _progress.forward(from: 0);
+    }
+  }
+
+  void _onVideoTick() {
+    final c = _vc;
+    if (c == null || !mounted) return;
+    final v = c.value;
+    final d = v.duration.inMilliseconds;
+    if (d > 0) _progress.value = (v.position.inMilliseconds / d).clamp(0.0, 0.999);
+    if (d > 0 && v.position >= v.duration && !v.isPlaying && !_ending) {
+      _ending = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _ending = false;
+        if (mounted && identical(_vc, c)) _next();
+      });
+    }
+    setState(() {});
+  }
+
+  void _disposeVideo() {
+    final c = _vc;
+    _vc = null;
+    _vcFor = null;
+    if (c == null) return;
+    c.removeListener(_onVideoTick);
+    c.pause();
+    // Let the outgoing story finish its cross-fade before releasing the player.
+    Future<void>.delayed(const Duration(milliseconds: 800), c.dispose);
   }
 
   void _setPaused(bool p) {
     _paused = p;
-    p ? _progress.stop() : _progress.forward();
+    if (_videoDriven) {
+      final c = _vc;
+      if (c != null) p ? c.pause() : c.play();
+    } else {
+      p ? _progress.stop() : _progress.forward();
+    }
     setState(() {});
   }
 
@@ -262,6 +331,7 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
 
   @override
   void dispose() {
+    _disposeVideo();
     _progress.dispose();
     _reply.dispose();
     _focus.dispose();
@@ -495,25 +565,22 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
                           style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w700, height: 1.25)),
                     )
                   : st.kind == 'video'
-                      ? GestureDetector(
-                          onTap: () async {
-                            _setPaused(true);
-                            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VideoPlayerScreen(attachment: st.attachment!)));
-                            if (mounted) _setPaused(false);
-                          },
-                          // Full-screen poster (the Stack must fill the viewer, not shrink to the play button).
-                          child: Stack(fit: StackFit.expand, alignment: Alignment.center, children: [
+                      ? Stack(fit: StackFit.expand, children: [
+                          if (_vc != null && _vc!.value.isInitialized)
+                            Center(child: AspectRatio(aspectRatio: _vc!.value.aspectRatio, child: VideoPlayer(_vc!)))
+                          else ...[
                             if (st.attachment?.hasPreview ?? false) AttachmentImage(attachment: st.attachment, fit: BoxFit.contain),
                             Center(
-                              child: Container(
-                                width: 72,
-                                height: 72,
-                                decoration: const BoxDecoration(color: Colors.black45, shape: BoxShape.circle),
-                                child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 48),
-                              ),
+                              child: _vErr
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(Space.xxl),
+                                      child: Text('This video can’t be played on this phone.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 16)),
+                                    )
+                                  : const CircularProgressIndicator(color: Colors.white),
                             ),
-                          ]),
-                        )
+                          ],
+                          if (_vc?.value.isBuffering ?? false) const Center(child: CircularProgressIndicator(color: Colors.white)),
+                        ])
                       : Center(child: AttachmentImage(attachment: st.attachment, preview: false, fit: BoxFit.contain)),
             ),
           ),
@@ -522,20 +589,6 @@ class _StatusViewerState extends State<StatusViewerScreen> with SingleTickerProv
             Expanded(child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: _prev)),
             Expanded(flex: 2, child: GestureDetector(behavior: HitTestBehavior.translucent, onTap: _next)),
           ]),
-          if (st.kind == 'video' && st.attachment != null)
-            Center(
-              child: IconButton(
-                tooltip: 'Play video',
-                iconSize: 48,
-                style: IconButton.styleFrom(backgroundColor: Colors.black45, fixedSize: const Size(80, 80)),
-                onPressed: () async {
-                  _setPaused(true);
-                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => VideoPlayerScreen(attachment: st.attachment!)));
-                  if (mounted) _setPaused(false);
-                },
-                icon: const Icon(Icons.play_arrow_rounded, color: Colors.white),
-              ),
-            ),
           // Top scrim + progress + author.
           Positioned(
             left: 0,

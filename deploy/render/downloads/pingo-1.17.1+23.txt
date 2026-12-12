@@ -1,0 +1,4 @@
+New in 1.17.1:
+• Video stories now play automatically, with sound, right in the story viewer.
+• The progress bar follows the video, and the next story starts when it ends.
+• Hold to pause, tap to skip, just like photo stories.
