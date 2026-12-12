@@ -1,0 +1,59 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--W:1080px;--H:1350px;--top:70px;--bot:60px}
+html.story{--H:1920px;--top:170px;--bot:210px}
+html,body{width:var(--W);height:var(--H);overflow:hidden;font-family:Inter,sans-serif}
+.p{position:relative;width:var(--W);height:var(--H);background:#FFC20E;overflow:hidden;display:flex;flex-direction:column}
+.topw{position:relative;z-index:2;filter:drop-shadow(0 7px 0 #fff);margin-bottom:-110px}
+.top{background:#141414;color:#fff;padding:var(--top) 70px 150px;clip-path:polygon(0 0,100% 0,100% calc(100% - 110px),0 100%)}
+html.story .top,html.story .bot{padding-right:150px}
+.bot{flex:1;padding:130px 70px var(--bot);display:flex;flex-direction:column}
+.lock{display:flex;align-items:center;gap:14px;color:#fff}
+.lock img{width:56px;height:56px;border-radius:15px}
+.lock b{font:900 40px 'Inter Display';letter-spacing:-1px}
+.lock span{margin-left:auto;font:700 22px 'JetBrains Mono';letter-spacing:4px;color:#141414;background:#FFC20E;padding:10px 16px;border-radius:10px}
+.vs{position:absolute;z-index:3;right:120px;bottom:-10px;width:170px;height:170px;border-radius:50%;background:#fff;color:#141414;display:grid;place-items:center;font:900 82px 'Inter Display';letter-spacing:-4px;box-shadow:0 18px 40px rgba(0,0,0,.25);border:8px solid #141414}
+html.story .vs{right:180px}
+.team span{display:inline}html.story .team span{display:block}
+.k{font:600 24px 'JetBrains Mono';letter-spacing:5px;text-transform:uppercase}
+.team{font-family:'Inter Display';font-weight:900;line-height:.86;letter-spacing:-4px;text-transform:uppercase}
+.home{margin-top:40px}.away{color:#141414}
+.team{white-space:nowrap}
+.nick{font:italic 700 40px 'Bitstream Charter',serif;margin-top:14px}
+.info{background:#fff;color:#141414;border-radius:28px;padding:26px 30px;display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;box-shadow:0 20px 40px rgba(0,0,0,.18)}
+.info div b{display:block;font:600 18px 'JetBrains Mono';letter-spacing:3px;color:#7A7F8A;margin-bottom:4px}
+.info div{font:800 31px/1.15 'Inter Display';letter-spacing:-.5px}
+.title{grid-column:1/3;font:900 46px 'Inter Display'!important;letter-spacing:-1.5px!important;border-bottom:3px solid #141414;padding-bottom:14px}
+.poll{margin-top:22px;background:#141414;color:#fff;border-radius:28px;padding:24px 26px}
+.poll .q{font:800 33px 'Inter Display';display:flex;justify-content:space-between;align-items:center}
+.poll .q small{font:600 18px 'JetBrains Mono';letter-spacing:2px;color:#FFC20E}
+.opts{display:flex;gap:14px;margin-top:18px}
+.opt{flex:1;border-radius:18px;padding:18px 20px;font:800 29px 'Inter';display:flex;align-items:center;gap:14px}
+.opt i{width:30px;height:30px;border-radius:50%;border:3.5px solid currentColor;flex:none}
+.o1{background:#fff;color:#141414}.o2{background:#FFC20E;color:#141414}
+.foot{margin-top:18px;display:flex;justify-content:space-between;align-items:flex-end;gap:20px;color:#141414}
+.foot p{font:700 26px/1.3 'Inter'}
+.foot small{font:500 16px/1.35 'Inter';max-width:330px;text-align:right;opacity:.75}
+</style></head><body><div class="p">
+<div class="topw"><div class="top">
+  <div class="lock"><img src="icon.png"><b>pingo</b><span>MATCH DAY</span></div>
+  <div class="home"><div class="k" style="color:#FFC20E">The Soweto Derby · Knockout Final 🏆</div>
+    <div class="team fit" style="margin-top:22px"><span>Orlando</span> <span>Pirates</span></div><div class="nick">The Buccaneers</div></div>
+</div><div class="vs">VS</div></div>
+<div class="bot">
+  <div class="away"><div class="team fit"><span>Kaizer</span> <span>Chiefs</span></div><div class="nick">Amakhosi</div></div>
+  <div class="grow" style="flex:1;min-height:24px"></div>
+  <div class="info">
+    <div><b>DATE</b>Sat, 12 Dec 2026</div>
+    <div><b>KICK-OFF</b>15:30</div>
+    <div style="grid-column:1/3"><b>VENUE</b>Moses Mabhida Stadium, Durban</div>
+  </div>
+  <div class="poll"><div class="q">Who's lifting the cup? <small>POLL · PINGO</small></div>
+    <div class="opts"><div class="opt o1"><i></i>Bucs ☠️</div><div class="opt o2"><i></i>Amakhosi ✌🏾</div></div></div>
+  <div class="foot"><p>Settle it in your Pingo group. 🍿</p>
+    <small>Fan post. Pingo isn't affiliated with either club or the competition.</small></div>
+</div></div>
+<script>
+window.fit=()=>{for(const el of document.querySelectorAll('.fit')){let s=document.documentElement.classList.contains('story')?190:140;const w=el.parentElement.clientWidth;el.style.fontSize=s+'px';while(el.scrollWidth>w&&s>50){s-=2;el.style.fontSize=s+'px';}}};
+document.fonts.ready.then(fit);
+</script></body></html>
