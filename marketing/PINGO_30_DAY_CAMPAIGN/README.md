@@ -43,3 +43,9 @@ No post claims encryption, followers or app-store listings.
 - Photos are free-licence South African stock (Unsplash licence), in `_source/photos`.
 
 **Rebuild:** `cd _source && python3 build.py && NODE_PATH=$(npm root -g) node render.cjs && python3 deliverables.py`. Edit copy in `_source/posts.py`.
+
+## Videos (silent)
+
+`Videos/` holds 15 animated versions of the posters: 1080×1920, 30 fps, H.264, 7–11 s each, with **no audio track**. Add your sound on TikTok. Each file is named after its poster's date and slot, so you can post the video in place of the PNG on that day.
+
+Rebuild: `cd _source && python3 build.py && NODE_PATH=$(npm root -g) node video.cjs` (the animation is in `_source/motion.js`).
