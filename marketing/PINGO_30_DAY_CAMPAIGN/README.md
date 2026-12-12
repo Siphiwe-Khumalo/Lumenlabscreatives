@@ -49,3 +49,13 @@ No post claims encryption, followers or app-store listings.
 `Videos/` holds 15 animated versions of the posters: 1080×1920, 30 fps, H.264, 7–11 s each, with **no audio track**. Add your sound on TikTok. Each file is named after its poster's date and slot, so you can post the video in place of the PNG on that day.
 
 Rebuild: `cd _source && python3 build.py && NODE_PATH=$(npm root -g) node video.cjs` (the animation is in `_source/motion.js`).
+
+## WhatsApp versions (with beat)
+
+`Videos_WhatsApp/`: the same 15 videos with an **original amapiano-style beat** (113 BPM, log drum, shakers, Rhodes keys). Each is 0.3–2 MB, well under WhatsApp's 8 MB limit. A two-note Pingo "ping" plays on every chat bubble and notification, and the 2027 countdown has a tick-tock, riser and drop at midnight.
+
+`Music/`: the three beats as 30-second MP3 loops (Ping Pong, Sunset Stoep, Ke December).
+
+The music is synthesised from scratch in `_source/beats.py`. It uses no samples or existing songs, so there are no copyright claims and you can reuse it anywhere.
+
+Rebuild: `node video.cjs && node events.cjs && python3 beats.py` (needs numpy + scipy).

@@ -50,5 +50,6 @@
       if (yearEl.style.opacity > 0) yearEl.style.transformOrigin = 'center';
     }
   };
+  window.EVENTS = items.filter(i => i.el.matches('.chat .body > .b, .nt')).map(i => +i.start.toFixed(3));
   window.seek(0);
 })();

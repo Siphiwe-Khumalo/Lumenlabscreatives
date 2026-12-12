@@ -1,3 +1,5 @@
 jobs.json
 html/
 __pycache__/
+_tmp.wav
+events.json
